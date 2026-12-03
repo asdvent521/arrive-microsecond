@@ -1557,15 +1557,17 @@ ok('括弧＝生產背景（第 12 輪）：名字後面寫那個角色的生產
   assert.strictEqual(C.nameTag, undefined); assert.strictEqual(C.setNameTag, undefined); assert.strictEqual(C.TAG_MODES, undefined);
   var v = C.setBg(s, J1, { bg: ' 飲料 ' }, T0); assert.strictEqual(v.bg, '飲料', '頭尾空白拿掉'); assert.strictEqual(C.nameWith(s, J1, T0), '甲', '今天還沒有');
   assert.strictEqual(C.nameWith(s, J1, T0 + DAY), '甲（飲料）', '明天起'); assert.strictEqual(C.bgOf(s, C.charId(J1, 1), T0 + DAY), '飲料');
-  throws(function () { C.setBg(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/); throws(function () { C.setBg(s, J1, { bg: '' }, T0); }, /寫一下你的生產背景/);
-  C.setBg(s, J1, { nature: true }, T0); assert.strictEqual(cp(s.roles[0], T0).nature, true, '自然的勾也是明天起'); assert.strictEqual(cv(s.roles[0], T0).nature, false);
+  throws(function () { C.setBg(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/); throws(function () { C.setBg(s, J1, { bg: '' }, T0); }, /寫一下這個角色的能量源/);
+  C.setBg(s, J1, { tool: ' 鍋 ' }, T0); assert.strictEqual(cp(s.roles[0], T0).tool, '鍋', '工具也是明天起（2026-12-04）'); assert.strictEqual(cv(s.roles[0], T0).tool, ''); assert.strictEqual(C.nameWith(s, J1, T0 + DAY), '甲（飲料・鍋）', '括弧寫「能量源・工具」');
+  throws(function () { C.setBg(s, J1, { tool: '一二三四五六七' }, T0); }, /工具最多 6 個字/); C.setBg(s, J1, { tool: '' }, T0); assert.strictEqual(C.nameWith(s, J1, T0 + DAY), '甲（飲料）', '工具可以空');
+  C.setBg(s, J1, { nature: true }, T0); assert.ok(!('nature' in cp(s.roles[0], T0)), '「自然」的勾拿掉了（2026-12-04）');
   assert.strictEqual(C.nameWith(s, 'nope', T0), C.abbrev('nope'), '不存在的人只回序號');
   var f = C.fresh({ history: false });
-  assert.deepStrictEqual(['00000000002', '00000000003', '00000000005', C.GUIDE].map(function (x) { return C.nameWith(f, x, T0); }), ['阿澄（聊天傾聽）', '小樂（書）', '阿明（攝影）', '引路人（教學）'], '示範角色的生產背景');
-  C.demoMe(f, T0); assert.strictEqual(C.nameWith(f, J1, T0), '我（便當熟食）');
-  var h0 = C.fresh({ history: false }); throws(function () { C.createPlayer(h0, { name: '小明' }, T0); }, /寫一下你的生產背景/, '創角色一定要寫生產背景'); assert.strictEqual(C.createPlayer(h0, { name: '小明', bg: '學習' }, T0).serial, J1, '擋下來的那一次不發序號：再建還是 J1');
+  assert.deepStrictEqual(['00000000002', '00000000003', '00000000005', C.GUIDE].map(function (x) { return C.nameWith(f, x, T0); }), ['阿澄（自己・紅筆）', '小樂（自己・書櫃）', '阿明（自己・相機）', '引路人（自己）'], '示範角色的生產背景');
+  C.demoMe(f, T0); assert.strictEqual(C.nameWith(f, J1, T0), '我（瓦斯・鍋）');
+  var h0 = C.fresh({ history: false }); throws(function () { C.createPlayer(h0, { name: '小明' }, T0); }, /寫一下這個角色的能量源/, '創角色一定要寫生產背景'); assert.strictEqual(C.createPlayer(h0, { name: '小明', bg: '學習' }, T0).serial, J1, '擋下來的那一次不發序號：再建還是 J1');
   throws(function () { C.createPlayer(C.fresh({ history: false }), { name: '小明', bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
-  var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '小明', bg: '畫圖', nature: true }, T0); assert.strictEqual(C.nameWith(g, J1, T0), '小明（畫圖）', '剛創的當下生效'); assert.strictEqual(cv(me, T0).nature, true);
+  var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '小明', bg: '自己', tool: '畫筆', nature: true }, T0); assert.strictEqual(C.nameWith(g, J1, T0), '小明（自己・畫筆）', '剛創的當下生效'); assert.ok(!('nature' in cv(me, T0)), '自然的勾讀不進來');
 });
 ok('分支樹（第 11 輪小修正）：接在起點「可以給」下面、把圈接回來的那張不另外畫成岔路，併進彎回起點的線；「第幾條」只數接在同一個需要下面的；卡片名字有括弧', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyPoints: pts(100), rules: {}, resources: [{ id: 'd', name: '一杯茶', kind: 'thing', eUse: 10, price: pts(5), keepDays: 1, avail: 2 }] }, T0);
@@ -1623,7 +1625,7 @@ ok('交換關係（補二十二）：固定約、已約、在一圈裡、以前�
   var at1 = T0 + 60e6; meet(s, J1, [J2, J3, J5, G], at1); C.judge(s, at1 + 1000);   // 跟乙、丙、戊、引路人各換一次（跟引路人的算教學）
   var at2 = T0 + 120e6; var sl2 = meet(s, J1, [J2], at2); C.setWants(s, sl2.id, J2, J1, ['y']); C.setWants(s, sl2.id, J1, J2, ['p']); C.judge(s, at2 + 1000);   // 跟乙第二次：甲給一杯茶、乙給一首歌
   var now = at2 + 2000, rel = C.relations(s, J1, now), by = {}; rel.forEach(function (x) { by[x.serial] = x; });
-  assert.deepStrictEqual(Object.keys(by).sort(), [J2, J3, J5].sort(), '引路人（教學）不算');
+  assert.deepStrictEqual(Object.keys(by).sort(), [J2, J3, J5].sort(), '引路人（自己）不算');
   assert.deepStrictEqual([by[J2].count, by[J2].gave, by[J2].got, by[J2].lastDay, by[J2].tier, by[J2].rels.length, by[J2].next], [2, ['空的', '一杯茶'], ['空的', '一首歌'], C.dayNum(at2), 'past', 0, null], '乙：換過 2 次、你給他、他給你、最近一次；現在沒有關係');
   assert.strictEqual(by[J2].name, '乙（寫歌）', '名字後面有括弧（他那個角色的生產背景）');
   // 固定約（乙）、已約（丙，兩天後）、在一圈裡（戊）；乙另外也約了三天後 → 兩項，最近的是固定約
@@ -1646,7 +1648,7 @@ ok('交換關係（補二十二）：固定約、已約、在一圈裡、以前�
 ok('人和角色（第 12 輪）：一個人底下最多 5 個角色；角色編號＝序號-第幾個，收掉的編號不再用；開角色要寫生產背景、當下生效；資源表先放一行空的；J5-1 找得到；密鑰不能像角色編號；收掉最後一個就是不玩了', function () {
   var s = base(), r = s.roles[0];
   assert.deepStrictEqual(C.charsOf(r).map(function (c) { return c.id; }), [C.charId(J1, 1)]); assert.strictEqual(C.abbrevChar(C.charId(J1, 1)), 'J1-1'); assert.strictEqual(C.expandChar('j1-2'), J1 + '-2'); assert.ok(C.isCharId(J1 + '-1') && !C.isCharId(J1)); assert.strictEqual(C.serialOfChar(J1 + '-3'), J1);
-  throws(function () { C.openChar(s, J1, { bg: '' }, T0); }, /寫一下你的生產背景/); throws(function () { C.openChar(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
+  throws(function () { C.openChar(s, J1, { bg: '' }, T0); }, /寫一下這個角色的能量源/); throws(function () { C.openChar(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
   var c2 = C.openChar(s, J1, { bg: '相機' }, T0);
   assert.strictEqual(c2.id, J1 + '-2'); assert.strictEqual(C.bgOf(s, c2.id, T0), '相機', '剛開的當下生效'); assert.strictEqual(C.nameWith(s, J1, T0, c2.id), '甲（相機）'); assert.strictEqual(C.nameWith(s, J1, T0), '甲', '沒給角色編號就是第一個角色（甲沒寫背景）');
   assert.deepStrictEqual(cv(c2, T0).resources.map(function (x) { return [x.name, x.price]; }), [['空的', 0]], '資源表先放一行空的'); assert.strictEqual(C.stockOf(c2, cv(c2, T0).resources[0].id).avail, 1);
@@ -1872,13 +1874,13 @@ ok('點數到小數點後 6 位（第 12 輪）：整數存（1 點 = 1000000）
 ok('示範角色（第 12、13 輪）：阿澄、小樂兩個角色，其他人一個，每個角色都有生產背景；東西都綁了實體；出問題怎麼辦都有；阿澄和小樂一開始就接受了對方的規則；過去的紀錄都有主動方；背包每一筆都寫交什麼', function () {
   var s = C.fresh(), now = C.nowUs();
   s.roles.forEach(function (r) { assert.strictEqual(C.charsOf(r).length, r.serial === '00000000002' || r.serial === '00000000003' ? 2 : 1, r.name + ' 幾個角色（第 13 輪：阿澄、小樂兩個）'); C.charsOf(r).forEach(function (c) { assert.ok(cv(c, now).bg, r.name + ' 有生產背景'); assert.ok(cv(c, now).rules.problem, r.name + ' 有出問題怎麼辦'); cv(c, now).resources.forEach(function (x) { assert.ok(!x.needsEnergy && (C.isEmptyItem(x) || C.hasEnergy(x)), r.name + ' 的「' + x.name + '」沒寫能量'); }); }); });
-  assert.strictEqual(C.nameWith(s, '00000000002', now, '00000000002-2'), '阿澄（廚房）'); assert.strictEqual(C.nameWith(s, '00000000003', now, '00000000003-2'), '小樂（後山）'); assert.strictEqual(cv(C.charOf(s, '00000000003-2').char, now).nature, true, '後山勾了自然');
+  assert.strictEqual(C.nameWith(s, '00000000002', now, '00000000002-2'), '阿澄（瓦斯・鍋）'); assert.strictEqual(C.nameWith(s, '00000000003', now, '00000000003-2'), '小樂（後山・柴刀）'); assert.ok(!('nature' in cv(C.charOf(s, '00000000003-2').char, now)), '沒有自然的勾（2026-12-04）');
   assert.strictEqual(C.acceptState(s, '00000000002', '00000000003-2', now), 'current'); assert.strictEqual(C.acceptState(s, '00000000003', '00000000002-2', now), 'current');
   assert.strictEqual(C.acceptState(s, '00000000002', '00000000003-1', now), 'current'); assert.strictEqual(C.acceptState(s, '00000000003', '00000000002-1', now), 'current');
   var tr = s.dockings.filter(function (d) { return d.traded; }); assert.ok(tr.length > 20 && tr.every(function (d) { return d.lead && d.leadRole && d.leadWhy && d.leadVer && /^主動：/.test(d.how); }), '過去的紀錄都有主動方');
   assert.ok(s.holds.every(function (h) { return h.energy && h.issuerRole; }), '背包每一筆都寫能量和角色');
   assert.ok(s.entries.every(function (e) { return e.roles && e.roles[e.a] && e.roles[e.b]; }), '每一筆都記兩邊的角色');
-  var c = C.fresh({ history: false }); C.demoMe(c, T0); assert.strictEqual(cv(ch(c, J1), T0).bg, '便當熟食'); assert.ok(cv(ch(c, J1), T0).resources.every(function (x) { return C.hasEnergy(x); }));
+  var c = C.fresh({ history: false }); C.demoMe(c, T0); assert.strictEqual(C.bgText(cv(ch(c, J1), T0)), '瓦斯・鍋'); assert.ok(cv(ch(c, J1), T0).resources.every(function (x) { return C.hasEnergy(x); }));
 });
 ok('固定約之後（第 12 輪）：主動方改了規則、或價錢改了換人主動，被動方沒接受的那天不成交、事件簿最上面提醒（標每天）；接受了隔天照常', function () {
   var s = houseBase();
@@ -1904,7 +1906,7 @@ ok('固定約之後（第 12 輪）：主動方改了規則、或價錢改了換
   C.accept(s, J1, J2, s4.atUs + 2e6);
   var s5 = slotOn(5); C.judge(s, s5.atUs + 1); var d5 = dockOf(s5); assert.ok(d5.traded && d5.lead === J2 && d5.gaveB === pts(80) && d5.gaveA === pts(50), '甲接受了：隔天成交，主動記乙');
 });
-ok('舊存檔裡的示範角色（第 12 輪）：照新的示範資料補上生產背景、出問題怎麼辦、每樣東西的種類和交；阿澄多一行真的空的；引路人寫成「引路人（教學）」；阿澄和小樂互相接受；舊紀錄裡的空的算空物件；玩家自己的東西不補', function () {
+ok('舊存檔裡的示範角色（第 12 輪）：照新的示範資料補上生產背景、出問題怎麼辦、每樣東西的種類和交；阿澄多一行真的空的；引路人寫成「引路人（自己）」；阿澄和小樂互相接受；舊紀錄裡的空的算空物件；玩家自己的東西不補', function () {
   var f = C.fresh({ history: false }), day0 = C.dayNum(T0) - 30, one = pts(1), at = T0 - 2 * DAY;
   // 把新的示範資料「降」成第 11 輪的樣子：沒有角色、沒有種類和交、沒有出問題怎麼辦、點數是原本的數字、阿澄沒有那行空的
   var down = function (r) {
@@ -1922,19 +1924,19 @@ ok('舊存檔裡的示範角色（第 12 輪）：照新的示範資料補上生
   store['arrive-v9'] = JSON.stringify(old); var st = C.load(); assert.ok(st && !C.io.loadIssue, '讀得進來');
   f.roles.forEach(function (r) {
     var m = C.roleOf(st, r.serial), vf = C.version(C.firstChar(r), T0), vm = C.version(C.firstChar(m), T0);
-    assert.strictEqual(vm.bg, vf.bg, r.name + ' 的生產背景'); assert.strictEqual(vm.rules.problem, vf.rules.problem, r.name + ' 的出問題怎麼辦'); assert.strictEqual(vm.rules.village, vf.rules.village);
+    assert.strictEqual(C.bgText(vm), C.bgText(vf), r.name + ' 的生產背景'); assert.strictEqual(vm.rules.problem, vf.rules.problem, r.name + ' 的出問題怎麼辦'); assert.strictEqual(vm.rules.village, vf.rules.village);
     assert.deepStrictEqual(vm.resources.map(function (x) { return x.id; }).sort(), vf.resources.map(function (x) { return x.id; }).sort(), r.name + ' 的東西一樣多');
     vf.resources.forEach(function (x) { var y = C.resourceOf(vm, x.id); assert.deepStrictEqual([y.kind, y.deliver, y.eUse, y.eBring, !!y.needsEnergy, y.price, C.isEmptyItem(y)], [x.kind, x.deliver, x.eUse, x.eBring, false, x.price, C.isEmptyItem(x)], r.name + ' 的「' + x.name + '」照新的示範資料補上種類和能量'); });
     assert.strictEqual(C.dailyPoints(m, T0), C.dailyPoints(r, T0));
   });
   assert.deepStrictEqual(C.firstChar(C.roleOf(st, J2)).stock.r2e, { avail: 10, reserved: 0 }, '阿澄補的那行空的有 10 份'); assert.strictEqual(C.emptyOf(C.firstChar(C.roleOf(st, J2)), T0).id, 'r2e');
-  assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人（教學）'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄（聊天傾聽）');
+  assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人（自己）'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄（自己・紅筆）');
   assert.strictEqual(C.acceptState(st, J2, J3 + '-1', T0), 'current', '阿澄和小樂互相接受過'); assert.strictEqual(C.acceptState(st, J3, J2 + '-1', T0), 'current'); assert.strictEqual(C.acceptState(st, J1, J2 + '-1', T0), 'none', '玩家沒有替他接受');
   var vme = C.version(C.firstChar(C.roleOf(st, J1)), T0); assert.ok(C.resourceOf(vme, 'm1').needsEnergy, '玩家自己沒寫能量的東西不補，照樣標要寫能量'); assert.ok(C.isEmptyItem(C.resourceOf(vme, 'm0'))); assert.strictEqual(vme.rules.problem, C.PROBLEM_DEFAULT); assert.strictEqual(vme.bg, '腳踏車機車', '玩家的生產背景照舊：用原本算出來的括弧字（修腳踏車的小類）');
   var dT = st.dockings[0], hT = st.holds[0]; assert.ok(dT.itemsA[0].empty && dT.itemsB[0].empty, '舊紀錄裡 0 點、沒種類、沒寫交的就是空物件'); assert.ok(hT.status === 'redeemed' && hT.empty, '教學那一筆收到的空的：當作結束');
   assert.deepStrictEqual(C.dayDetail(st, J1, J1, C.dayNum(at)).entries[0].got.map(function (x) { return [x.name, x.price, x.deliver]; }), [['空的', 0, '']], '那天的明細：空的（畫面寫不用交）');
   assert.ok(C.save(st)); var st2 = C.load();
-  assert.strictEqual(st2.holds[0].empty, true, '存回去再讀：空的記號還在'); assert.strictEqual(C.nameWith(st2, C.GUIDE, T0), '引路人（教學）'); assert.strictEqual(C.version(C.firstChar(C.roleOf(st2, J2)), T0).resources.filter(function (x) { return x.id === 'r2e'; }).length, 1, '不會再補一行'); assert.strictEqual(st2.acceptances.length, st.acceptances.length, '不會再記一次接受');
+  assert.strictEqual(st2.holds[0].empty, true, '存回去再讀：空的記號還在'); assert.strictEqual(C.nameWith(st2, C.GUIDE, T0), '引路人（自己）'); assert.strictEqual(C.version(C.firstChar(C.roleOf(st2, J2)), T0).resources.filter(function (x) { return x.id === 'r2e'; }).length, 1, '不會再補一行'); assert.strictEqual(st2.acceptances.length, st.acceptances.length, '不會再記一次接受');
   // 序號一樣、名字不一樣（不是示範角色）：不補
   var other = down(f.roles[0]); other.name = '路人甲'; store['arrive-v9'] = JSON.stringify({ v: 9, me: 0, roles: [other], holds: [], dockings: [], redeems: [], acceptances: [], records: [], notices: [], tutorial: { step: 'done' } });
   var st3 = C.load(), v3 = C.version(C.firstChar(st3.roles[0]), T0); assert.ok(C.resourceOf(v3, 'r2a').needsEnergy && !C.resourceOf(v3, 'r2e') && v3.rules.problem === C.PROBLEM_DEFAULT, '名字對不上就當一般人，照舊存檔的規矩');
@@ -1993,7 +1995,7 @@ ok('兩個角色的示範人物（第 13 輪）：阿澄（廚房）、小樂（
   var who1 = f.roles[0].serial, who2 = f.roles[1].serial;
   store['arrive-v9'] = JSON.stringify(f); var st = C.load(); assert.ok(st && !C.io.loadIssue, '讀得進來');
   [J2, J3].forEach(function (sr) { var m = C.roleOf(st, sr), n = C.charsOf(m).length; assert.strictEqual(n, sr === who2 ? 1 : 2, m.name + (sr === who2 ? ' 收掉過第二個，不補' : ' 補了第二個角色')); });
-  assert.strictEqual(C.nameWith(st, who1, T0, who1 + '-2'), C.roleOf(st, who1).name + '（' + (who1 === J2 ? '廚房' : '後山') + '）');
+  assert.strictEqual(C.nameWith(st, who1, T0, who1 + '-2'), C.roleOf(st, who1).name + '（' + (who1 === J2 ? '瓦斯・鍋' : '後山・柴刀') + '）');
   assert.strictEqual(C.charsOf(C.roleOf(st, '00000000005')).length, 1, '阿明不補'); assert.strictEqual(C.charsOf(C.roleOf(st, C.GUIDE)).length, 1, '引路人不補');
   assert.ok(C.save(st)); var st2 = C.load(); assert.strictEqual(C.charsOf(C.roleOf(st2, who1)).length, 2, '再讀一次不會多補');
   delete global.localStorage;
@@ -2044,5 +2046,18 @@ ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一
   var s3 = base(), c3 = C.openChar(s3, J1, { bg: '相機' }, T0 - DAY), sl3 = C.addSlot(s3, J1, T0 + 60e6, 1, null, T0); C.book(s3, J1, sl3.id, T0, true, false, c3.id);
   C.cancelBooking(s3, J12, sl3.id); assert.deepStrictEqual(sl3.bookings, [], '取消'); assert.ok(!C.entriesOf(s3).some(function (e) { return e.slot === sl3.id; }), '取消了就沒有那一筆');
   C.book(s3, J1, sl3.id, T0, true, false, c3.id); C.closeChar(s3, J1, J12, T0 + 1); assert.deepStrictEqual(sl3.bookings, [], '收掉角色：它的預約一起拿掉');
+});
+ok('生產背景＝能量源＋工具（2026-12-04）：括弧寫「能量源・工具」、工具可以空；「自然」的勾拿掉、舊存檔的讀進來就丟；存檔裡還是舊寫法的示範角色照新的示範資料改，玩家自己的和改過的不動', function () {
+  var f = C.fresh({ history: false }), raw = JSON.parse(JSON.stringify(f)); C.demoMe(f, T0);
+  raw.roles.forEach(function (r) { var old = { '00000000002-1': '聊天傾聽', '00000000002-2': '廚房', '00000000003-1': '書', '00000000003-2': '後山', '00000000005-1': '攝影', '00000000004-1': '教學' }; r.chars.forEach(function (c) { c.versions.forEach(function (v) { v.bg = old[c.id]; delete v.tool; v.nature = c.id === '00000000003-2'; }); }); });
+  raw.roles[0].chars[0].versions.forEach(function (v) { v.bg = '說故事'; });   // 改過的不動（假裝阿澄自己改過）
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  store['arrive-v9'] = JSON.stringify(raw); var st = C.load(); assert.ok(st && !C.io.loadIssue, '讀得進來');
+  var nm = function (id) { return C.nameWith(st, C.serialOfChar(id), T0, id); };
+  assert.deepStrictEqual(['00000000002-1', '00000000002-2', '00000000003-1', '00000000003-2', '00000000005-1', '00000000004-1'].map(nm), ['阿澄（說故事）', '阿澄（瓦斯・鍋）', '小樂（自己・書櫃）', '小樂（後山・柴刀）', '阿明（自己・相機）', '引路人（自己）']);
+  st.roles.forEach(function (r) { C.charsOf(r).forEach(function (c) { c.versions.forEach(function (v) { assert.ok(!('nature' in v), '沒有自然的勾'); }); }); });
+  var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '阿春', bg: '太陽', tool: '曬穀場' }, T0); assert.strictEqual(C.nameWith(g, J1, T0), '阿春（太陽・曬穀場）');
+  var c2 = C.openChar(g, J1, { bg: '自己' }, T0); assert.strictEqual(C.bgOf(g, c2.id, T0), '自己', '開新角色工具可以空');
+  throws(function () { C.openChar(g, J1, { bg: '自己', tool: '一二三四五六七' }, T0); }, /工具最多 6 個字/);
 });
 console.log('core.test.js ok（' + n + ' 項）');

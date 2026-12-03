@@ -21,9 +21,9 @@ var J1 = '00000000001', J3 = '00000000003';
   // 2. 事件簿：沒有「已還自然」和「寫今天的前情提要」
   await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿');
   assert((await H.sheetName()) === 'log' && (await H.main()).indexOf('自然') < 0 && (await H.main()).indexOf('前情提要') < 0 && !(await H.ev("!!document.querySelector('#tmain [data-act=\"natureGo\"]')")) && (await pg.textContent('#energyText')) === (await F(left0)), '事件簿：現在還能給 ' + (await F(left0)) + '，沒有已還自然、沒有前情提要');
-  // 3. 跟自然換：就是跟勾了自然的角色換（小樂（後山）），他的那張紙寫「自然」；換了以後今天的磚是彩色，沒有亮暗
+  // 3. 跟自然換：就是跟能量源是自然的角色換（小樂（後山・柴刀）），2026-12-04 起沒有自然的勾和小字；換了以後今天的磚是彩色，沒有亮暗
   await H.serial('J3-2'); await pg.waitForTimeout(300);
-  assert((await H.main()).indexOf('自然') >= 0 && (await H.main()).indexOf('後山') >= 0, '小樂（後山）那張紙：生產背景後山、寫「自然」');
+  assert((await H.main()).indexOf('自然') < 0 && (await H.main()).indexOf('小樂（後山・柴刀）') >= 0, '小樂（後山・柴刀）那張紙：括弧寫能量源和工具，沒有「自然」小字');
   await H.clickText('回我自己', '#tother');
   var today = await H.ev("CORE.dayNum(APP.now())");
   await H.nav('cal');
