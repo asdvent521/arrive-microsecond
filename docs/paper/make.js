@@ -21,7 +21,7 @@ function leadMark(who) { return '<span class="lead"><b class="' + (who === '我'
 // ---------- 範例資料（虛構的人） ----------
 var EX = {
   res: {
-    name: '阿春', bg: '菜園', nature: false, id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false,
+    name: '阿春', bg: '自己', tool: '鋤頭', id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false,
     items: [
       { name: '空的', empty: true },
       { name: '醃蘿蔔一罐', kind: '物質', cat: '食物', sub: '農產自種', def: '一罐 500 克', eUse: '10', eBring: '30', price: '199.5', keep: '14', n: 3, used: 1 },
@@ -33,15 +33,15 @@ var EX = {
   log: {
     date: '10 月 14 日（二）', name: '阿春', daily: '2000',
     rows: [
-      { t: '6:00', who: '阿美（花店）', use: '菜園', give: '空的・0', get: '她的空的', lead: '我', why: '一樣多・我來約', res: '成交', left: '2000', sig: '阿美', cash: '不用交' },
-      { t: '7:00', who: '李伯（後山）', use: '菜園', give: '青菜一把・50.25', get: '他的一捆柴', keep: '留到 10/16', lead: '我', why: '我給得多・照我的規則', res: '成交', left: '1949.75', sig: '李' },
-      { t: '9:30', who: '阿美（花店）', use: '公園', give: '陪走路 30 分・300', get: '她的一盆薄荷', keep: '留到 10/21', lead: '我', why: '我給得多・照我的規則', res: '成交', left: '1649.75', sig: '阿美' },
-      { t: '14:00', who: '老林（工具間）', use: '菜園', give: '醃蘿蔔一罐・199.5', get: '他的修雨傘一次', keep: '留到 10/28', lead: '他', why: '他給得多・照他的規則', res: '成交', left: '1450.25', sig: '林' },
-      { t: '16:00', who: '小周（相機）', use: '菜園', give: '—', get: '—', lead: '', why: '', res: '沒來', left: '1450.25', sig: '' }
+      { t: '6:00', who: '阿美（自己・花剪）', use: '自己・鋤頭', give: '空的・0', get: '她的空的', lead: '我', why: '一樣多・我來約', res: '成交', left: '2000', sig: '阿美', cash: '不用交' },
+      { t: '7:00', who: '李伯（後山・柴刀）', use: '自己・鋤頭', give: '青菜一把・50.25', get: '他的一捆柴', keep: '留到 10/16', lead: '我', why: '我給得多・照我的規則', res: '成交', left: '1949.75', sig: '李' },
+      { t: '9:30', who: '阿美（自己・花剪）', use: '自己・球鞋', give: '陪走路 30 分・300', get: '她的一盆薄荷', keep: '留到 10/21', lead: '我', why: '我給得多・照我的規則', res: '成交', left: '1649.75', sig: '阿美' },
+      { t: '14:00', who: '老林（自己・扳手）', use: '自己・鋤頭', give: '醃蘿蔔一罐・199.5', get: '他的修雨傘一次', keep: '留到 10/28', lead: '他', why: '他給得多・照他的規則', res: '成交', left: '1450.25', sig: '林' },
+      { t: '16:00', who: '小周（自己・相機）', use: '自己・鋤頭', give: '—', get: '—', lead: '', why: '', res: '沒來', left: '1450.25', sig: '' }
     ],
     cashed: [
-      { day: '10 月 10 日', who: '李伯（後山）J5-1', what: '剪頭髮一次・約 20 大卡', sig: '李', prob: '' },
-      { day: '10 月 12 日', who: '阿美（花店）J31-1', what: '一束花・約 30 大卡', sig: '美', prob: '花有一半謝了，她說下次補一束' }
+      { day: '10 月 10 日', who: '李伯（自己・剪刀）J5-2', what: '剪頭髮一次・約 20 大卡', sig: '李', prob: '' },
+      { day: '10 月 12 日', who: '阿美（自己・花剪）J31-1', what: '一束花・約 30 大卡', sig: '美', prob: '花有一半謝了，她說下次補一束' }
     ]
   },
   cal: {
@@ -52,9 +52,9 @@ var EX = {
   board: {
     place: '里民活動中心', date: '10 月 14 日',
     rows: [
-      { id: 'J31-1', name: '阿美（花店）', need: '有人陪我去市場提菜', cat: '搬運', give: '自家青菜一把', until: '11/13', when: '每天 18:30 市場口' },
-      { id: 'J102-2', name: '小周（相機）', need: '想學醃菜', cat: '教學', give: '手機拍照教學', until: '11/10', when: '週六下午 活動中心' },
-      { id: 'J8-1', name: '老林（工具間）', need: '雨傘骨架零件', cat: '修理', give: '修雨傘一次', until: '10/30', when: '每天早上 公園涼亭' }
+      { id: 'J31-1', name: '阿美（自己・花剪）', need: '有人陪我去市場提菜', cat: '搬運', give: '自家青菜一把', until: '11/13', when: '每天 18:30 市場口' },
+      { id: 'J102-2', name: '小周（自己・相機）', need: '想學醃菜', cat: '教學', give: '手機拍照教學', until: '11/10', when: '週六下午 活動中心' },
+      { id: 'J8-1', name: '老林（自己・扳手）', need: '雨傘骨架零件', cat: '修理', give: '修雨傘一次', until: '10/30', when: '每天早上 公園涼亭' }
     ]
   }
 };
@@ -62,8 +62,8 @@ var EX = {
 // ---------- 四頁 ----------
 function resPage(ex) {
   var d = ex ? EX.res : { items: [{ name: '空的', empty: true, pre: true }] }, N = 8;
-  var top = '<div class="row">名字 ' + line(d.name, 26) + '（生產背景 ' + line(d.bg, 26) + '）' + box(d.nature) + '自然<span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
-    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="small">　生產背景：這個角色用什麼生產，最多 6 個字，寫在名字後面的括弧；田、河、後山這類自然界勾「自然」。每天最多給：所有角色共用，每張寫一樣的。</span></div>';
+  var top = '<div class="row">名字 ' + line(d.name, 26) + '（能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '）<span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
+    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（例如鑿刀、鍋，可以空），各最多 6 個字，寫在名字後面的括弧。每天最多給：所有角色共用，每張寫一樣的。</span></div>';
   var rows = '';
   for (var i = 0; i < N; i++) {
     var it = d.items[i] || {}, kinds = ['訊息', '行為', '物質'];
@@ -95,7 +95,7 @@ function logPage(ex) {
   var crow = '';
   for (var j = 0; j < M; j++) { var c = d.cashed[j] || {}; crow += '<tr><td>' + fill(c.day) + '</td><td>' + fill(c.who) + '</td><td>' + fill(c.what) + '</td><td class="c">' + fill(c.sig) + '</td><td>' + fill(c.prob) + '</td></tr>'; }
   var cash = '<div class="lab">今天兌現的（以前收到的東西，到手、可以用了才簽）</div><table class="cash"><colgroup><col style="width:12%"><col style="width:18%"><col style="width:30%"><col style="width:10%"><col style="width:30%"></colgroup><thead><tr><th>哪天收到的</th><th>誰的<small>名字（生產背景）・角色編號</small></th><th>什麼東西・能量</th><th>對方簽名</th><th>出問題<small>寫一句話，照主動方的「出問題怎麼辦」處理</small></th></tr></thead><tbody>' + crow + '</tbody></table>';
-  var foot = '<div class="foot"><b>跟自然換</b>：就是跟勾了「自然」的角色換（例如李伯（後山）），跟一般的換一樣寫一行。<b>自己的兩個角色換</b>：也寫一行，「跟誰」寫自己的另一個角色，兩邊給的都從今天的點扣。<b>成交</b>：在約好的時間見面，兩邊都選了對方一樣東西才算。<b>主動</b>：誰給的價錢多就圈誰，一樣多圈來約的人；互簽就是同意照主動方的規則（被動方先看主動方資源表最下面的「出問題怎麼辦」）。<b>今天還剩</b>：每成交一次扣掉對方選的那樣東西的價錢，沒給完的點隔天不留。<b>簽名</b>：兩人都在對方的事件簿那一行簽，誰都不能自己亂寫。空的不用兌現，兌現格寫「不用交」。</div>';
+  var foot = '<div class="foot"><b>跟自然換</b>：就是跟能量源是自然的角色換（例如李伯（後山・柴刀）），跟一般的換一樣寫一行。<b>自己的兩個角色換</b>：也寫一行，「跟誰」寫自己的另一個角色，兩邊給的都從今天的點扣。<b>成交</b>：在約好的時間見面，兩邊都選了對方一樣東西才算。<b>主動</b>：誰給的價錢多就圈誰，一樣多圈來約的人；互簽就是同意照主動方的規則（被動方先看主動方資源表最下面的「出問題怎麼辦」）。<b>今天還剩</b>：每成交一次扣掉對方選的那樣東西的價錢，沒給完的點隔天不留。<b>簽名</b>：兩人都在對方的事件簿那一行簽，誰都不能自己亂寫。空的不用兌現，兌現格寫「不用交」。</div>';
   return '<section class="page">' + head('事件簿', '一天一張・照時間往下寫・舊的收在一起就是日曆', ex) + top + table + cash + foot + '</section>';
 }
 
