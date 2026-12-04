@@ -41,7 +41,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   assert((await nrows()) === 1 && (await prow()) === 1 && (await H.main()).indexOf('誰的資源表裡有「借」') >= 0 && (await H.main()).indexOf('借一本書') >= 0 && (await H.main()).indexOf('公告 1 張・資源表 1 人') >= 0, '找「借」：小樂的公告（可以給借一本書）、下半張小樂的資源表裡有借一本書；寫公告 1 張・資源表 1 人');
   await H.clickText('清掉', '#tmain'); assert((await H.ev("document.getElementById('kwIn').value")) === '' && (await prow()) === 5 && (await H.main()).indexOf('還有') < 0 && (await H.main()).indexOf('資源表 3 人') >= 0 && (await H.main()).indexOf('誰的資源表裡有東西') >= 0, '清掉：下半張列全部的人，一個角色一行（阿澄、小樂各兩個角色共 5 行），旁邊照人算寫資源表 3 人（第 13 輪）');
   var people = await H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(2) tr[data-row]')).map(function(t){return t.textContent;})");
-  assert(people.some(function (t) { return t.indexOf('阿澄') >= 0 && t.indexOf('改履歷・100') >= 0 && t.indexOf('通') >= 0; }) && people.some(function (t) { return t.indexOf('小樂（自己・書櫃）') >= 0 && t.indexOf('J3-1') >= 0 && t.indexOf('不通') < 0; }), '每個人：他有什麼（東西・價錢）、下一個時段、約他、通不通（一個角色一行：角色編號、生產背景）');
+  assert(people.some(function (t) { return t.indexOf('阿澄') >= 0 && t.indexOf('改履歷') >= 0 && t.indexOf('改履歷・') < 0 && t.indexOf('通') >= 0; }) && people.some(function (t) { return t.indexOf('小樂（自己・書櫃）') >= 0 && t.indexOf('J3-1') >= 0 && t.indexOf('不通') < 0; }), '每個人：他有什麼（只寫東西，2026-12-03 起資源表不寫價錢）、下一個時段、約他、通不通（一個角色一行：角色編號、生產背景）');
   // 3. 點序號到他的那張紙（引路人）
   await H.setIn('kwIn', '空的'); await H.clickText('找', '#tmain');
   await H.finger("function(){ return document.querySelector('#tmain tr[data-row] button.lk[data-id=\"" + J4 + "\"]'); }", '引路人的序號');

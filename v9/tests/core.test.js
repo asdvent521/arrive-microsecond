@@ -11,6 +11,24 @@ function cv(x, t) { return x && x.chars ? Object.assign({}, C.version(x, t), C.v
 function cp(x, t) { if (!(x && x.chars)) return C.pending(x, t); var a = C.pending(x, t), b = C.pending(C.firstChar(x), t); return a || b ? Object.assign({}, a || {}, b || {}) : null; }
 // 每個人都接受其他每個人每個角色的規則（第 12 輪：被動方要先接受主動方那一版才成交；測試多半在測別的，先全接受）
 function acceptAll(s, at) { s.roles.forEach(function (a) { s.roles.forEach(function (b) { if (a !== b) C.charsOf(b).forEach(function (c) { C.accept(s, a.serial, c.id, at || T0 - 2 * DAY); }); }); }); }
+// 2026-12-03 起資源表不寫價錢（每樣 1 點，空的 0）。測試的資料照舊寫價錢（LIST）：當作「給得多的那一方照這份價錢出價、對方同意了」，
+// 這樣原本測點數、貨、背包的那些題目照樣測；測出價本身、預設 1 點、沒人出價來約的人主動的，另外寫（「出價」那幾題），那幾題用 C0（不經過這一層）
+var LIST = {}, C0 = Object.assign({}, C);
+function listChar(s, who) { return /^\d{11}$/.test(who) ? C.firstChar(C.roleOf(s, who)) : C.charOf(s, who).char; }
+C.createRole = function (s, f) { var r = C0.createRole.apply(C, arguments); var c = C.firstChar(r); (f && f.resources || []).forEach(function (x) { if (x.price != null && x.id && c) LIST[c.id + '|' + x.id] = x.price; }); return r; };
+C.openChar = function (s, who, f) { var c = C0.openChar.apply(C, arguments); (f && f.resources || []).forEach(function (x) { if (x.price != null && x.id) LIST[c.id + '|' + x.id] = x.price; }); return c; };
+C.addResource = function (s, who, x) { var res = C0.addResource.apply(C, arguments); if (x && x.price != null) LIST[listChar(s, who).id + '|' + res.id] = x.price; return res; };
+C.setWants = function (s, slotId, me, other) { var r = C0.setWants.apply(C, arguments); autoOffer(s, slotId, me, other); return r; };
+function autoOffer(s, slotId, a, b) {
+  var slot = C.slotOf(s, slotId).slot, wa = C.wantsValid(s, slot, a, b), wb = C.wantsValid(s, slot, b, a); if (!wa.length || !wb.length) return;
+  var ca = C.slotChar(s, slot, a), cb = C.slotChar(s, slot, b), va = C.version(ca, slot.atUs), vb = C.version(cb, slot.atUs), any = false, pa = {}, pb = {}, ga = 0, gb = 0;
+  var side = function (c, v, ids, m) { var t = 0; ids.forEach(function (id) { var x = C.resourceOf(v, id), l = LIST[c.id + '|' + id], p = x.price; if (l != null && l !== p && p > 0) { p = l; any = true; } m[id] = p; t += p; }); return t; };
+  ga = side(ca, va, wb, pa); gb = side(cb, vb, wa, pb);
+  if (!any) return;
+  var key = a < b ? a + '|' + b : b + '|' + a; if (slot.offers) delete slot.offers[key];
+  var by = ga > gb ? a : gb > ga ? b : C.pairLead(s, slot, a, b).lead, prices = {}; prices[a] = pa; prices[b] = pb;
+  slot.offers = slot.offers || {}; slot.offers[key] = { by: by, prices: prices, agreed: true, atUs: slot.atUs };
+}
 function throws(fn, re) { assert.throws(fn, function (e) { return re.test(e.message); }, '應該要擋下：' + re); }
 // 固定一個時間：今天中午
 var T0 = (function () { var d = new Date(); d.setHours(12, 0, 0, 0); return d.getTime() * 1000; })();
@@ -51,30 +69,30 @@ ok('2. 每天一版：改每天的點、規則、資源的價錢都是明天起�
   var s = base(), r = s.roles[0];
   C.setDailyPoints(s, J1, pts(1500), T0);
   C.setRules(s, J1, { uses: ['a', 'a2'], conditions: [{ field: 'dockCount', op: '>=', value: 1 }] }, T0);
-  C.setResource(s, J1, 'y', { price: pts(80) }, T0);
+  C.setResource(s, J1, 'y', { name: '一杯熱茶', price: pts(80) }, T0);   // 資源表不寫價錢（2026-12-03）：寫了也不算，每樣照樣 1 點
   assert.strictEqual(C.dailyPoints(r, T0), pts(1000), '今天還是 1000');
   assert.strictEqual(cv(r, T0).rules.uses.length, 1);
-  assert.strictEqual(C.resourceOf(cv(r, T0), 'y').price, pts(50));
+  assert.strictEqual(C.resourceOf(cv(r, T0), 'y').name, '一杯茶'); assert.strictEqual(C.resourceOf(cv(r, T0), 'y').price, C.ITEM_DEFAULT);
   var p = cp(r, T0); assert.ok(p && p.fromDay === C.dayNum(T0) + 1, '有一個明天起的版本');
-  assert.strictEqual(p.dailyPoints, pts(1500)); assert.strictEqual(p.rules.uses.length, 2); assert.strictEqual(C.resourceOf(p, 'y').price, pts(80));
-  assert.strictEqual(C.dailyPoints(r, T0 + DAY), pts(1500), '明天生效'); assert.strictEqual(C.resourceOf(cv(r, T0 + DAY), 'y').price, pts(80));
+  assert.strictEqual(p.dailyPoints, pts(1500)); assert.strictEqual(p.rules.uses.length, 2); assert.strictEqual(C.resourceOf(p, 'y').name, '一杯熱茶'); assert.strictEqual(C.resourceOf(p, 'y').price, pts(1));
+  assert.strictEqual(C.dailyPoints(r, T0 + DAY), pts(1500), '明天生效'); assert.strictEqual(C.resourceOf(cv(r, T0 + DAY), 'y').name, '一杯熱茶');
   assert.strictEqual(cp(r, T0 + DAY), null, '明天就沒有「明天起」了');
   assert.strictEqual(r.versions.length, 2, '每天的版本都留著');
   C.setDailyPoints(s, J1, pts(1600), T0); assert.strictEqual(r.versions.length, 2, '同一天再改，改的是同一個明天起的版本');
   // 剛創的角色當下生效
   var r4 = C.createRole(s, { serial: '00000000004', name: '丁', dailyPoints: pts(700) }, T0); assert.strictEqual(C.dailyPoints(r4, T0), pts(700));
 });
-ok('2b. 改價錢隔天才生效，已保留的照舊；對接紀錄記雙方當天的版本', function () {
+ok('2b. 改資源隔天才生效，已保留的照舊；對接紀錄記雙方當天的版本', function () {
   var s = base(), slot = meet(s, J1, [J2]);
-  C.setWants(s, slot.id, J2, J1, ['y']);          // 乙要甲的一杯茶 50
-  C.setResource(s, J1, 'y', { price: pts(80) }, T0);   // 甲把茶改成 80（明天起）
+  C.setWants(s, slot.id, J2, J1, ['y']);          // 乙要甲的一杯茶，甲出價 50
+  C.setResource(s, J1, 'y', { name: '一杯熱茶' }, T0);   // 甲把茶改名（明天起）
   var out = C.judge(s, T0 + 60e6, {});
   var d = out[0].docking;
-  assert.strictEqual(d.gaveA, pts(50), '今天照今天的價錢 50');
+  assert.strictEqual(d.gaveA, pts(50), '照出價 50'); assert.strictEqual(d.itemsA[0].name, '一杯茶', '今天照今天的資源表');
   assert.strictEqual(d.lead, J1, '甲給 50、乙給 0：甲是主動方'); assert.strictEqual(d.leadVer.id, cv(s.roles[0], T0).id, '記主動方那一天的版本'); assert.strictEqual(d.leadVer.day, C.dayNum(T0));
   var h = s.holds[0]; assert.strictEqual(h.price, pts(50));
-  assert.strictEqual(C.resourceOf(cv(s.roles[0], T0 + DAY), 'y').price, pts(80));
-  assert.strictEqual(h.price, pts(50), '已保留的不受改版影響'); assert.strictEqual(C.holdStatus(h, T0 + DAY), 'held');
+  assert.strictEqual(C.resourceOf(cv(s.roles[0], T0 + DAY), 'y').name, '一杯熱茶');
+  assert.strictEqual(h.price, pts(50), '已保留的不受改版影響'); assert.strictEqual(h.name, '一杯茶'); assert.strictEqual(C.holdStatus(h, T0 + DAY), 'held');
 });
 ok('3. 資源：可換隨時加減、不能小於 0；已保留的不能手動減；別人只看可換', function () {
   var s = base(), r = s.roles[0];
@@ -174,7 +192,7 @@ ok('5f. 判定照新規則（第 12 輪）：預約一方通；那一微秒只�
   C.book(s, J3, slot.id, T0);   // 甲沒條件：丙通甲的 → 約得到（一方通）
   C.setWants(s, slot.id, J3, J1, ['y']); C.setWants(s, slot.id, J1, J3, ['q']);   // 甲給 50、丙給 10：甲是主動方，只判甲的條件
   var d = C.judge(s, T0 + 60e6, {})[0].docking;
-  assert.ok(d.traded && d.lead === J1 && d.leadWhy === '給得多', '只判主動方（甲）的條件：丙的條件沒人通也成交');
+  assert.ok(d.traded && d.lead === J1 && d.leadWhy === '出價', '只判主動方（甲）的條件：丙的條件沒人通也成交');
   var b = C.addSlot(s, J1, T0 + 120e6, 5, null, T0); C.book(s, J3, b.id, T0);
   C.setWants(s, b.id, J3, J1, ['e1']); C.setWants(s, b.id, J1, J3, ['q']);   // 甲給 0、丙給 10：丙是主動方 → 判丙的條件：甲對接過 1 次 < 5
   var d2 = C.judge(s, T0 + 120e6, {})[0].docking;
@@ -646,7 +664,7 @@ ok('每一筆：約的時候就有（未來的預約），取消預約就沒了�
   C.judge(s, T0 + 300e6); var ed = s.entries.find(function (x) { return x.slot === d2.id; }); assert.strictEqual(ed.status, 'invalid'); assert.ok(/至少 15/.test(ed.reason), '不成立寫原因：' + ed.reason);
   var det = C.dayDetail(s, J1, J1, C.dayNum(T0)); var results = det.entries.map(function (x) { return x.result; });
   ['成交', '不成交', '錯過', '不成立'].forEach(function (r) { assert.ok(results.indexOf(r) >= 0, '明細有「' + r + '」'); });
-  var tr = det.entries.find(function (x) { return x.status === 'traded'; }); assert.deepStrictEqual(tr.gave, [{ name: '一杯茶', price: pts(50), deliver: '', energy: '約 10 大卡', state: '保留中' }]); assert.deepStrictEqual(tr.got[0].name, '空的'); assert.ok(tr.lead && tr.lead.mine && tr.lead.why === '給得多', '明細寫主動方');
+  var tr = det.entries.find(function (x) { return x.status === 'traded'; }); assert.deepStrictEqual(tr.gave, [{ name: '一杯茶', price: pts(50), deliver: '', energy: '約 10 大卡', state: '保留中' }]); assert.deepStrictEqual(tr.got[0].name, '空的'); assert.ok(tr.lead && tr.lead.mine && tr.lead.why === '出價', '明細寫主動方');
   // 對方不玩了，那一筆照樣顯示得出來（名字留著）
   C.quit(s, J2, T0 + 400e6, true);
   var det2 = C.dayDetail(s, J1, J1, C.dayNum(T0)); var x2 = det2.entries.find(function (x) { return x.status === 'traded'; });
@@ -1264,11 +1282,10 @@ ok('接上去：接到需要下面（我給他）、接到可以給下面（他�
   assert.ok(r.circle && r.circle.status === 'open' && r.circle.leader === J4 && r.circle.members.length === 3, '線接回起點：一圈（丁當圈主）' + JSON.stringify(r.circle && r.circle.members));
   var c = r.circle; assert.deepStrictEqual(c.edges.map(function (e) { return e.from + '>' + e.to + ':' + e.item; }), [J1 + '>' + J4 + ':x', J4 + '>' + J2 + ':d', J2 + '>' + J1 + ':p'], '這一圈每個人給誰什麼');
   assert.ok(C.myCircles(s, J2).length === 1 && C.myCircles(s, J3).length === 0, '圈裡的每個人都看得到提醒，丙不在圈裡');
-  // 接成一圈時就提醒：拿的人先接受給他東西那個人的規則（給東西的那方給得多，是那一對的主動方）。丁的序號是引路人那一號、自動接受，所以用甲來驗
-  s.acceptances = s.acceptances.filter(function (x) { return !(x.who === J1 && x.of === J2 + '-1'); });   // 甲還沒接受過乙
-  assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept.map(function (x) { return [x.serial, x.role, x.name]; }), [[J2, J2 + '-1', '乙']], '甲拿乙的歌：先接受乙的規則');
-  assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept, [], '乙拿丁的花，早就接受過丁的');
-  C.accept(s, J1, J2, T0); assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept, [], '接受了就不再提醒');
+  // 接成一圈時就提醒（2026-12-03 改）：沒人出價時每一對來約的人主動。還沒開時段：甲、乙不是圈主，要等約了才知道
+  s.acceptances = s.acceptances.filter(function (x) { return !(x.who === J2 && x.of === J1 + '-1'); });   // 乙還沒接受過甲
+  assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept, [], '還沒約：甲不是圈主，不用先接受誰');
+  assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept, [], '乙也還不知道');
   throws(function () { C.openCircleSlot(s, J1, c.id, T0 + 600e6, T0); }, /只有圈主/);
   var slot = C.openCircleSlot(s, J4, c.id, T0 + 600e6, T0); assert.ok(slot.together && slot.capacity === 2 && c.status === 'slotted');
   // 甲多一樣 0 點的試用品、排在「空的」前面：平台先選的還是真的空物件（不是隨便一樣 0 點的）
@@ -1276,6 +1293,9 @@ ok('接上去：接到需要下面（我給他）、接到可以給下面（他�
   assert.strictEqual(C.version(ch(s, J1), T0).resources[0].id, tr0.id, '試用品排第一個'); assert.ok(!C.isEmptyItem(rsA[0])); assert.strictEqual(C.emptyOf(ch(s, J1), T0).id, 'e1');
   C.bookCircle(s, J1, c.id, T0 + 10); C.bookCircle(s, J2, c.id, T0 + 11);
   assert.ok(C.isPresent(s, J1, slot.id) && C.isPresent(s, J2, slot.id), '預約時就確認到達');
+  assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept.map(function (x) { return [x.serial, x.role, x.name]; }), [[J1, J1 + '-1', '甲']], '甲、乙都是來約的，甲比較早約，甲主動：乙先接受甲的規則');
+  assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept, [], '甲跟圈主丁那一對甲是來約的，甲主動');
+  C.accept(s, J2, J1, T0); assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept, [], '接受了就不再提醒');
   assert.deepStrictEqual([C.wantsOf(slot, J4, J1), C.wantsOf(slot, J1, J4), C.wantsOf(slot, J2, J4), C.wantsOf(slot, J4, J2), C.wantsOf(slot, J1, J2), C.wantsOf(slot, J2, J1)], [['x'], ['e4'], ['d'], ['e2'], ['p'], ['e1']], '平台先選好：拿的人選那樣東西，給的人選對方的空的（真的空物件，不是排在前面的 0 點試用品）');
   C.setWants(s, slot.id, J4, J2, ['e2']);   // 各人還能改
   var before = JSON.stringify([s.holds.length, C.remainingToday(s, C.roleOf(s, J1), T0)]);
@@ -1732,7 +1752,7 @@ ok('舊存檔搬過去（第 12 輪）：一個人變成一個人加第一個角
   assert.ok(!C.io.loadIssue, '讀得進來'); assert.strictEqual(st.model, 2);
   var a = st.roles[0], ca = C.firstChar(a);
   assert.deepStrictEqual(C.charsOf(a).map(function (c) { return c.id; }), [J1 + '-1'], '一個人加第一個角色'); assert.strictEqual(a.nextChar, 2); assert.strictEqual(a.versions[0].rules, undefined, '人的版本只剩每天的點');
-  assert.strictEqual(C.dailyPoints(a, T0), pts(1000), '點數乘一次'); assert.strictEqual(C.resourceOf(cv(ca, T0), 'x').price, pts(300)); assert.strictEqual(cv(ca, T0).rules.maxGiveDefault, pts(200)); assert.strictEqual(cv(ca, T0).rules.conditions[0].value, pts(5), '條件裡的點也乘');
+  assert.strictEqual(C.dailyPoints(a, T0), pts(1000), '點數乘一次'); assert.strictEqual(C.resourceOf(cv(ca, T0), 'x').price, pts(1), '舊價錢讀進來就不用：每樣 1 點（2026-12-03）'); assert.ok(!C.isEmptyItem(C.resourceOf(cv(ca, T0), 'x')), '原本有價錢的不會變成空的'); assert.strictEqual(cv(ca, T0).rules.maxGiveDefault, pts(200)); assert.strictEqual(cv(ca, T0).rules.conditions[0].value, pts(5), '條件裡的點也乘');
   assert.strictEqual(cv(ca, T0).bg, '飲料', '生產背景用舊括弧字：一杯茶（飲料）可換最多'); assert.strictEqual(cv(C.firstChar(st.roles[1]), T0).bg, '', '括弧關掉的就空著'); assert.strictEqual(cv(C.firstChar(st.roles[2]), T0).bg, '一樣很特別的', '挑名字的：截到 6 個字、不加「…」');
   assert.strictEqual(cv(ca, T0).rules.problem, C.PROBLEM_DEFAULT, '沒有出問題怎麼辦：放預設那一句'); assert.strictEqual(cv(ca, T0).rules.village, '甲的家規');
   assert.deepStrictEqual(ca.stock.y, { avail: 10, reserved: 1 }, '貨搬到角色');
@@ -1743,7 +1763,7 @@ ok('舊存檔搬過去（第 12 輪）：一個人變成一個人加第一個角
   var h1 = st.holds.find(function (h) { return h.id === 'h1'; }), h2 = st.holds.find(function (h) { return h.id === 'h2'; });
   assert.ok(h1.status === 'held' && h1.price === pts(50) && h1.issuerRole === J1 + '-1' && h1.deliver === '' && h1.problem === '', '茶還在背包'); assert.ok(h2.status === 'redeemed' && h2.empty, '舊的空物件當結束'); assert.deepStrictEqual(ca.stock.e1, { avail: 9, reserved: 0 }, '空物件的保留退掉');
   assert.strictEqual(C.dayDetail(st, J1, J1, C.dayNum(at)).entries[0].lead.name, '甲（飲料）', '舊紀錄的明細也寫主動方');
-  assert.ok(C.save(st)); var st2 = C.load(); assert.strictEqual(C.dailyPoints(st2.roles[0], T0), pts(1000), '存回去再讀：有 model 記號就不再乘'); assert.strictEqual(C.resourceOf(cv(C.firstChar(st2.roles[0]), T0), 'x').price, pts(300)); assert.ok(C.resourceOf(cv(C.firstChar(st2.roles[0]), T0), 'x').needsEnergy, '還沒補交什麼的記號留著');
+  assert.ok(C.save(st)); var st2 = C.load(); assert.strictEqual(C.dailyPoints(st2.roles[0], T0), pts(1000), '存回去再讀：有 model 記號就不再乘'); assert.strictEqual(C.resourceOf(cv(C.firstChar(st2.roles[0]), T0), 'x').price, pts(1)); assert.ok(C.resourceOf(cv(C.firstChar(st2.roles[0]), T0), 'x').needsEnergy, '還沒補交什麼的記號留著');
   delete global.localStorage;
   acceptAll(st); var sl = C.addSlot(st, J1, T0 + 60e6, 5, null, T0); C.book(st, J2, sl.id, T0); C.setWants(st, sl.id, J2, J1, ['x', 'y']); C.setWants(st, sl.id, J1, J2, ['e2']);
   assert.deepStrictEqual(C.wantsValid(st, sl, J2, J1), ['y'], '沒寫交什麼的不算'); assert.strictEqual(C.goneText(st, sl, J2, J1), '選的「畫一張圖」還沒寫能量，不算');
@@ -1756,7 +1776,7 @@ ok('舊存檔搬過去（第 12 輪）：一個人變成一個人加第一個角
 ok('東西一定是能量實體（2026-11-25）：有價錢的、試用品都要寫能量（用上＋拿過來，大卡，0 以上的整數，最多 1000 萬）；物質也要寫；0 點、沒勾種類、沒寫能量的是空物件；空物件成交只是可換 −1、不進背包；紀錄、背包、明細記「約 X 大卡」', function () {
   var s = base();
   throws(function () { C.addResource(s, J1, { name: '唱一首', kind: 'act', price: pts(5) }, T0); }, /要寫能量/);
-  throws(function () { C.addResource(s, J1, { name: '唱一首', price: pts(5) }, T0); }, /要寫能量/, '沒勾種類但有價錢也要寫');
+  var e0 = C.addResource(base(), J1, { name: '唱一首', price: pts(5) }, T0); assert.ok(C.isEmptyItem(e0) && e0.price === 0, '沒勾種類、沒寫能量就是空的：資源表不寫價錢（2026-12-03），寫了也不算');
   throws(function () { C.addResource(s, J1, { name: '唱一首', kind: 'act', price: 0 }, T0); }, /要寫能量/, '0 點的試用品勾了行為也要寫');
   throws(function () { C.addResource(s, J1, { name: '一顆蘋果', kind: 'thing', price: pts(5) }, T0); }, /要寫能量/, '物質也要寫');
   throws(function () { C.addResource(s, J1, { name: '唱一首', kind: 'act', eUse: -1, price: pts(5) }, T0); }, /0 以上/);
@@ -1780,27 +1800,27 @@ ok('誰是主動方（第 12 輪）：給得多的；一樣多：來約的人、
   C.book(s, J2, slot.id, T0); C.book(s, J3, slot.id, T0 + 1000);
   assert.strictEqual(C.pairLead(s, slot, J1, J2, T0).unknown, true, '還沒選：不知道');
   C.setWants(s, slot.id, J2, J1, ['y']); C.setWants(s, slot.id, J1, J2, ['e2']);
-  var L = C.pairLead(s, slot, J1, J2, T0); assert.deepStrictEqual([L.lead, L.other, L.why, L.gaveA, L.gaveB, L.leadRole, L.otherRole, L.unknown], [J1, J2, '給得多', pts(50), 0, J1 + '-1', J2 + '-1', false]);
-  C.setWants(s, slot.id, J2, J1, ['e1']); L = C.pairLead(s, slot, J1, J2, T0); assert.deepStrictEqual([L.lead, L.why], [J2, '一樣多・來約的人'], '空換空：來約的人主動');
-  C.setWants(s, slot.id, J2, J3, ['e3']); C.setWants(s, slot.id, J3, J2, ['e2']); L = C.pairLead(s, slot, J3, J2, T0); assert.deepStrictEqual([L.lead, L.why], [J2, '一樣多・比較早約'], '兩個來約的人：早約的');
-  C.setWants(s, slot.id, J2, J3, ['q']); L = C.pairLead(s, slot, J2, J3, T0); assert.deepStrictEqual([L.lead, L.why, L.gaveB], [J3, '給得多', pts(10)]);
+  var L = C.pairLead(s, slot, J1, J2, T0); assert.deepStrictEqual([L.lead, L.other, L.why, L.gaveA, L.gaveB, L.leadRole, L.otherRole, L.unknown], [J1, J2, '出價', pts(50), 0, J1 + '-1', J2 + '-1', false]);
+  C.setWants(s, slot.id, J2, J1, ['e1']); L = C.pairLead(s, slot, J1, J2, T0); assert.deepStrictEqual([L.lead, L.why], [J2, '沒人出價・來約的人'], '空換空：來約的人主動');
+  C.setWants(s, slot.id, J2, J3, ['e3']); C.setWants(s, slot.id, J3, J2, ['e2']); L = C.pairLead(s, slot, J3, J2, T0); assert.deepStrictEqual([L.lead, L.why], [J2, '沒人出價・比較早約'], '兩個來約的人：早約的');
+  C.setWants(s, slot.id, J2, J3, ['q']); L = C.pairLead(s, slot, J2, J3, T0); assert.deepStrictEqual([L.lead, L.why, L.gaveB], [J3, '出價', pts(10)]);
   C.setWants(s, slot.id, J3, J1, ['y']); C.setWants(s, slot.id, J1, J3, ['e3']);
   C.judge(s, T0 + 60e6);
   var pair = function (a, b) { return s.dockings.find(function (d) { return (d.a === a && d.b === b) || (d.a === b && d.b === a); }); };
-  assert.deepStrictEqual([pair(J1, J2).lead, pair(J1, J2).leadWhy, pair(J1, J2).leadRole, pair(J1, J2).how], [J2, '一樣多・來約的人', J2 + '-1', '主動：乙・給 0 點']);
-  assert.deepStrictEqual([pair(J2, J3).lead, pair(J2, J3).leadWhy, pair(J2, J3).how], [J3, '給得多', '主動：丙・給 10 點']);
-  assert.deepStrictEqual([pair(J1, J3).lead, pair(J1, J3).leadWhy, pair(J1, J3).leadVer.id, pair(J1, J3).leadVer.day], [J1, '給得多', cv(ch(s, J1), T0).id, C.dayNum(T0)]);
-  assert.ok(s.dockings.every(function (d) { return d.traded; }) && s.records.some(function (r) { return /（主動：丙・給 10 點）/.test(r.text); }), '紀錄寫怎麼成的');
+  assert.deepStrictEqual([pair(J1, J2).lead, pair(J1, J2).leadWhy, pair(J1, J2).leadRole, pair(J1, J2).how], [J2, '沒人出價・來約的人', J2 + '-1', '主動：乙・沒人出價・給 0 點']);
+  assert.deepStrictEqual([pair(J2, J3).lead, pair(J2, J3).leadWhy, pair(J2, J3).how], [J3, '出價', '主動：丙・出價・給 10 點']);
+  assert.deepStrictEqual([pair(J1, J3).lead, pair(J1, J3).leadWhy, pair(J1, J3).leadVer.id, pair(J1, J3).leadVer.day], [J1, '出價', cv(ch(s, J1), T0).id, C.dayNum(T0)]);
+  assert.ok(s.dockings.every(function (d) { return d.traded; }) && s.records.some(function (r) { return /（主動：丙・出價・給 10 點）/.test(r.text); }), '紀錄寫怎麼成的');
   // 固定約：每天那一筆來約的人主動（一樣多時）
   var dk = pair(J1, J3); C.wantDaily(s, J1, dk.id, true, T0 + 61e6); var st = C.wantDaily(s, J3, dk.id, true, T0 + 62e6); assert.ok(st && st.ra === J1 + '-1' && st.rb === J3 + '-1', '固定約記兩邊的角色');
   var day1 = C.dayNum(T0) + 1; C.runStandings(s, C.dayStartUs(day1) + 1e6); var s1 = s.roles[0].slots[s.roles[0].slots.length - 1]; assert.strictEqual(s1.standing, st.id); assert.strictEqual(s1.role, J1 + '-1');
-  assert.deepStrictEqual([C.pairLead(s, s1, J1, J3, s1.atUs).lead, C.pairLead(s, s1, J1, J3, s1.atUs).why], [J1, '給得多'], '照配好的東西：甲給茶主動');
-  C.setWants(s, s1.id, J3, J1, ['e1']); assert.deepStrictEqual([C.pairLead(s, s1, J1, J3, s1.atUs).lead, C.pairLead(s, s1, J1, J3, s1.atUs).why], [J3, '一樣多・來約的人']);
+  assert.deepStrictEqual([C.pairLead(s, s1, J1, J3, s1.atUs).lead, C.pairLead(s, s1, J1, J3, s1.atUs).why], [J1, '出價'], '照配好的東西：甲給茶主動');
+  C.setWants(s, s1.id, J3, J1, ['e1']); assert.deepStrictEqual([C.pairLead(s, s1, J1, J3, s1.atUs).lead, C.pairLead(s, s1, J1, J3, s1.atUs).why], [J3, '沒人出價・來約的人']);
   // 密鑰：先輸入的
   var g = C.proposeGreet(s, J2, J3, { key: '早安', give: ['e2'], get: ['e3'] }, T0); C.agreeGreet(s, J3, g.id);
   C.enterKey(s, J3, '早安', T0 + 200e6); var r = C.enterKey(s, J2, '早安', T0 + 201e6);
-  assert.ok(r.docked && r.docking.traded, r.docking && r.docking.reason); assert.deepStrictEqual([r.docking.lead, r.docking.leadWhy, r.slot.greetFirst, r.docking.ra, r.docking.rb], [J3, '一樣多・先輸入密鑰', J3, J2 + '-1', J3 + '-1']);
-  C.enterKey(s, J2, '早安', T0 + 300e6); var r2 = C.enterKey(s, J3, '早安', T0 + 301e6); assert.deepStrictEqual([r2.docking.lead, r2.docking.leadWhy], [J2, '一樣多・先輸入密鑰'], '主人先輸入也是主人主動');
+  assert.ok(r.docked && r.docking.traded, r.docking && r.docking.reason); assert.deepStrictEqual([r.docking.lead, r.docking.leadWhy, r.slot.greetFirst, r.docking.ra, r.docking.rb], [J3, '沒人出價・先輸入密鑰', J3, J2 + '-1', J3 + '-1']);
+  C.enterKey(s, J2, '早安', T0 + 300e6); var r2 = C.enterKey(s, J3, '早安', T0 + 301e6); assert.deepStrictEqual([r2.docking.lead, r2.docking.leadWhy], [J2, '沒人出價・先輸入密鑰'], '主人先輸入也是主人主動');
 });
 ok('接受（續，第 12 輪）：兩個開關沒有了；一起成交每一對各自看主動方和接受；固定約成立時被動方就算接受了主動方那一版；密鑰配對成立時兩邊各接受；引路人自動接受、他的出問題怎麼辦是「教學用，沒有東西要交」；事件簿的提醒', function () {
   var ru = C.cleanRules({ bothMustPass: true, mustAcceptVillage: true, problem: 'x' }); assert.ok(!('bothMustPass' in ru) && !('mustAcceptVillage' in ru), '兩個開關拿掉了');
@@ -1830,11 +1850,11 @@ ok('接受（續，第 12 輪）：兩個開關沒有了；一起成交每一對
   C.judge(f, T0 + 60e6); assert.ok(f.dockings[0].traded && f.dockings[0].lead === J1 && f.dockings[0].tutorial);
   var gs2 = C.addSlot(f, C.GUIDE, T0 + 120e6, 1, null, T0 + 61e6); C.book(f, J1, gs2.id, T0 + 61e6); C.setWants(f, gs2.id, J1, C.GUIDE, ['r4e']); C.setWants(f, gs2.id, C.GUIDE, J1, [e0.id]);
   assert.strictEqual(C.acceptReminders(f, J1, T0 + 62e6).length, 0, '小明主動：不用提醒小明接受');
-  // 只改條件、價錢：不用重新接受；改了出問題怎麼辦或家規才要
+  // 只改條件、資源：不用重新接受；改了出問題怎麼辦或家規才要
   var s4 = base(), A4 = ch(s4, J1); assert.strictEqual(C.acceptState(s4, J2, J1, T0), 'current');
-  C.setRules(s4, J1, { conditions: [{ field: 'avail', op: '>=', value: 1 }] }, T0); C.setResource(s4, J1, 'y', { price: '60' }, T0);
-  assert.strictEqual(cp(A4, T0).rules.conditions.length, 1); assert.strictEqual(cp(A4, T0).resources.find(function (x) { return x.id === 'y'; }).price, pts(60));
-  assert.strictEqual(C.ruleChanges(A4, T0), false, '只改條件和價錢：不算改了規則'); assert.strictEqual(C.acceptState(s4, J2, J1, T0 + DAY), 'current', '明天還是接受過的那一版，不用重新接受');
+  C.setRules(s4, J1, { conditions: [{ field: 'avail', op: '>=', value: 1 }] }, T0); C.setResource(s4, J1, 'y', { name: '一杯熱茶' }, T0);
+  assert.strictEqual(cp(A4, T0).rules.conditions.length, 1); assert.strictEqual(cp(A4, T0).resources.find(function (x) { return x.id === 'y'; }).name, '一杯熱茶');
+  assert.strictEqual(C.ruleChanges(A4, T0), false, '只改條件和資源：不算改了規則'); assert.strictEqual(C.acceptState(s4, J2, J1, T0 + DAY), 'current', '明天還是接受過的那一版，不用重新接受');
   C.setRules(s4, J1, { conditions: [{ field: 'avail', op: '>=', value: 1 }], village: '進門先洗手' }, T0); assert.strictEqual(C.ruleChanges(A4, T0), true); assert.strictEqual(C.acceptState(s4, J2, J1, T0 + DAY), 'old', '改了家規：要重新接受');
 });
 ok('出問題（第 12 輪）：規則表的「出問題怎麼辦」一定要寫、最多 200 字、跟家規一起算接受的內容；背包每一筆收的人可以寫一句出問題（40 字以內），只有那一筆的兩個人看得到，不改成交、不動點和貨；存檔留著', function () {
@@ -1862,10 +1882,13 @@ ok('點數到小數點後 6 位（第 12 輪）：整數存（1 點 = 1000000）
   var s = base();
   C.setDailyPoints(s, J1, '0.5', T0); assert.strictEqual(C.dailyPoints(s.roles[0], T0 + DAY), 500000); throws(function () { C.setDailyPoints(s, J1, '0', T0); }, /要大於 0/); throws(function () { C.setDailyPoints(s, J1, '1000000001', T0); }, /最多 10 億/); throws(function () { C.setDailyPoints(s, J1, '0.0000001', T0); }, /最多到小數點後 6 位/);
   assert.strictEqual(C.setDailyPoints(s, J1, '1000000000', T0), C.MAX_POINTS, '剛好 10 億可以'); throws(function () { C.createRole(s, { name: 'x', dailyPoints: '0' }, T0); }, /要大於 0/); throws(function () { C.createRole(s, { name: 'x', dailyPoints: '1.2345678' }, T0); }, /最多到小數點後 6 位/);
-  var r = C.addResource(s, J1, { name: '一口', kind: 'thing', eUse: 10, price: '0.000001' }, T0 - DAY); assert.strictEqual(r.price, 1); C.restock(s, J1, r.id, 5); throws(function () { C.addResource(s, J1, { name: 'x', kind: 'thing', eUse: 10, price: '1.2345678' }, T0); }, /最多到小數點後 6 位/); throws(function () { C.addResource(s, J1, { name: 'x', kind: 'thing', eUse: 10, price: '-1' }, T0); }, /0 以上/);
-  C.setResource(s, J1, 'y', { price: '50.5' }, T0 - DAY); assert.strictEqual(C.resourceOf(cv(s.roles[0], T0), 'y').price, 50500000);
-  var slot = meet(s, J1, [J2]); C.setWants(s, slot.id, J2, J1, ['y', r.id, r.id]); var d = C.judge(s, T0 + 60e6)[0].docking;
-  assert.strictEqual(d.gaveA, 50500002, '50.5 + 0.000001 × 2'); assert.strictEqual(C.fmtPoints(d.gaveA), '50.500002'); assert.strictEqual(d.how, '主動：甲・給 50.500002 點');
+  // 價錢在出價寫（2026-12-03）：一樣到小數點後 6 位
+  var r = C.addResource(s, J1, { name: '一口', kind: 'thing', eUse: 10 }, T0 - DAY); C.restock(s, J1, r.id, 5);
+  var slot = meet(s, J1, [J2]); C0.setWants(s, slot.id, J2, J1, ['y', r.id, r.id]);
+  throws(function () { C.makeOffer(s, slot.id, J1, J2, { give: { y: '1.2345678' } }, T0); }, /最多到小數點後 6 位/); throws(function () { C.makeOffer(s, slot.id, J1, J2, { give: { y: '-1' } }, T0); }, /0 以上|要是數字/);
+  C.makeOffer(s, slot.id, J1, J2, { give: { y: '50.5' } }, T0); var g6 = {}; g6[r.id] = '0.000001'; C.makeOffer(s, slot.id, J1, J2, { give: Object.assign({ y: '50.5' }, g6) }, T0); C.answerOffer(s, slot.id, J2, J1, true, T0);
+  var d = C.judge(s, T0 + 60e6)[0].docking;
+  assert.strictEqual(d.gaveA, 50500002, '50.5 + 0.000001 × 2'); assert.strictEqual(C.fmtPoints(d.gaveA), '50.500002'); assert.strictEqual(d.how, '主動：甲・出價・給 50.500002 點');
   assert.strictEqual(C.remainingToday(s, s.roles[0], T0 + 61e6), pts(1000) - 50500002); assert.strictEqual(C.ratio(s, J1).text, '50.500002：0（最近 1 次）'); assert.strictEqual(C.heldPoints(s, J2, J1, T0 + 61e6), 50500002);
   var sl2 = C.addSlot(s, J1, T0 + 120e6, 5, null, T0); throws(function () { C.setMaxGive(s, sl2, J1, '1.0000001'); }, /最多到小數點後 6 位/); assert.strictEqual(C.setMaxGive(s, sl2, J1, '0.25'), 250000);
   throws(function () { C.setRules(s, J1, { conditions: [{ field: 'myPoints', op: '>=', value: '0.0000001' }] }, T0); }, /最多到小數點後 6 位/);
@@ -1882,7 +1905,7 @@ ok('示範角色（第 12、13 輪）：阿澄、小樂兩個角色，其他人�
   assert.ok(s.entries.every(function (e) { return e.roles && e.roles[e.a] && e.roles[e.b]; }), '每一筆都記兩邊的角色');
   var c = C.fresh({ history: false }); C.demoMe(c, T0); assert.strictEqual(C.bgText(cv(ch(c, J1), T0)), '瓦斯・鍋'); assert.ok(cv(ch(c, J1), T0).resources.every(function (x) { return C.hasEnergy(x); }));
 });
-ok('固定約之後（第 12 輪）：主動方改了規則、或價錢改了換人主動，被動方沒接受的那天不成交、事件簿最上面提醒（標每天）；接受了隔天照常', function () {
+ok('固定約之後（第 12 輪）：主動方改了規則被動方沒接受的那天不成交、事件簿最上面提醒（標每天）；接受了隔天照常；有人出新價，對方同意了之後每天照新的（2026-12-03）', function () {
   var s = houseBase();
   var a = C.addSlot(s, J1, T0 + 60e6, 5, null, T0); C.book(s, J2, a.id, T0); C.setWants(s, a.id, J2, J1, ['y']); C.setWants(s, a.id, J1, J2, ['e2']); C.judge(s, T0 + 60e6);
   var d = s.dockings[0]; assert.ok(d.traded && d.lead === J1, '甲給 50、乙給空的：甲主動');
@@ -1897,14 +1920,19 @@ ok('固定約之後（第 12 輪）：主動方改了規則、或價錢改了換
   assert.ok(!d2.traded && d2.fail === 'accept' && d2.lead === J1, '沒接受的那天不成交'); assert.strictEqual(C.reasonFor(s, d2, J2), '你還沒接受 甲 的規則'); assert.strictEqual(C.reasonFor(s, d2, J1), '他還沒接受你的規則');
   C.accept(s, J2, J1, s2.atUs + 2e6);
   var s3 = slotOn(3); assert.strictEqual(C.acceptReminders(s, J2, tick(3)).length, 0); C.judge(s, s3.atUs + 1); assert.ok(dockOf(s3).traded, '接受了：隔天照常成交');
-  // 價錢改了換人主動：乙把「空的」改成 80 點的物質（第 4 天起），乙給得比甲多，變成乙主動；甲沒接受過乙的規則
+  // 乙出新價（2026-12-03）：乙的空的改成 70 大卡的物質（第 4 天起），在第 4 天那一筆出價「我給 80、你給 50」；甲還沒同意：照預設 1 點，沒人出價、來約的乙主動，甲沒接受過乙的規則
   s.acceptances = s.acceptances.filter(function (x) { return !(x.who === J1 && x.of === J2 + '-1'); });
-  C.setResource(s, J2, 'e2', { price: '80', kind: 'thing', eUse: 70 }, tick(3));
-  var s4 = slotOn(4), L4 = C.pairLead(s, s4, J1, J2, tick(4)); assert.deepStrictEqual([L4.lead, L4.why], [J2, '給得多'], '第 4 天：乙給 80、甲給 50，換乙主動');
+  C.setResource(s, J2, 'e2', { kind: 'thing', eUse: 70 }, tick(3));
+  var s4 = slotOn(4); C.makeOffer(s, s4.id, J2, J1, { give: { e2: '80' }, get: { y: '50' } }, tick(4));
+  var L4 = C.pairLead(s, s4, J1, J2, tick(4)); assert.deepStrictEqual([L4.lead, L4.why], [J2, '沒人出價・來約的人'], '新的出價還沒同意：原本那份不算了，照預設，來約的乙主動');
+  assert.strictEqual(C.offerReminders(s, J1, tick(4)).length, 1, '甲的事件簿最上面：乙出價了'); assert.strictEqual(C.offerReminders(s, J2, tick(4)).length, 0);
   var rem4 = C.acceptReminders(s, J1, tick(4)); assert.strictEqual(rem4.length, 1); assert.deepStrictEqual([rem4[0].other, rem4[0].daily, rem4[0].state], [J2, true, 'none'], '換甲要先接受乙的規則'); assert.strictEqual(C.acceptReminders(s, J2, tick(4)).length, 0);
   C.judge(s, s4.atUs + 1); var d4 = dockOf(s4); assert.ok(!d4.traded && d4.fail === 'accept' && d4.lead === J2); assert.strictEqual(C.reasonFor(s, d4, J1), '你還沒接受 乙 的規則');
-  C.accept(s, J1, J2, s4.atUs + 2e6);
-  var s5 = slotOn(5); C.judge(s, s5.atUs + 1); var d5 = dockOf(s5); assert.ok(d5.traded && d5.lead === J2 && d5.gaveB === pts(80) && d5.gaveA === pts(50), '甲接受了：隔天成交，主動記乙');
+  // 第 5 天那一筆乙再出一次，甲同意：同意就算接受乙的規則；之後每天照新的價錢和主動方
+  var s5 = slotOn(5); C.makeOffer(s, s5.id, J2, J1, { give: { e2: '80' }, get: { y: '50' } }, tick(5)); C.answerOffer(s, s5.id, J1, J2, true, tick(5));
+  assert.strictEqual(C.acceptState(s, J1, J2 + '-1', tick(5)), 'current', '同意出價就算接受了');
+  C.judge(s, s5.atUs + 1); var d5 = dockOf(s5); assert.ok(d5.traded && d5.lead === J2 && d5.offerBy === J2 && d5.gaveB === pts(80) && d5.gaveA === pts(50), '甲同意了：成交，主動記乙');
+  var s6 = slotOn(6); C.judge(s, s6.atUs + 1); var d6 = dockOf(s6); assert.ok(d6.traded && d6.lead === J2 && d6.gaveB === pts(80), '隔天起照新的');
 });
 ok('舊存檔裡的示範角色（第 12 輪）：照新的示範資料補上生產背景、出問題怎麼辦、每樣東西的種類和交；阿澄多一行真的空的；引路人寫成「引路人（自己）」；阿澄和小樂互相接受；舊紀錄裡的空的算空物件；玩家自己的東西不補', function () {
   var f = C.fresh({ history: false }), day0 = C.dayNum(T0) - 30, one = pts(1), at = T0 - 2 * DAY;
@@ -1977,17 +2005,19 @@ ok('現在用的角色（第 13 輪）：約他、開時段、掛公告、接上
   var g = C.proposeGreet(s, J1, J2, { key: '早安', myRole: c2.id, give: ['k1'], get: ['p'] }, t); assert.deepStrictEqual(g.a === J1 ? [g.pending.ra, g.pending.rb] : [g.pending.rb, g.pending.ra], [J1 + '-2', J2 + '-1'], '密鑰記雙方用的角色');
   assert.strictEqual(C.dockCount(s, J1), 1, '對接次數照人算');
 });
-ok('兩個角色的示範人物（第 13 輪）：阿澄（廚房）、小樂（後山，自然）；選小樂的柴（他給得多）他主動、選松果（我給得多）我主動；舊存檔的阿澄、小樂補第二個角色，開過、收掉過的不補，玩家自己的不補', function () {
+ok('兩個角色的示範人物（第 13 輪）：阿澄（廚房）、小樂（後山，自然）；我來約沒人出價我主動、小樂出價我同意了他主動、改選出價就不算；舊存檔的阿澄、小樂補第二個角色，開過、收掉過的不補，玩家自己的不補', function () {
   var s = C.fresh({ history: false }); C.demoMe(s, T0);
   var la = C.roleOf(s, J3), hill = C.charOf(s, J3 + '-2').char, sl = la.slots.find(function (x) { return x.role === J3 + '-2'; });
   assert.ok(sl && sl.atUs > C.nowUs(), '小樂（後山）開了一個時段'); assert.strictEqual(C.curChar(C.roleOf(s, J2)).id, J2 + '-1', '示範人物現在用的是第一個');
   s.acceptances = [];
   C.book(s, J1, sl.id, C.nowUs(), true); C.setWants(s, sl.id, J1, J3, ['r3k']); C.setWants(s, sl.id, J3, J1, ['r1a']);
-  var L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.ok(!L.unknown && L.lead === J1 && L.leadRole === J1 + '-1', '柴 40 對我的陪跑 60：我給得多，我主動');
-  var e1 = C.addResource(s, J1, { name: '空的', price: 0, kind: '' }, T0 - 2 * DAY); C.restock(s, J1, e1.id, 1);
-  C.setWants(s, sl.id, J3, J1, [e1.id]); L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.ok(L.lead === J3 && L.leadRole === J3 + '-2', '選柴、給他空的：他給得多，小樂（後山）主動');
-  assert.strictEqual(C.acceptState(s, J1, J3 + '-2', T0), 'none', '要先接受他（後山）的規則'); assert.strictEqual(C.version(hill, T0).rules.village, '後山家規：撿柴要留一半給下一個人。');
-  C.setWants(s, sl.id, J1, J3, ['r3m']); C.setWants(s, sl.id, J3, J1, ['r1a']); L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.strictEqual(L.lead, J1, '選松果 5、他選我的陪跑 60：我主動');
+  var L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.ok(!L.unknown && L.lead === J1 && L.leadRole === J1 + '-1' && L.why === '沒人出價・來約的人', '我來約小樂、沒人出價：每樣 1 點，我主動');
+  // 小樂看出他的柴值錢：出價「柴 40、陪跑 60」；我還沒同意照樣是我主動
+  C.makeOffer(s, sl.id, J3, J1, { give: { r3k: '40' }, get: { r1a: '60' } }, C.nowUs()); L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.strictEqual(L.lead, J1, '還沒同意：照預設');
+  assert.strictEqual(C.acceptState(s, J1, J3 + '-2', T0), 'none', '還沒接受他（後山）的規則'); assert.strictEqual(C.version(hill, T0).rules.village, '後山家規：撿柴要留一半給下一個人。');
+  C.answerOffer(s, sl.id, J1, J3, true, C.nowUs()); L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.ok(L.lead === J3 && L.leadRole === J3 + '-2' && L.why === '出價', '我同意了：出價的小樂（後山）主動');
+  assert.strictEqual(C.acceptState(s, J1, J3 + '-2', C.nowUs()), 'current', '同意出價就接受了他的規則');
+  C.setWants(s, sl.id, J1, J3, ['r3m']); L = C.pairLead(s, sl, J3, J1, C.nowUs()); assert.ok(L.lead === J1 && !C.offerOf(sl, J1, J3), '我改選松果：出價不算了，回到我主動');
   // 舊存檔（第 12 輪的樣子：阿澄、小樂只有一個角色）讀進來補第二個角色
   var f = C.fresh({ history: false }), store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
   f.roles.forEach(function (r) { r.chars = r.chars.filter(function (c) { return c.n === 1; }); r.nextChar = 2; r.slots = r.slots.filter(function (x) { return x.role === r.serial + '-1'; }); });
@@ -2015,7 +2045,7 @@ ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一
   C.setWants(s, slot.id, J1, J12, [ph.id]);   // J1-1 選 J1-2 的照片（100 點）
   C.setWants(s, slot.id, J12, J1, ['y']);      // J1-2 選 J1-1 的一杯茶（50 點）
   C.setWants(s, slot.id, J1, J2, ['e2']); C.setWants(s, slot.id, J2, J1, ['e1']);
-  var L = C.pairLead(s, slot, J1, J12, T0); assert.deepStrictEqual([L.lead, L.leadRole, L.why], [J12, J12, '給得多'], '主動方照規則判：J1-2 給得多');
+  var L = C.pairLead(s, slot, J1, J12, T0); assert.deepStrictEqual([L.lead, L.leadRole, L.why], [J12, J12, '出價'], '主動方照規則判：J1-2 給得多');
   assert.ok(C.acceptedFor(s, J1, c2, T0) && C.acceptedFor(s, J12, ch(s, J1), T0), '自己的角色自動算接受');
   var left0 = C.remainingToday(s, r, T0 + 60e6), n0 = C.dockCount(s, J1);
   C.judge(s, T0 + 60e6 + 1000);
@@ -2046,6 +2076,55 @@ ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一
   var s3 = base(), c3 = C.openChar(s3, J1, { bg: '相機' }, T0 - DAY), sl3 = C.addSlot(s3, J1, T0 + 60e6, 1, null, T0); C.book(s3, J1, sl3.id, T0, true, false, c3.id);
   C.cancelBooking(s3, J12, sl3.id); assert.deepStrictEqual(sl3.bookings, [], '取消'); assert.ok(!C.entriesOf(s3).some(function (e) { return e.slot === sl3.id; }), '取消了就沒有那一筆');
   C.book(s3, J1, sl3.id, T0, true, false, c3.id); C.closeChar(s3, J1, J12, T0 + 1); assert.deepStrictEqual(sl3.bookings, [], '收掉角色：它的預約一起拿掉');
+});
+ok('出價（2026-12-03）：資源表不寫價錢，每樣預設 1 點、空的 0；兩邊都選了才能出價，替兩邊每樣東西訂價錢；對方同意才算、同意就接受出價人的規則；出價的人主動，沒人出價來約的人主動；一次一份、回一份取代、不同意就拿掉、改選就作廢；到那一微秒沒同意照預設；自己的角色自動同意；密鑰配對可以一起出價；存檔讀得回來', function () {
+  var s = base(), slot = C.addSlot(s, J1, T0 + 60e6, 5, null, T0); C.book(s, J2, slot.id, T0);
+  assert.deepStrictEqual([C.resourceOf(cv(s.roles[0], T0), 'x').price, C.resourceOf(cv(s.roles[0], T0), 'e1').price, C.ITEM_DEFAULT], [pts(1), 0, pts(1)], '畫一張圖寫了 300 也是 1 點；空的 0');
+  C0.setWants(s, slot.id, J2, J1, ['x']);
+  throws(function () { C.makeOffer(s, slot.id, J1, J2, { give: { x: '300' } }, T0); }, /兩邊都選了東西才能出價/);
+  C0.setWants(s, slot.id, J1, J2, ['p']);
+  var L = C.pairLead(s, slot, J1, J2, T0); assert.deepStrictEqual([L.lead, L.why, L.gaveA, L.gaveB, L.offer], [J2, '沒人出價・來約的人', pts(1), pts(1), null], '沒人出價：每樣 1 點，來約的乙主動');
+  // 甲出價：我的圖 300、你的歌 200
+  var o = C.makeOffer(s, slot.id, J1, J2, { give: { x: '300' }, get: { p: '200' } }, T0); assert.deepStrictEqual([o.by, o.agreed, o.prices[J1].x, o.prices[J2].p], [J1, false, pts(300), pts(200)]);
+  var ov = C.offerView(s, slot, J2, J1); assert.deepStrictEqual([ov.by, ov.mine, ov.agreed, ov.give, ov.get], [J1, false, false, pts(200), pts(300)], '乙看到的：甲出的價，我給 200、我收到 300');
+  assert.deepStrictEqual(C.offerReminders(s, J2, T0).map(function (x) { return x.other; }), [J1], '乙的事件簿最上面：甲出價了'); assert.strictEqual(C.offerReminders(s, J1, T0).length, 0);
+  assert.strictEqual(C.pairLead(s, slot, J1, J2, T0).lead, J2, '還沒同意：照預設');
+  throws(function () { C.answerOffer(s, slot.id, J1, J2, true, T0); }, /要等對方回/);
+  // 乙不同意：拿掉
+  C.answerOffer(s, slot.id, J2, J1, false, T0); assert.strictEqual(C.offerOf(slot, J1, J2), null, '不同意：回到預設');
+  // 乙回一份自己的出價；甲同意 → 乙主動、甲接受了乙的規則
+  s.acceptances = s.acceptances.filter(function (a) { return !(a.who === J1 && a.of === J2 + '-1'); });
+  C.makeOffer(s, slot.id, J1, J2, { give: { x: '300' } }, T0); C.makeOffer(s, slot.id, J2, J1, { give: { p: '250' }, get: { x: '100' } }, T0 + 1); assert.strictEqual(C.offerOf(slot, J1, J2).by, J2, '一次只有一份：乙回的取代甲的');
+  C.answerOffer(s, slot.id, J1, J2, true, T0 + 2); L = C.pairLead(s, slot, J1, J2, T0 + 2);
+  assert.deepStrictEqual([L.lead, L.why, L.gaveA, L.gaveB], [J2, '出價', pts(100), pts(250)], '同意了：照乙出的價，乙主動'); assert.strictEqual(C.acceptState(s, J1, J2 + '-1', T0 + 2), 'current', '同意就是接受乙的規則');
+  // 乙再出一次：回到等同意
+  C.makeOffer(s, slot.id, J2, J1, { give: { p: '260' }, get: { x: '100' } }, T0 + 3); assert.strictEqual(C.offerOf(slot, J1, J2).agreed, false, '有人再出價就回到等同意'); C.answerOffer(s, slot.id, J1, J2, true, T0 + 4);
+  // 那一微秒：照同意的價錢
+  var d = C.judge(s, T0 + 60e6)[0].docking; assert.ok(d.traded && d.lead === J2 && d.offerBy === J2 && d.gaveA === pts(100) && d.gaveB === pts(260) && d.how === '主動：乙・出價・給 260 點', d.reason || d.how);
+  assert.strictEqual(s.holds.find(function (h) { return h.resource === 'x'; }).price, pts(100), '背包記成交價');
+  // 改選就作廢；到那一微秒沒同意就照預設、來約的人主動
+  var s2 = base(), sl2 = C.addSlot(s2, J1, T0 + 60e6, 5, null, T0); C.book(s2, J2, sl2.id, T0); C0.setWants(s2, sl2.id, J2, J1, ['x']); C0.setWants(s2, sl2.id, J1, J2, ['p']);
+  C.makeOffer(s2, sl2.id, J1, J2, { give: { x: '300' } }, T0); C.answerOffer(s2, sl2.id, J2, J1, true, T0); C0.setWants(s2, sl2.id, J2, J1, ['x', 'y']); assert.strictEqual(C.offerOf(sl2, J1, J2), null, '乙改選：出價不算了');
+  C0.setWants(s2, sl2.id, J2, J1, ['x', 'y']); C.makeOffer(s2, sl2.id, J1, J2, { give: { x: '300', y: '0' } }, T0);   // 試用品：出價把茶寫 0；沒同意
+  var d2 = C.judge(s2, T0 + 60e6)[0].docking; assert.ok(d2.traded && d2.lead === J2 && !d2.offerBy && d2.gaveA === pts(2) && d2.gaveB === pts(1), '沒同意：照預設，乙來約乙主動');
+  // 空的固定 0
+  var s3 = base(), sl3 = C.addSlot(s3, J1, T0 + 60e6, 5, null, T0); C.book(s3, J2, sl3.id, T0); C0.setWants(s3, sl3.id, J2, J1, ['y']); C0.setWants(s3, sl3.id, J1, J2, ['e2']);
+  var o3 = C.makeOffer(s3, sl3.id, J2, J1, { give: { e2: '99' }, get: { y: '0' } }, T0); assert.deepStrictEqual([o3.prices[J2].e2, o3.prices[J1].y], [0, 0], '空的出價也是 0；試用品可以寫 0');
+  // 存檔讀得回來
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); var fs = C.addSlot(f, J2, T0 + 60e6, 1, null, T0); C.book(f, J1, fs.id, T0); C0.setWants(f, fs.id, J1, J2, ['r2a']); C0.setWants(f, fs.id, J2, J1, ['r1a']);
+  C.makeOffer(f, fs.id, J1, J2, { give: { r1a: '60.5' }, get: { r2a: '100' } }, T0); C.answerOffer(f, fs.id, J2, J1, true, T0);
+  assert.ok(C.save(f)); var back = C.load(); assert.ok(!C.io.loadIssue, C.io.loadIssue); var bs = C.slotOf(back, fs.id).slot; assert.deepStrictEqual(C.offerOf(bs, J1, J2), C.offerOf(fs, J1, J2), '出價存得回來');
+  delete global.localStorage;
+  // 自己的兩個角色：出價自動同意
+  var s4 = base(), c2 = C.openChar(s4, J1, { bg: '相機' }, T0 - DAY), ph = C.addResource(s4, c2.id, { name: '一張照片', kind: 'thing', eUse: 10 }, T0 - DAY); C.restock(s4, c2.id, ph.id, 3);
+  var sl4 = C.addSlot(s4, J1, T0 + 60e6, 3, null, T0, false, J1 + '-1'); C.book(s4, J1, sl4.id, T0, true, false, c2.id); var J12 = J1 + '-2';
+  C0.setWants(s4, sl4.id, J12, J1, ['y']); C0.setWants(s4, sl4.id, J1, J12, [ph.id]); var g4 = {}; g4[ph.id] = '30';
+  var o4 = C.makeOffer(s4, sl4.id, J1, J12, { get: g4 }, T0); assert.ok(o4.agreed, '自己的角色：自動同意'); assert.deepStrictEqual([C.pairLead(s4, sl4, J1, J12, T0).lead, C.pairLead(s4, sl4, J1, J12, T0).gaveB], [J1, pts(30)]);
+  // 打招呼密鑰：配對時一起出價，同意密鑰就是同意價錢；見面時出價的人主動
+  var s5 = base(), g = C.proposeGreet(s5, J1, J2, { key: '早安', give: ['y'], get: ['p'], prices: { give: { y: '50' }, get: { p: '20' } } }, T0); C.agreeGreet(s5, J2, g.id);
+  C.enterKey(s5, J2, '早安', T0 + 10e6); var r5 = C.enterKey(s5, J1, '早安', T0 + 20e6);
+  assert.ok(r5.docking.traded && r5.docking.lead === J1 && r5.docking.offerBy === J1 && r5.docking.gaveA === pts(50) && r5.docking.gaveB === pts(20), '密鑰：照配對時的出價，甲主動（雖然乙先輸入）');
 });
 ok('生產背景＝能量源＋工具（2026-12-04）：括弧寫「能量源・工具」、工具可以空；「自然」的勾拿掉、舊存檔的讀進來就丟；存檔裡還是舊寫法的示範角色照新的示範資料改，玩家自己的和改過的不動', function () {
   var f = C.fresh({ history: false }), raw = JSON.parse(JSON.stringify(f)); C.demoMe(f, T0);

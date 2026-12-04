@@ -78,16 +78,18 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.ev("CORE.slotOf(APP.state(),'" + hillSlot + "').slot.roles['" + J1 + "']")) === J1 + '-2' && (await H.msg()).indexOf('用（廚房）') >= 0, '按「約他」：用 J1-2（廚房）約了小樂（後山・柴刀）');
   var rowT = await H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";return tr?tr.textContent:'';})()");
   assert(rowT.indexOf('小樂（後山・柴刀）') >= 0 && rowT.indexOf('我用（廚房）') >= 0, '事件簿那一行：跟誰寫「小樂（後山・柴刀）」，下面小字「我用（廚房）」：' + rowT);
-  // 示範：選柴、他選我的空的 → 他給得多，他主動，要先接受他（後山）的規則
+  // 示範：選柴、他選我的空的 → 沒人出價時我來約、我主動；小樂出價（柴 40 點）→ 我看他出的價和他（後山）的規則 → 同意 → 他主動
   await H.ev("(function(){var S=APP.state();S.acceptances=S.acceptances.filter(function(a){return a.who!=='" + J1 + "';});CORE.setWants(S,'" + hillSlot + "','" + J3 + "','" + J1 + "',[CORE.emptyOf(CORE.charOf(S,'" + J1 + "-2').char,APP.now()).id]);APP.changed();})()");
   await H.pick(hillSlot, J3, ['r3k']); await pg.waitForTimeout(150);
+  var lead = function () { return H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";var b=tr&&tr.querySelector('.lead b.on');return b?b.textContent:null;})()"); };
+  assert((await lead()) === '我', '選小樂的一捆柴、他選我的空的：沒人出價，來約的我主動');
+  await H.ev("(function(){var S=APP.state();CORE.makeOffer(S,'" + hillSlot + "','" + J3 + "','" + J1 + "',{give:{r3k:'40'}},APP.now());APP.changed();})()"); await pg.waitForTimeout(150);
   rowT = await H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";return tr?tr.textContent:'';})()");
-  var on = await H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";var b=tr&&tr.querySelector('.lead b.on');return b?b.textContent:null;})()");
-  assert(on === '他' && rowT.indexOf('看規則・接受') >= 0, '選小樂的一捆柴（40）、他選我的空的：他給得多，主動圈「他」，紅字「看規則・接受」');
-  await H.finger("function(){ var tr=" + H.entryRow(hillSlot, J3) + "; return tr.querySelector('[data-act=\"seeRules\"]'); }", '看規則・接受');
-  assert((await H.popBody()).indexOf('後山家規：撿柴要留一半給下一個人。') >= 0 && (await H.popBody()).indexOf('柴放在後山步道口') >= 0, '打開是小樂（後山・柴刀）那一版的出問題怎麼辦和家規');
-  await H.popOk('接受');
-  // （我給得多、我主動那一邊在 core.test.js 用松果測過）
+  assert(rowT.indexOf('他出價了・看') >= 0, '小樂出價：那一行紅字「他出價了・看」');
+  await H.finger("function(){ var tr=" + H.entryRow(hillSlot, J3) + "; return tr.querySelector('[data-act=\"seeOffer\"]'); }", '他出價了・看');
+  assert((await H.popBody()).indexOf('一捆柴：40 點') >= 0 && (await H.popBody()).indexOf('後山家規：撿柴要留一半給下一個人。') >= 0 && (await H.popBody()).indexOf('柴放在後山步道口') >= 0, '打開看得到他出的價（柴 40 點）和小樂（後山・柴刀）那一版的出問題怎麼辦和家規');
+  await H.popOk('同意'); await pg.waitForTimeout(150);
+  assert((await lead()) === '他' && (await H.ev("CORE.acceptState(APP.state(),'" + J1 + "','" + J3 + "-2',APP.now())")) === 'current', '同意：出價的小樂主動，也接受了他（後山）的規則');
 
   // 5. 開時段、掛公告：用現在用的角色
   await H.nav('log');

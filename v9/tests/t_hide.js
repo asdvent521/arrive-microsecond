@@ -9,8 +9,8 @@ var FIND = "(function(){var v=HOUSE.data(),t=v.today;var s=WORLD.screenOf({day:t
   await H.fresh();
   var becomeMe = H.becomeMe;
   var lookToday = async function (owner) { await H.ev("APP.goHouse('" + owner + "');HOUSE.render({resetCamera:true})"); await pg.waitForTimeout(400); var d = await H.ev(FIND); if (d == null) throw new Error('看不到今天那塊磚'); await H.tap3d({ day: d }, '今天那塊磚'); };
-  // 今天 J1 跟阿澄成交三次
-  var ids = await H.ev("(function(){var S=APP.state(),t=APP.now(),out=[];for(var k=0;k<3;k++){var s=CORE.addSlot(S,'" + J1 + "',t+(1.5+k*0.2)*1e6,1,null,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);out.push(s.id);}APP.changed();return out;})()");
+  // 今天 J1 跟阿澄成交三次（J1 出價 100／90、阿澄同意，J1 主動）
+  var ids = await H.ev("(function(){var S=APP.state(),t=APP.now(),out=[];for(var k=0;k<3;k++){var s=CORE.addSlot(S,'" + J1 + "',t+(1.5+k*0.2)*1e6,1,null,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);CORE.makeOffer(S,s.id,'" + J1 + "','" + J2 + "',{give:{r1b:'100'},get:{r2b:'90'}},t);CORE.answerOffer(S,s.id,'" + J2 + "','" + J1 + "',true,t);out.push(s.id);}APP.changed();return out;})()");
   await pg.waitForFunction("APP.state().entries.filter(function(e){return e.status==='traded';}).length===3", null, { timeout: 15000 }); await pg.waitForTimeout(300); if (await H.popOpen()) await H.popOk();
   // 1. 日曆紙：一格一天、換月、今天最亮；點自己屋上今天那塊磚，在明細裡改藏（第二筆只給鄰居看、第三筆全藏）
   await H.nav('cal');

@@ -33,7 +33,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var s2 = await H.openSlot(180, 2, true);
   await H.becomeMe(J2); await book(s2); await H.pick(s2, J1, ['r1b']);
   await H.becomeMe(J3); await book(s2); await H.pick(s2, J1, ['r1b']); await H.pick(s2, J2, ['r2b']);
-  await H.becomeMe(J1); await H.nav('log'); await H.pick(s2, J2, ['r2b']); await H.pick(s2, J3, ['r3a']);   // 我給阿澄 100、收她 90：我主動，只判我的條件
+  await H.becomeMe(J1); await H.nav('log'); await H.pick(s2, J2, ['r2b']); await H.pick(s2, J3, ['r3a']);
+  await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.makeOffer(S,'" + s2 + "','" + J1 + "','" + J2 + "',{give:{r1b:'100'},get:{r2b:'90'}},t);CORE.answerOffer(S,'" + s2 + "','" + J2 + "','" + J1 + "',true,t);APP.changed();})()");   // 我出價（給阿澄 100、收她 90），她同意：我主動，只判我的條件
   var r2 = await slotText(s2); assert(r2.indexOf('還差 阿澄 選 小樂 的東西') >= 0 && r2.indexOf('還差 我 選') < 0, '只差阿澄選小樂的');
   var before = await H.ev(snapshot);
   await H.soon(s2, 3); await pg.waitForFunction("CORE.slotOf(APP.state(),'" + s2 + "').slot.judged", null, { timeout: 15000 }); await pg.waitForTimeout(400);

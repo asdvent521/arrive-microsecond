@@ -12,7 +12,7 @@ var J1 = '00000000001', J4 = '00000000004';
   await H.fresh({ raw: true });
   assert((await H.ev("APP.state().me")) === -1 && (await H.ev("APP.state().roles.map(function(r){return r.name;}).join(',')")) === '阿澄,小樂,阿明,引路人', '示範版沒有預先放好「我」：第一次打開從創角色開始');
   assert((await H.sheetName()) === 'res' && (await pg.textContent('#tutbar')).indexOf('① 創角色') >= 0 && (await H.ev("!!document.querySelector('#tmain section.page[data-sheet=res]')")), '一打開就在資源表那張紙，上面一行寫新手教學 ① 創角色');
-  assert((await H.ev("[document.getElementById('cDaily').value,document.getElementById('cItem').value,document.getElementById('cPrice').value,document.getElementById('cQty').value].join('/')")) === '2000/空的/0/1' && (await H.ev("!!document.getElementById('cBg') && !!document.getElementById('cTool') && !document.getElementById('cNature') && document.getElementById('cProblem').value.length > 0")), '每天的點預設 2000，能量源、工具兩格（沒有自然的勾）、出問題怎麼辦先寫好一句，第一行「空的」0 點 1 份已經寫好');
+  assert((await H.ev("[document.getElementById('cDaily').value,document.getElementById('cItem').value,document.getElementById('cQty').value].join('/')")) === '2000/空的/1' && (await H.ev("document.getElementById('cPrice')")) === null && (await H.ev("!!document.getElementById('cBg') && !!document.getElementById('cTool') && !document.getElementById('cNature') && document.getElementById('cProblem').value.length > 0")), '每天的點預設 2000，生產背景、自然的勾、出問題怎麼辦先寫好一句，第一行「空的」1 份已經寫好（沒有價錢格：空的 0 點）');
   await H.setIn('cName', '小明'); await H.clickText('建立', '#tmain'); await pg.waitForTimeout(200);
   assert((await H.ev("APP.isBlank()")) && (await H.msg()).indexOf('寫一下這個角色的能量源（最多 6 個字）') >= 0, '沒寫生產背景擋下來：寫一下這個角色的能量源（最多 6 個字）');
   await H.setIn('cName', '小明'); await H.setIn('cBg', '學習'); await H.clickText('建立', '#tmain');
@@ -40,7 +40,7 @@ var J1 = '00000000001', J4 = '00000000004';
   assert((await H.sheetName()) === 'log' && (await H.ev(row + " !== null")) && (await H.ev("CORE.isPresent(APP.state(),'" + J1 + "','" + sid + "')")) === true && (await H.ev(row + ".textContent")).indexOf('教學') >= 0, '約好了：事件簿多一行（標教學），會到已經勾了');
   await H.finger("function(){ return " + row + ".querySelector('[data-act=\"pick\"]'); }", '選他的東西'); await H.click('#popBody [data-add="r4e"]'); await H.popOk('選好了'); await waitStep(4);
   var e = await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).resources[0].id");
-  assert((await H.ev("CORE.wantsValid(APP.state(),CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J4 + "','" + J1 + "').join()")) === e && (await H.ev(row + ".textContent")).indexOf('空的・0') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && (await H.ev(row + ".textContent")).indexOf('照我的規則・他接受了') >= 0 && (await pg.textContent('#tutbar')).indexOf('一樣多時，來約的人是主動方') >= 0, '引路人一定選你的「空的」；兩邊都是空的一樣多，來約的我是主動方：圈「我」、照我的規則・他接受了（引路人自動接受）；教學到 ④');
+  assert((await H.ev("CORE.wantsValid(APP.state(),CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J4 + "','" + J1 + "').join()")) === e && (await H.ev(row + ".textContent")).indexOf('空的・0') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && (await H.ev(row + ".textContent")).indexOf('照我的規則・他接受了') >= 0 && (await pg.textContent('#tutbar')).indexOf('沒人出價，來約的人是主動方') >= 0, '引路人一定選你的「空的」；沒人出價，來約的我是主動方：圈「我」、照我的規則・他接受了（引路人自動接受）；教學到 ④');
   // ④ 那一微秒：白光、那一行成交、紅字「引路人」
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
   await H.soon(sid, 3);
