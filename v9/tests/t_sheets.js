@@ -88,7 +88,18 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   await H.click('#popBody [data-add="r2a"]'); await H.popOk('選好了');
   assert((await H.ev("CORE.wantsOf(CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J2 + "').join()")) === 'r2a' && (await H.ev(row + ".textContent")).indexOf('改履歷') >= 0, '選了阿澄的改履歷，寫在我收到那格');
   await H.ev("(function(){var S=APP.state();CORE.setWants(S,'" + sid + "','" + J2 + "','" + J1 + "',['r1b']);APP.changed();})()");
-  assert((await H.ev(row + ".textContent")).indexOf('早餐一頓・100') >= 0, '他選了我的早餐，寫在我給他那格');
+  assert((await H.ev(row + ".textContent")).indexOf('早餐一頓・1') >= 0, '他選了我的早餐，寫在我給他那格（沒人出價：每樣 1 點）');
+  // 出價（2026-12-03）：阿澄先出價 → 那一行紅字「他出價了・看」→ 打開看 → 我來出價（早餐 100、改履歷 100）→ 等他同意 → 他同意了
+  await H.ev("(function(){var S=APP.state();CORE.makeOffer(S,'" + sid + "','" + J2 + "','" + J1 + "',{give:{r2a:'120'},get:{r1b:'80'}},APP.now());APP.changed();})()");
+  assert((await H.ev(row + ".textContent")).indexOf('他出價了・看') >= 0 && (await H.ev("document.querySelector('#remind, .remind') ? document.querySelector('.remind').textContent : ''")).indexOf('出價了') >= 0, '他出價：那一行紅字「他出價了・看」，最上面提醒');
+  await H.finger("function(){ return " + row + ".querySelector('[data-act=\"seeOffer\"]'); }", '他出價了・看');
+  assert((await H.popTitle()).indexOf('出價了') >= 0 && (await H.popBody()).indexOf('早餐一頓：80 點') >= 0 && (await H.popBody()).indexOf('改履歷：120 點') >= 0 && (await H.popBody()).indexOf('出問題怎麼辦') >= 0, '看得到他出的價錢（我給早餐 80、他給改履歷 120）和他的出問題怎麼辦、家規');
+  await H.popOk('我來出價'); await pg.waitForTimeout(300);
+  assert((await H.popTitle()) === '出價' && (await H.ev("document.querySelector('#popBody input.ofp[data-side=\"g\"][data-id=\"r1b\"]').value")) === '80', '我來出價：跳出出價的框，先填他出的價錢');
+  await H.edit('#popBody input.ofp[data-side="g"][data-id="r1b"]', 100); await H.edit('#popBody input.ofp[data-side="t"][data-id="r2a"]', 100); await H.popOk('送出');
+  assert((await H.ev("JSON.stringify(CORE.offerView(APP.state(),CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J2 + "'))")).indexOf('"by":"' + J1 + '","mine":true,"agreed":false,"give":100000000,"get":100000000') >= 0 && (await H.ev(row + ".textContent")).indexOf('我出價・等他同意') >= 0, '送出：我出價、等他同意（我給 100、他給 100）');
+  await H.ev("(function(){var S=APP.state();CORE.answerOffer(S,'" + sid + "','" + J2 + "','" + J1 + "',true,APP.now());APP.changed();})()");
+  assert((await H.ev(row + ".textContent")).indexOf('我出價・他同意了') >= 0 && (await H.ev(row + ".textContent")).indexOf('早餐一頓・100') >= 0, '他同意了：那一行寫我出價・他同意了，我給他那格照出價 100');
   // 7. 那一微秒：白光、那一行成交、紅字簽名、今天還剩往下
   var before = await H.ev("CORE.remainingToday(APP.state(),APP.me(),APP.now())");
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
@@ -101,7 +112,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   var cells = await H.ev("Array.from(" + row + ".querySelectorAll('td')).map(function(td){return td.textContent.trim();})");
   var leftText = await H.ev('CORE.fmtPoints(' + (before - 100 * 1000000) + ')');
   assert(cells[5] === '成交' && cells[6] === leftText && (await H.ev(row + ".querySelector('td:nth-child(8) .sig').textContent")) === '阿澄' && (await H.ev("getComputedStyle(" + row + ".querySelector('.sig')).color")) === 'rgb(162, 57, 43)', '那一行變成交、今天還剩 ' + leftText + '、對方簽名紅字「阿澄」');
-  assert(cells[4].indexOf('我／他') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && cells[4].indexOf('照我的規則') >= 0, '主動那一格：我給 100、他給 100 一樣多，來約的我是主動方：圈「我」、照我的規則');
+  assert(cells[4].indexOf('我／他') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && cells[4].indexOf('照我的規則') >= 0, '主動那一格：我出價、他同意，我是主動方：圈「我」、照我的規則');
   assert((await H.ev("CORE.remainingToday(APP.state(),APP.me(),APP.now())")) === before - 100 * 1000000 && (await pg.textContent('#energyText')) === leftText, '現在還能給往下降 100');
   // 8. 兌現：在那一行按；以前收到的在下面那張小表
   await H.finger("function(){ return " + row + ".querySelector('[data-act=\"redeem\"]'); }", '兌現'); await H.popOk('換到了');
@@ -138,8 +149,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.popOpen()) && (await H.popTitle()) === '能量怎麼算' && (await H.popBody()).indexOf('食物抓熱量的 1 成') >= 0 && (await H.popBody()).indexOf('三成以內') >= 0, '按「怎麼算」看得到參考表和誤差'); await H.popOk();
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"act\"]'); }", '種類「行為」');
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='" + nr.id + "';}).kind")) === 'act' && (await H.ev("document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"act\"]').className")).indexOf('on') >= 0, '勾了種類「行為」，格子打勾');
-  await H.edit('#tmain input[data-ed="resPrice"][data-id="r1a"]', 80);
-  assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='r1a';}).price")) === 80000000 && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='r1a';}).price")) === 60000000 && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + J1 + ":r1a\"]').textContent")).indexOf('明天起 80 點（今天 60）') >= 0, '改價錢：明天起 80，今天還是 60，旁邊寫出來');
+  assert(!(await H.ev("!!document.querySelector('#tmain input[data-ed=\"resPrice\"]')")) && (await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(x){return x.textContent;}).join()")).indexOf('價錢') < 0, '資源表沒有價錢那一格（每樣 1 點，2026-12-03）');
   var av = await H.ev("CORE.stockOf(APP.me(),'r1b').avail");
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"stock\"][data-id=\"r1b\"][data-n=\"1\"]'); }", '補'); assert((await H.ev("CORE.stockOf(APP.me(),'r1b').avail")) === av + 1, '補：多一格');
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"stock\"][data-id=\"r1b\"][data-n=\"-1\"]'); }", '減'); assert((await H.ev("CORE.stockOf(APP.me(),'r1b').avail")) === av && (await H.ev("document.querySelectorAll('#tmain tr[data-id=\"" + J1 + ":r1b\"] .box').length")) >= av, '減：少一格；格子數跟份數一樣');
@@ -153,7 +163,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   await H.edit('#tmain tr.prob textarea[data-ed=problem]', '東西放在管理室，壞了隔天補');
   await H.edit('#tmain input[data-new="res"]', '空空'); var e2 = await H.ev("(function(){var p=CORE.pending(CORE.firstChar(APP.me()),APP.now());var x=p.resources.find(function(y){return y.name==='空空';});return document.querySelector('#tmain tr[data-id=\"' + APP.me().serial + ':' + x.id + '\"]').textContent;})()");
   assert(e2.indexOf('（空的不用勾、不用寫能量）') >= 0 && e2.indexOf('空的・不用交') >= 0, '0 點沒勾種類的那一行：種類寫（空的不用勾、不用寫能量）、交那行寫空的・不用交');
-  assert((await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(t){return t.firstChild.textContent;}).join(',')")) === '#,東西,種類,類別,怎樣算給到了,價錢,保留幾天,有幾份', '資源表的欄位跟紙本一樣（補十九多了類別）');
+  assert((await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(t){return t.firstChild.textContent;}).join(',')")) === '#,東西,種類,類別,怎樣算給到了,保留幾天,有幾份', '資源表的欄位跟紙本一樣（補十九多了類別；2026-12-03 拿掉價錢）');
   // 10. 更多 → 規則表：每人最多給的預設
   await H.nav('rules'); await H.edit('#tmain [data-ed="maxGiveDefault"]', 500);
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).rules.maxGiveDefault")) === 500000000 && (await H.msg()) === '改了，明天起算', '規則表：每人最多給的預設 500，明天起');
