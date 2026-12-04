@@ -21,7 +21,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   assert(n === 3 && (await pg.textContent('#mapMe')) === '你' && lines.length === 3, '中間是你，線連到三個人（引路人的教學不算）：' + n + ' 個、' + lines.length + ' 條線');
   var lbl = await H.ev("JSON.stringify(Array.from(document.querySelectorAll('#map .mnode[data-i]')).map(function(b){return [b.dataset.id,b.textContent,document.querySelector('#map .mlbl[data-i=\"'+b.dataset.i+'\"]').textContent,b.className.replace(/mnode|sel/g,'').trim()];}))");
   var L = JSON.parse(lbl), byS = {}; L.forEach(function (x) { byS[x[0]] = x; });
-  assert(byS[J2] && byS[J2][1] === '阿澄（聊天傾聽）' && /^固定約・每天 19:00・等 2 項$/.test(byS[J2][2]) && byS[J2][3] === 'standing', '阿澄：名字後面有括弧；線上寫「固定約・每天 19:00・等 2 項」（還有三天後的已約）：' + JSON.stringify(byS[J2]));
+  assert(byS[J2] && byS[J2][1] === '阿澄（自己・紅筆）' && /^固定約・每天 19:00・等 2 項$/.test(byS[J2][2]) && byS[J2][3] === 'standing', '阿澄：名字後面有括弧；線上寫「固定約・每天 19:00・等 2 項」（還有三天後的已約）：' + JSON.stringify(byS[J2]));
   assert(byS[J3] && /^已約・\d\d\/\d\d \d\d:\d\d$/.test(byS[J3][2]) && byS[J3][3] === 'active', '小樂：已約・哪天：' + JSON.stringify(byS[J3]));
   assert(byS[J5] && byS[J5][2] === '在一圈裡・2 人' && byS[J5][3] === 'active', '阿明：在一圈裡・2 人：' + JSON.stringify(byS[J5]));
   var ls = await H.ev("JSON.stringify(Array.from(document.querySelectorAll('#mapSvg line')).map(function(l){var cs=getComputedStyle(l);return [l.getAttribute('class'),cs.strokeDasharray,cs.strokeWidth];}))");
@@ -34,7 +34,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   // 點一個人：小卡
   await H.finger("function(){ return " + nodeOf(J2) + "; }", '阿澄');
   var card = await pg.textContent('#mapCard');
-  assert(card.indexOf('阿澄（聊天傾聽）') >= 0 && card.indexOf('你給他：早餐一頓、陪跑一小時') >= 0 && card.indexOf('他給你：改履歷、一小時諮詢') >= 0 && card.indexOf('換過 2 次') >= 0 && card.indexOf('最近一次 ') >= 0 && card.indexOf('固定約・每天 19:00') >= 0 && card.indexOf('已約・') >= 0, '點阿澄：小卡寫你給他、他給你、換過 2 次、最近一次、兩項關係：' + card);
+  assert(card.indexOf('阿澄（自己・紅筆）') >= 0 && card.indexOf('你給他：早餐一頓、陪跑一小時') >= 0 && card.indexOf('他給你：改履歷、一小時諮詢') >= 0 && card.indexOf('換過 2 次') >= 0 && card.indexOf('最近一次 ') >= 0 && card.indexOf('固定約・每天 19:00') >= 0 && card.indexOf('已約・') >= 0, '點阿澄：小卡寫你給他、他給你、換過 2 次、最近一次、兩項關係：' + card);
   await H.finger("function(){ return document.querySelector('#mapCard [data-act=\"mapLog\"]'); }", '到你們的紀錄');
   assert((await H.sheetName()) === 'log' && (await H.ev("SHEETS.ui.day")) === (await H.ev("CORE.dayNum(APP.now())-2")), '到你們的紀錄：翻到最近一次那天的事件簿');
   await H.ev("APP.goTable(null,'more')"); await H.nav('map'); await H.finger("function(){ return " + nodeOf(J2) + "; }", '阿澄'); await H.finger("function(){ return document.querySelector('#mapCard [data-act=\"visit\"]'); }", '到他的資源表');

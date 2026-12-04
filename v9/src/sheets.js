@@ -26,7 +26,7 @@ var SHEETS = (function () {
   function myChar() { return CORE.curChar(me()); }   // 現在用的角色（第 13 輪：首頁切換；資源表、約人、開時段、掛公告、密鑰都用它）
   function myChars() { return CORE.charsOf(me()); }
   function multi() { return !APP.isBlank() && myChars().length > 1; }   // 有兩個以上角色才寫「用（…）」和角色分頁；一個角色的畫面跟以前一樣
-  function bgNow(c) { return c ? CORE.version(c, now()).bg || '' : ''; }
+  function bgNow(c) { return c ? CORE.bgText(CORE.version(c, now())) : ''; }
   function charLabel(c) { var bg = bgNow(c); return CORE.abbrevChar(c.id) + (bg ? ' ' + bg : ''); }
   // 「用（廚房）去・換」：現在用哪個角色，點「換」選另一個（換了就是現在用的角色，首頁那一列跟著變）
   function useLine(what) { if (!multi()) return ''; var c = myChar(); return '<small class="use">用（' + esc(bgNow(c) || CORE.abbrevChar(c.id)) + '）' + esc(what) + ' ' + btn('pickChar', '換', '', 'o') + '</small>'; }
@@ -36,12 +36,12 @@ var SHEETS = (function () {
   function charTabs(withNew) {
     if (APP.isBlank()) return '';
     var cs = myChars(), cur = myChar(); if (cs.length < 2 && !withNew) return '';
-    return '<div class="ctabs" id="charTabs">' + cs.map(function (c) { var on = c === cur; return '<button type="button" class="ctab' + (on ? ' on' : '') + '" data-act="useChar" data-id="' + c.id + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(charLabel(c)) + (CORE.version(c, now()).nature ? '<small class="nat">自然</small>' : '') + '</button>'; }).join('') + (withNew && cs.length < CORE.CHAR_MAX ? btn('newChar', '＋開新角色', '', 'o') : '') + '</div>';
+    return '<div class="ctabs" id="charTabs">' + cs.map(function (c) { var on = c === cur; return '<button type="button" class="ctab' + (on ? ' on' : '') + '" data-act="useChar" data-id="' + c.id + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(charLabel(c)) + '</button>'; }).join('') + (withNew && cs.length < CORE.CHAR_MAX ? btn('newChar', '＋開新角色', '', 'o') : '') + '</div>';
   }
   // 他的角色清單（他有兩個以上角色時，在他的那張紙最上面）：角色編號、生產背景、他有什麼；點一個看那個角色
   function theirChars(r, cur) {
     var cs = CORE.charsOf(r); if (cs.length < 2) return '';
-    var trs = cs.map(function (c) { var v = CORE.version(c, now()), on = c === cur, items = v.resources.filter(function (y) { return !y.needsEnergy; }).map(function (y) { return y.name; }); return '<tr data-row data-id="' + c.id + '" class="' + (on ? 'mine' : '') + '"' + rowH(7) + '><td>' + esc(CORE.abbrevChar(c.id)) + '</td><td>' + esc(v.bg || '（沒寫）') + (v.nature ? '<span class="nat">自然</span>' : '') + '</td><td>' + esc(items.slice(0, 4).join('、') + (items.length > 4 ? '…' : '')) + '</td><td>' + (on ? '<span class="tagp">在看這個</span>' : btn('ochar', '看這個', ' data-id="' + c.id + '"', 'o')) + '</td></tr>'; }).join('');
+    var trs = cs.map(function (c) { var v = CORE.version(c, now()), on = c === cur, items = v.resources.filter(function (y) { return !y.needsEnergy; }).map(function (y) { return y.name; }); return '<tr data-row data-id="' + c.id + '" class="' + (on ? 'mine' : '') + '"' + rowH(7) + '><td>' + esc(CORE.abbrevChar(c.id)) + '</td><td>' + esc(CORE.bgText(v) || '（沒寫）') + '</td><td>' + esc(items.slice(0, 4).join('、') + (items.length > 4 ? '…' : '')) + '</td><td>' + (on ? '<span class="tagp">在看這個</span>' : btn('ochar', '看這個', ' data-id="' + c.id + '"', 'o')) + '</td></tr>'; }).join('');
     return '<div class="lab">他的角色（' + cs.length + ' 個）</div><table id="theirChars">' + cols([12, 18, 54, 16]) + th([['角色編號'], ['生產背景'], ['他有什麼'], ['']]) + '<tbody>' + trs + '</tbody></table>';
   }
   // 主動那一格：印好「我／他」，圈主動的那個
@@ -171,7 +171,7 @@ var SHEETS = (function () {
   // 最上面一行小字：有人要跟你配密鑰、還沒確認到達、正在等對方輸入密鑰、教學
   function reminders(m) {
     var out = [], t = now();
-    if (!cver(m).bg && !(cpend(m) || {}).bg) out.push('寫一下你的生產背景 ' + btn('open', '去資源表', ' data-s="res"', 'o'));
+    if (!cver(m).bg && !(cpend(m) || {}).bg) out.push('寫一下你的能量源 ' + btn('open', '去資源表', ' data-s="res"', 'o'));
     CORE.acceptReminders(S(), m.serial, t).forEach(function (a) { out.push((a.daily ? '固定約那天要重新接受 ' : '有一筆要你先接受 ') + esc(a.name) + ' 的規則 ' + btn('goLog', '去看', ' data-day="' + CORE.dayNum(a.slot.atUs) + '" data-id="' + a.slot.id + '"', 'o')); });
     CORE.myGreets(S(), m.serial, t).forEach(function (g) { if (g.pending && !g.pending.mine) out.push(esc(g.otherName) + ' 要跟你配打招呼密鑰「' + esc(g.pending.key) + '」' + btn('open', '去看', ' data-s="greet"', 'o')); });
     var w = CORE.waitingOn(S(), m.serial, t); if (w) out.push('已經輸入密鑰，等對方 1 分鐘內也輸入（<span data-left="' + w.until + '">' + leftText(w.until) + '</span>）');
@@ -265,14 +265,14 @@ var SHEETS = (function () {
     var prob = ed.rules.problem || '', probChg = own && todayV.rules.problem !== prob;
     trs += '<tr class="prob" data-row data-id="problem"' + rowH(12.5) + '><td class="k" colspan="2">出問題怎麼辦<small>送不到、壞掉、遲到時怎麼處理</small></td><td colspan="6">' + (own ? '<textarea class="prob" data-ed="problem" maxlength="' + CORE.PROBLEM_MAX + '" aria-label="出問題怎麼辦">' + esc(prob) + '</textarea><small>跟更多→規則表的是同一段；改了明天起' + (probChg ? '<span class="warn">（明天起；今天「' + esc(todayV.rules.problem) + '」）</span>' : '') + '。被動方要先接受這一段和家規，才會成交</small>' : esc(todayV.rules.problem || '（沒寫）')) + '</td></tr>';
     var fromDay = p || pp ? CORE.dayLabel((p || pp).fromDay) : CORE.dayLabel(CORE.dayNum(t));
-    var bgNow = todayV.bg || '', bgEd = ed.bg || '', natEd = !!ed.nature;
-    var fields = '<span>名字 ' + ln(esc(own ? r.name : nameW(r.serial, c ? c.id : null))) + (!own && todayV.nature ? '<span class="nat">自然</span>' : '') + '</span><span>角色編號 ' + ln(esc(c ? CORE.abbrevChar(c.id) : CORE.abbrev(r.serial)), 's') + '</span>' +
-      (own ? '<span>生產背景 ' + ln(inp(' data-ed="bg" maxlength="' + CORE.BG_MAX + '" aria-label="生產背景"', bgEd, '最多 6 個字') + (bgEd !== bgNow ? '<small class="warn">明天起' + (bgNow ? '（今天「' + esc(bgNow) + '」）' : '') + '</small>' : ''), 's') + ' <label class="arr"><input type="checkbox" data-ed="nature"' + (natEd ? ' checked' : '') + '>自然</label>' + (natEd !== !!todayV.nature ? '<small class="warn">明天起</small>' : '') + '</span>' : '') +
+    var bgNow = todayV.bg || '', bgEd = ed.bg || '', toolNow = todayV.tool || '', toolEd = ed.tool || '';
+    var fields = '<span>名字 ' + ln(esc(own ? r.name : nameW(r.serial, c ? c.id : null))) + '</span><span>角色編號 ' + ln(esc(c ? CORE.abbrevChar(c.id) : CORE.abbrev(r.serial)), 's') + '</span>' +
+      (own ? '<span>能量源 ' + ln(inp(' data-ed="bg" maxlength="' + CORE.BG_MAX + '" aria-label="能量源"', bgEd, '例如 自己') + (bgEd !== bgNow ? '<small class="warn">明天起' + (bgNow ? '（今天「' + esc(bgNow) + '」）' : '') + '</small>' : ''), 's') + '</span><span>工具 ' + ln(inp(' data-ed="tool" maxlength="' + CORE.BG_MAX + '" aria-label="工具"', toolEd, '可以空') + (toolEd !== toolNow ? '<small class="warn">明天起' + (toolNow ? '（今天「' + esc(toolNow) + '」）' : '') + '</small>' : ''), 's') + '</span>' : '') +
       '<span>每天最多給 ' + ln(own ? '<input type="number" data-ed="daily" value="' + fmt((pp || pv).dailyPoints) + '" min="0" step="any" inputmode="decimal" aria-label="每天最多給">' : fmt(pv.dailyPoints), 's') + ' 點</span><span>從 ' + ln(esc(fromDay.slice(5).replace('-', ' 月 ') + ' 日'), 's') + ' 起</span>' +
       (own ? '<span>只跟這樣的人換（不寫＝誰都可以） ' + ln(esc(condSummary(r, c) || '誰都可以') + ' ' + btn('open', '改', ' data-s="rules"', 'o'), 'l') + '</span>' : '<span>換點比例 ' + ln(esc(CORE.ratio(S(), r.serial).text), 'l') + '</span><span>對接過 ' + ln(String(CORE.dockCount(S(), r.serial)), 's') + ' 次</span><span>只跟這樣的人換 ' + ln(esc(condSummary(r, c) || '誰都可以'), 'l') + '</span>');
     var sub = (own ? (tabs || APP.isBlank() || myChars().length >= CORE.CHAR_MAX ? '' : btn('newChar', '＋開新角色', '', 'o') + '　') + '一個角色一張・改了隔天才算（份數馬上算）' : esc(r.name) + ' 的資源表（不能改）・' + eligTag(CORE.canBook(S(), r, m, t, c ? c.id : null, APP.isBlank() ? null : myChar().id))) + (pages > 1 ? '　' + btn('pagePrev', '‹', UI.page ? '' : ' disabled', 'o') + ' 第 ' + (UI.page + 1) + '／' + pages + ' 張 ' + btn('pageNext', '›', UI.page < pages - 1 ? '' : ' disabled', 'o') : '');
     var empties = todayV.resources.filter(CORE.isEmptyItem), emptyAvail = empties.reduce(function (n, x) { return n + CORE.stockOf(c, x.id).avail; }, 0), unbound = ed.resources.filter(function (x) { return x.needsEnergy; });
-    var remind = own ? [!bgEd ? '寫一下你的生產背景（最多 6 個字）：上面「生產背景」那一格' : '', !empties.length ? '想只收不給，要有一樣 0 點的「空的」給對方選：在空白那一行寫「空的」，價錢 0，按「補」' : emptyAvail === 0 ? '0 點的「' + esc(empties[0].name) + '」可換 0 份：按「補」才能只收不給' : '', unbound.length ? '「' + esc(unbound.map(function (x) { return x.name; }).join('」「')) + '」還沒寫能量：補好以前別人選不到' : ''].filter(Boolean).join('；') : '';
+    var remind = own ? [!bgEd ? '寫一下這個角色的能量源（最多 6 個字）：上面「能量源」那一格' : '', !empties.length ? '想只收不給，要有一樣 0 點的「空的」給對方選：在空白那一行寫「空的」，價錢 0，按「補」' : emptyAvail === 0 ? '0 點的「' + esc(empties[0].name) + '」可換 0 份：按「補」才能只收不給' : '', unbound.length ? '「' + esc(unbound.map(function (x) { return x.name; }).join('」「')) + '」還沒寫能量：補好以前別人選不到' : ''].filter(Boolean).join('；') : '';
     var body = tabs + (remind ? '<div class="remind">' + remind + '</div>' : '') + '<table>' + cols([4, 14, 14, 16, 20, 9, 7, 16]) + th([['#'], ['東西'], ['種類', '訊息／行為／物質'], ['類別', '照名字自動選・標籤'], ['怎樣算給到了', '寫到對方確定收到沒・能量'], ['價錢', '點'], ['保留幾天', '沒寫就一直留'], ['有幾份', '有人選走就劃掉一格']]) + '<tbody>' + trs + '</tbody></table>';
     if (!own) body += theirSlots(r, m, t, c);
     var foot = own ? '<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。<b>能量</b>：每樣東西都要寫用上它要多花多少大卡＝用上（食物抓熱量的 1 成）＋拿過來（走路每公里約 30），按' + btn('kcalHelp', '怎麼算', '', 'o') + '看表，差三成內都算合理。<b>空的</b>：0 點、不勾種類、不寫能量，想只收不給時給對方選；成交不進背包。<b>有幾份</b>：別人選走一份，網頁自動劃掉一格；按「補」多一格。' : '<b>約他</b>：約好就多一行到那天的事件簿，在那一行選他的東西。<b>看他的規則</b>：對接條件、出問題怎麼辦、家規和接受。';
@@ -300,13 +300,13 @@ var SHEETS = (function () {
     if (vm && vm.proposed) return '<span class="tagp off">你邀的人還沒答覆</span>';
     return btn('invite', realM ? '邀他搬進來' : '邀他當鄰居', ' data-id="' + r.serial + '"', 'o');
   }
-  // 還沒創角色：資源表那張紙已經寫好第一行「空的」，填名字、生產背景和每天的點；出問題怎麼辦先寫好一句
+  // 還沒創角色：資源表那張紙已經寫好第一行「空的」，填名字、能量源（工具可以空）和每天的點；出問題怎麼辦先寫好一句
   function createPage() {
-    var fields = '<span>名字 ' + ln('<input type="text" id="cName" value="我" aria-label="名字">') + '</span><span>生產背景 ' + ln('<input type="text" id="cBg" maxlength="' + CORE.BG_MAX + '" placeholder="例如 木工、廚房、太陽" aria-label="生產背景">', 's') + ' <label class="arr"><input type="checkbox" id="cNature">自然</label><small class="dim">寫這個角色的能量源和讓它發揮作用的工具（木工＝自己和鑿刀），最多 6 個字；田、河、後山這類自然界就勾「自然」</small></span><span>角色編號 ' + ln('<span class="dim">建好就是 J1-1</span>', 's') + '</span><span>每天最多給 ' + ln('<input type="number" id="cDaily" value="' + fmt(CORE.DEFAULT_DAILY) + '" min="0" step="any" inputmode="decimal" aria-label="每天最多給">', 's') + ' 點</span><span>' + btn('create', '建立', '', 'go') + ' ' + btn('createSkip', '建立，跳過教學', '', 'o') + '</span>';
+    var fields = '<span>名字 ' + ln('<input type="text" id="cName" value="我" aria-label="名字">') + '</span><span>能量源 ' + ln('<input type="text" id="cBg" maxlength="' + CORE.BG_MAX + '" placeholder="例如 自己、瓦斯、太陽" aria-label="能量源">', 's') + '</span><span>工具 ' + ln('<input type="text" id="cTool" maxlength="' + CORE.BG_MAX + '" placeholder="例如 鑿刀、鍋；可以空" aria-label="工具">', 's') + '<small class="dim">能量從哪來、用什麼讓它發揮作用，各最多 6 個字，括弧寫成「自己・鑿刀」</small></span><span>角色編號 ' + ln('<span class="dim">建好就是 J1-1</span>', 's') + '</span><span>每天最多給 ' + ln('<input type="number" id="cDaily" value="' + fmt(CORE.DEFAULT_DAILY) + '" min="0" step="any" inputmode="decimal" aria-label="每天最多給">', 's') + ' 點</span><span>' + btn('create', '建立', '', 'go') + ' ' + btn('createSkip', '建立，跳過教學', '', 'o') + '</span>';
     var trs = '<tr class="addrow"' + rowH(12.5) + '><td class="k">1</td><td><input type="text" class="w" id="cItem" value="空的" aria-label="第一樣東西"></td><td class="k"><span class="dim">（空的不用勾、不用寫能量）</span></td><td class="k"><span class="dim">（空的不掛）</span></td><td><input type="text" class="w" id="cDef" value="什麼都不給" aria-label="怎樣算給到了"><small>空的・不用交</small></td><td class="r"><input type="number" class="w r pr" id="cPrice" value="0" min="0" step="any" inputmode="decimal" aria-label="價錢"></td><td></td><td><input type="number" class="w" id="cQty" value="1" min="0" aria-label="補幾份" style="width:' + MM(10) + '"> 份</td></tr>' + pad(8, 8, 12.5) +
       '<tr class="prob"' + rowH(12.5) + '><td class="k" colspan="2">出問題怎麼辦<small>送不到、壞掉、遲到時怎麼處理</small></td><td colspan="6"><textarea class="prob" id="cProblem" maxlength="' + CORE.PROBLEM_MAX + '" aria-label="出問題怎麼辦">' + esc(CORE.PROBLEM_DEFAULT) + '</textarea><small>先幫你寫好一句，可以改；跟人換的時候，被動方要先接受這一段和家規</small></td></tr>';
     var body = '<table>' + cols([4, 14, 14, 16, 20, 9, 7, 16]) + th([['#'], ['東西'], ['種類', '訊息／行為／物質'], ['類別', '照名字自動選'], ['怎樣算給到了', '寫到對方確定收到沒・能量'], ['價錢', '點'], ['保留幾天', '沒寫就一直留'], ['有幾份']]) + '<tbody>' + trs + '</tbody></table>';
-    return page('res', '資源表', '還沒創角色：第一行「空的」已經幫你寫好，填名字、生產背景和每天的點，按「建立」。這就是你的第一個角色（J1-1），創角色當下就生效', fields, body, '<b>生產背景</b>：這個角色用什麼生產（廚房、相機、後山），一定要寫，顯示在名字後面的括弧裡。<b>空的</b>：0 點、什麼都不給，想只收不給時給對方選；每個人都要有一份。<b>每天最多給</b>：你每天最多能給出去的東西價錢加起來，預設 2000，可以到小數點後 6 位。');
+    return page('res', '資源表', '還沒創角色：第一行「空的」已經幫你寫好，填名字、能量源（工具可以空）和每天的點，按「建立」。這就是你的第一個角色（J1-1），創角色當下就生效', fields, body, '<b>生產背景</b>：能量源加工具，例如（自己・鑿刀）（瓦斯・鍋）（太陽・曬穀場）；能量源一定要寫，工具可以空，顯示在名字後面的括弧裡。<b>空的</b>：0 點、什麼都不給，想只收不給時給對方選；每個人都要有一份。<b>每天最多給</b>：你每天最多能給出去的東西價錢加起來，預設 2000，可以到小數點後 6 位。');
   }
   /* ---------- 公告欄：上面公告（每張下面縮排列出接上來的人、岔路一條一條），下面誰的資源表裡有；有一圈時多一小張 ---------- */
   function noticeRow(x, m, depth, t) {
@@ -574,7 +574,7 @@ var SHEETS = (function () {
   // 我的角色（第 13 輪）：每個角色的編號、生產背景、現在用哪個、收掉；開新角色（最多 5 個）
   function charsPage() {
     var m = me(), t = now(), cs = myChars(), cur = myChar();
-    var rows = cs.map(function (c) { var v = CORE.version(c, t), bl = CORE.charBlockers(S(), c.id, t); return { id: c.id, cells: ['<b>' + esc(CORE.abbrevChar(c.id)) + '</b>', esc(nameW(m.serial, c.id)) + (v.nature ? '<span class="nat">自然</span>' : '') + '<small>' + v.resources.length + ' 樣東西・' + m.slots.filter(function (s) { return s.role === c.id && s.atUs > t && !s.judged; }).length + ' 個時段' + (bl.length ? '・' + bl.length + ' 筆別人收著還沒兌現' : '') + '</small>', (c === cur ? '<span class="tagp">現在用的</span>' : btn('useChar', '用這個', ' data-id="' + c.id + '"')) + btn('closeChar', cs.length > 1 ? '收掉' : '收掉（就是不玩了）', ' data-id="' + c.id + '"', 'o')], h: 11 }; });
+    var rows = cs.map(function (c) { var v = CORE.version(c, t), bl = CORE.charBlockers(S(), c.id, t); return { id: c.id, cells: ['<b>' + esc(CORE.abbrevChar(c.id)) + '</b>', esc(nameW(m.serial, c.id)) + '<small>' + v.resources.length + ' 樣東西・' + m.slots.filter(function (s) { return s.role === c.id && s.atUs > t && !s.judged; }).length + ' 個時段' + (bl.length ? '・' + bl.length + ' 筆別人收著還沒兌現' : '') + '</small>', (c === cur ? '<span class="tagp">現在用的</span>' : btn('useChar', '用這個', ' data-id="' + c.id + '"')) + btn('closeChar', cs.length > 1 ? '收掉' : '收掉（就是不玩了）', ' data-id="' + c.id + '"', 'o')], h: 11 }; });
     if (cs.length < CORE.CHAR_MAX) rows.push({ id: 'new', cells: ['開新角色', '還可以開 ' + (CORE.CHAR_MAX - cs.length) + ' 個；開的時候寫生產背景，資源表先放一行「空的」，出問題怎麼辦先放一句', btn('newChar', '＋開新角色', '')] });
     return page('chars', '我的角色', back() + '一個人一份每天的點，底下最多 5 個角色；現在用哪個角色，在能量之家首頁或這裡切換', '', kv(rows, [16, 56, 28]), '<b>現在用的角色</b>：約人、開時段、掛公告、設密鑰都用它；那幾個地方有一行「用（…）・換」可以臨時換。<b>每天的點</b>：所有角色共用。<b>自己的角色之間不能換</b>。<b>收掉</b>：跟不玩了一樣，別人收著這個角色的東西要先兌現完；收掉的編號不再用。', true);
   }
@@ -594,7 +594,7 @@ var SHEETS = (function () {
     ['五張紙', '事件簿、日曆、資源表、公告欄、更多，跟紙本一模一樣的 A4 橫式。手機轉橫看整張；直放可以左右滑。寫進去的是藍字，簽名是紅字（系統簽）。'],
     ['人和角色', '一個人（序號 J1）一份每天的點、聯絡方式、能量之家、背包；底下的角色（角色編號 J1-1）各有生產背景、規則表、資源表。一個人最多 5 個角色（更多→我的角色、資源表上面的「＋開新角色」），每天的點共用；自己的角色之間不能換。'],
     ['現在用的角色', '有兩個以上角色時，在能量之家首頁那一列（或資源表上面的分頁）點一個，就是現在用的角色：資源表、規則表打開的是它，約人、開時段、掛公告、設密鑰都用它。那幾個地方有一行「用（廚房）・換」，可以臨時換一個。'],
-    ['生產背景', '這個角色的能量源，和讓它發揮作用的工具，最多 6 個字，寫在名字後面的括弧裡：「東恆（木工）」能量源是自己、工具是鑿刀；「阿澄（廚房）」是瓦斯和鍋；「阿春（太陽）」是太陽自己的核融合。人自己也算能量源；要寫說得出能量從哪來的具體東西，說不出來的（例如靈感、緣分）不行。一定要寫；改了隔天才算。田、河、後山這類自然界的，旁邊勾「自然」；跟自然換就是跟勾了自然的角色換，跟一般的換一樣。'],
+    ['生產背景', '名字後面的括弧，寫兩格：能量源和讓它發揮作用的工具，各最多 6 個字，例如「東恆（自己・鑿刀）」「阿澄（瓦斯・鍋）」「阿春（太陽・曬穀場）」。能量源一定要寫，要是說得出能量從哪來的具體東西，人自己也算，說不出來的（例如靈感、緣分）不行；工具沒有可以空，就只寫「（自己）」。改了隔天才算。跟自然換就是跟能量源是後山、河、太陽這類的角色換，跟一般的換一樣。'],
     ['日曆', '一個月一張，一格一天：底色跟能量之家的磚一樣，成交越多顏色越深，沒成、錯過有小記號，還約著的是虛線框，今天紅框；一格裡寫那天幾點跟誰。點一格翻到那天的事件簿。他的日曆在他的那張紙「看他的日曆」，照藏的規則。'],
     ['序號或密鑰框和骰子', '最上面的框輸入序號（例如 J2）或角色編號（J2-1）按「去」就到那個人的資源表；輸入打招呼密鑰就跟配對的人當場換一次（等對方 1 分鐘）。按骰子骰一個還在玩的人的序號進框裡，按「去」才過去，不喜歡可以再骰。'],
     ['事件簿', '一天一張，一行一次見面：時間、跟誰、我給他、我收到、主動、結果、今天還剩、對方簽名、兌現。還沒到的那一行淡黃：倒數、選他的東西、會到的勾（預設勾著）、取消。在空白那一行的時間格寫時間就開了一個時段。下面一小張是以前收到、還沒兌現的（就是背包），每一筆旁邊可以寫「出問題」。點日期到日曆紙的那個月。'],
@@ -638,7 +638,7 @@ var SHEETS = (function () {
   /* ---------- 成交的一句話（以我為主體）、固定約的勾 ---------- */
   function dockLine(d, m) {
     if (CORE.selfPair(d.a, d.b)) {   // 自己的兩個角色換（2026-11-21）
-      var ca = CORE.charOf(S(), d.ra), cb = CORE.charOf(S(), d.rb), na = '（' + ((ca && CORE.version(ca.char, d.atUs).bg) || CORE.abbrevChar(d.ra)) + '）', nb = '（' + ((cb && CORE.version(cb.char, d.atUs).bg) || CORE.abbrevChar(d.rb)) + '）', its = function (l) { return l.length ? l.map(function (it) { return it.name; }).join('、') : '（沒有）'; };
+      var ca = CORE.charOf(S(), d.ra), cb = CORE.charOf(S(), d.rb), na = '（' + ((ca && CORE.bgText(CORE.version(ca.char, d.atUs))) || CORE.abbrevChar(d.ra)) + '）', nb = '（' + ((cb && CORE.bgText(CORE.version(cb.char, d.atUs))) || CORE.abbrevChar(d.rb)) + '）', its = function (l) { return l.length ? l.map(function (it) { return it.name; }).join('、') : '（沒有）'; };
       if (!d.traded) return '自己的兩個角色 ' + na + '↔' + nb + ' 沒成：' + (CORE.reasonFor(S(), d, m) || d.reason);
       return '自己的兩個角色 ' + na + '↔' + nb + '\n' + na + '給：' + its(d.itemsA) + '（' + fmt(d.gaveA) + ' 點）；' + nb + '給：' + its(d.itemsB) + '（' + fmt(d.gaveB) + ' 點）\n兩邊都從你今天的點扣';
     }
@@ -703,7 +703,7 @@ var SHEETS = (function () {
   var val = function (id) { var el = $(id); return el ? el.value : ''; };
   function tmr() { return CORE.tomorrow(S(), myChar().id, now()); }   // 規則表是角色的：改明天起那一版
   function createMe(skip) {
-    var r = run(function () { APP.createPlayer({ name: val('cName').trim(), bg: val('cBg'), nature: !!($('cNature') && $('cNature').checked), dailyPoints: val('cDaily'), rules: { problem: val('cProblem') }, firstItem: { name: val('cItem').trim(), def: val('cDef'), price: val('cPrice') || 0, qty: Math.max(0, Math.floor(+val('cQty') || 0)) } }, skip); }, skip ? '角色建好了。跳過教學' : '角色建好了。教學開始：到能量之家寫一句前情提要');
+    var r = run(function () { APP.createPlayer({ name: val('cName').trim(), bg: val('cBg'), tool: val('cTool'), dailyPoints: val('cDaily'), rules: { problem: val('cProblem') }, firstItem: { name: val('cItem').trim(), def: val('cDef'), price: val('cPrice') || 0, qty: Math.max(0, Math.floor(+val('cQty') || 0)) } }, skip); }, skip ? '角色建好了。跳過教學' : '角色建好了。教學開始：到能量之家寫一句前情提要');
     if (r.ok) { UI.sheet = skip ? 'res' : 'log'; UI.other = null; render(); msg(r.msg); }
   }
   // 序號或密鑰：序號就過去；不是序號就當密鑰（找不到就說找不到）
@@ -749,11 +749,11 @@ var SHEETS = (function () {
     pop('現在用哪個角色', { html: html }, [{ label: '不換' }]);
     $('popBody').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var id = b.dataset.use; KIT.close(); APP.useChar(id); msg('現在用 ' + charLabel(myChar())); }; });
   }
-  // ＋開新角色：寫生產背景（最多 6 個字）、勾自然；資源表先放一行「空的」，出問題怎麼辦先放預設那一句；開了就換過去
+  // ＋開新角色：寫能量源和工具（各最多 6 個字）；資源表先放一行「空的」，出問題怎麼辦先放預設那一句；開了就換過去
   function newCharPop() {
     if (myChars().length >= CORE.CHAR_MAX) { pop('開不了', '一個人最多 ' + CORE.CHAR_MAX + ' 個角色'); return; }
-    var html = '<div class="small">生產背景 <input type="text" id="ncBg" maxlength="' + CORE.BG_MAX + '" placeholder="例如 木工、廚房、太陽" aria-label="生產背景"> <label class="arr"><input type="checkbox" id="ncNature">自然</label></div><div class="small muted">寫這個角色的能量源和讓它發揮作用的工具（木工＝自己和鑿刀），最多 6 個字；田、河、後山這類自然界就勾「自然」。開好的角色編號是 ' + esc(CORE.abbrev(me().serial) + '-' + (me().nextChar || 1)) + '，資源表先放一行「空的」，出問題怎麼辦先寫好一句，馬上就能用。每天的點所有角色共用。</div>';
-    pop('開新角色', { html: html }, [{ label: '不開' }, { label: '開', pri: true, fn: function () { var bg = val('ncBg'), nat = !!($('ncNature') && $('ncNature').checked), r = run(function () { return APP.openChar({ bg: bg, nature: nat }); }, ''); if (!r.ok) { pop('開不了', r.msg); return; } UI.other = null; UI.sheet = 'res'; UI.page = 0; render(); msg('開好了 ' + charLabel(r.value) + '，現在用它：資源表已經有一行「空的」'); } }]);
+    var html = '<div class="small">能量源 <input type="text" id="ncBg" maxlength="' + CORE.BG_MAX + '" placeholder="例如 自己、瓦斯、太陽" aria-label="能量源"> 工具 <input type="text" id="ncTool" maxlength="' + CORE.BG_MAX + '" placeholder="可以空" aria-label="工具"></div><div class="small muted">能量從哪來、用什麼讓它發揮作用，各最多 6 個字，括弧寫成「自己・鑿刀」。開好的角色編號是 ' + esc(CORE.abbrev(me().serial) + '-' + (me().nextChar || 1)) + '，資源表先放一行「空的」，出問題怎麼辦先寫好一句，馬上就能用。每天的點所有角色共用。</div>';
+    pop('開新角色', { html: html }, [{ label: '不開' }, { label: '開', pri: true, fn: function () { var bg = val('ncBg'), tool = val('ncTool'), r = run(function () { return APP.openChar({ bg: bg, tool: tool }); }, ''); if (!r.ok) { pop('開不了', r.msg); return; } UI.other = null; UI.sheet = 'res'; UI.page = 0; render(); msg('開好了 ' + charLabel(r.value) + '，現在用它：資源表已經有一行「空的」'); } }]);
   }
   // 收掉角色：先確認；有人收著它的東西還沒兌現就擋下來、列出是誰；最後一個就是不玩了
   function closeCharPop(id) {
@@ -864,7 +864,7 @@ var SHEETS = (function () {
     maxGiveDefault: function (id, v) { tmr().rules.maxGiveDefault = v === '' ? null : CORE.parsePoints(v, '每人最多給的預設'); CORE.cleanRules(tmr().rules); },
     problem: function (id, v) { CORE.setProblem(S(), myChar().id, v, now()); },
     bg: function (id, v) { CORE.setBg(S(), myChar().id, { bg: v }, now()); },
-    nature: function (id, v, el) { CORE.setBg(S(), myChar().id, { nature: el.checked }, now()); },
+    tool: function (id, v) { CORE.setBg(S(), myChar().id, { tool: v }, now()); },
     resDeliver: function (id, v) { CORE.setResource(S(), myChar().id, id, { deliver: v }, now()); },
     resUse: function (id, v) { CORE.setResource(S(), myChar().id, id, { eUse: v }, now()); },
     resBring: function (id, v) { CORE.setResource(S(), myChar().id, id, { eBring: v }, now()); },
@@ -891,7 +891,7 @@ var SHEETS = (function () {
     if (t.id === 'addSlotTime') { busy = true; try { ACT.addSlot(); } finally { busy = false; } return; }
     if (!t.dataset || !t.dataset.ed || !EDIT[t.dataset.ed]) return;
     busy = true;
-    try { var okMsg = t.dataset.ed === 'present' ? (t.checked ? '會到' : '不去了，時間到記成沒來') : (['daily', 'useText', 'condField', 'condOp', 'condValue', 'maxGiveDefault', 'problem', 'bg', 'nature', 'village', 'site', 'resName', 'resDef', 'resDeliver', 'resUse', 'resBring', 'resPrice', 'resKeep', 'resCat', 'resTags'].indexOf(t.dataset.ed) >= 0 ? '改了，明天起算' : ['noticeCat', 'noticeTags'].indexOf(t.dataset.ed) >= 0 ? '改了' : ''); try { EDIT[t.dataset.ed](t.dataset.id, t.value, t); APP.changed(); msg(okMsg); } catch (err) { APP.changed(); msg(/要寫能量/.test(err.message) ? err.message + '：先在「能量」寫用上、拿過來幾大卡，再改價錢、勾種類' : err.message); render(); return; } if (t.dataset.ed !== 'me') render(); }
+    try { var okMsg = t.dataset.ed === 'present' ? (t.checked ? '會到' : '不去了，時間到記成沒來') : (['daily', 'useText', 'condField', 'condOp', 'condValue', 'maxGiveDefault', 'problem', 'bg', 'tool', 'village', 'site', 'resName', 'resDef', 'resDeliver', 'resUse', 'resBring', 'resPrice', 'resKeep', 'resCat', 'resTags'].indexOf(t.dataset.ed) >= 0 ? '改了，明天起算' : ['noticeCat', 'noticeTags'].indexOf(t.dataset.ed) >= 0 ? '改了' : ''); try { EDIT[t.dataset.ed](t.dataset.id, t.value, t); APP.changed(); msg(okMsg); } catch (err) { APP.changed(); msg(/要寫能量/.test(err.message) ? err.message + '：先在「能量」寫用上、拿過來幾大卡，再改價錢、勾種類' : err.message); render(); return; } if (t.dataset.ed !== 'me') render(); }
     finally { busy = false; }
   });
   $('serialIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') goSerial(); });
