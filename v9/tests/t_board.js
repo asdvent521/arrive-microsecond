@@ -76,8 +76,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   // 7. 食物的供需（補二十一）：找的框上面一行；點「需要」切到我能給並篩食物、點「可以給」切到我在找並篩食物；缺的時候紅字；名字後面有括弧
   await H.nav('find');
   var fl = await H.ev("document.getElementById('foodLine').textContent");
-  assert(fl.indexOf('食物：') === 0 && fl.indexOf('需要 0 張') >= 0 && fl.indexOf('可以給 2 人') >= 0 && !(await H.ev("document.getElementById('foodLine').classList.contains('warn')")), '找的框上面一行「食物：需要 0 張・可以給 2 人」（我的早餐一頓、阿澄（廚房）的便當算食物，照人算），不缺不紅：' + fl);
-  await H.ev("(function(){CORE.charOf(APP.state(),'" + J2 + "-2').char.stock.r2k.avail=0;APP.changed();})()");   // 阿澄（廚房）的便當換光了：下面照原本只有我能給
+  assert(fl.indexOf('食物：') === 0 && fl.indexOf('需要 0 張') >= 0 && fl.indexOf('可以給 3 人') >= 0 && !(await H.ev("document.getElementById('foodLine').classList.contains('warn')")), '找的框上面一行「食物：需要 0 張・可以給 3 人」（我的早餐一頓、阿澄（廚房）的便當、阿明（菜園）的青菜算食物，照人算），不缺不紅：' + fl);
+  await H.ev("(function(){CORE.charOf(APP.state(),'" + J2 + "-2').char.stock.r2k.avail=0;CORE.charOf(APP.state(),'00000000005-2').char.stock.r5k.avail=0;APP.changed();})()");   // 阿澄（廚房）的便當、阿明的青菜換光了：下面照原本只有我能給
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.postNotice(S,'" + J2 + "',{need:'想吃便當',give:['r2b'],cap:2},t);CORE.postNotice(S,'" + J3 + "',{need:'想要一袋水果',give:['r3a'],cap:2},t);APP.changed();})()"); await H.nav('find');
   fl = await H.ev("document.getElementById('foodLine').textContent"); assert(fl.indexOf('需要 2 張') >= 0 && fl.indexOf('可以給 1 人') >= 0 && (await H.ev("document.getElementById('foodLine').classList.contains('warn')")), '兩張食物的公告：需要 2 張・可以給 1 人，需要比可以給多 → 紅字');
   await H.finger("function(){ return document.querySelector('#foodLine [data-act=\"foodNeed\"]'); }", '需要');
