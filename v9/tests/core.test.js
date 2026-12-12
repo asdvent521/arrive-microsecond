@@ -1559,8 +1559,8 @@ ok('對方可換的食物（補二十一）：只算掛在食物大類的、只�
 });
 ok('食物的供需（補二十一）：需要＝掛在食物大類的公告（起頭和接上去的都算，教學不算）；可以給＝有可換食物的人（自己也算，引路人不算）', function () {
   var s = C.fresh({ history: false }); C.demoMe(s, T0);
-  assert.deepStrictEqual(C.foodSupply(s, T0), { need: 0, give: 2, short: false }, '示範資料：我的早餐一頓、阿澄（廚房）的便當（第 13 輪）算食物，照人算');
-  C.charOf(s, C.charId(J2, 2)).char.stock.r2k.avail = 0; assert.strictEqual(C.foodSupply(s, T0).give, 1, '阿澄（廚房）的便當換光了就不算；下面照原本的算');
+  assert.deepStrictEqual(C.foodSupply(s, T0), { need: 0, give: 3, short: false }, '示範資料：我的早餐一頓、阿澄（廚房）的便當（第 13 輪）、阿明（菜園）的青菜（2026-12-12）算食物，照人算');
+  C.charOf(s, C.charId(J2, 2)).char.stock.r2k.avail = 0; C.charOf(s, C.charId('00000000005', 2)).char.stock.r5k.avail = 0; assert.strictEqual(C.foodSupply(s, T0).give, 1, '阿澄（廚房）的便當、阿明的青菜換光了就不算；下面照原本的算');
   var a = C.postNotice(s, J1, { need: '想吃便當', give: ['r1a'], cap: 3 }, T0); C.linkNotice(s, J2, a.id, { side: 'need', give: ['r2a'], need: '想要一袋水果' }, T0 + 1);
   C.postNotice(s, J3, { need: '修水管', give: ['r3a'], cap: 2 }, T0);
   var fs = C.foodSupply(s, T0); assert.deepStrictEqual([fs.need, fs.give, fs.short], [2, 1, true], '需要 2 張（起頭＋接上去的）、可以給 1 人 → 缺');
@@ -1896,8 +1896,8 @@ ok('點數到小數點後 6 位（第 12 輪）：整數存（1 點 = 1000000）
 });
 ok('示範角色（第 12、13 輪）：阿澄、小樂兩個角色，其他人一個，每個角色都有生產背景；東西都綁了實體；出問題怎麼辦都有；阿澄和小樂一開始就接受了對方的規則；過去的紀錄都有主動方；背包每一筆都寫交什麼', function () {
   var s = C.fresh(), now = C.nowUs();
-  s.roles.forEach(function (r) { assert.strictEqual(C.charsOf(r).length, r.serial === '00000000002' || r.serial === '00000000003' ? 2 : 1, r.name + ' 幾個角色（第 13 輪：阿澄、小樂兩個）'); C.charsOf(r).forEach(function (c) { assert.ok(cv(c, now).bg, r.name + ' 有生產背景'); assert.ok(cv(c, now).rules.problem, r.name + ' 有出問題怎麼辦'); cv(c, now).resources.forEach(function (x) { assert.ok(!x.needsEnergy && (C.isEmptyItem(x) || C.hasEnergy(x)), r.name + ' 的「' + x.name + '」沒寫能量'); }); }); });
-  assert.strictEqual(C.nameWith(s, '00000000002', now, '00000000002-2'), '阿澄（瓦斯・鍋）'); assert.strictEqual(C.nameWith(s, '00000000003', now, '00000000003-2'), '小樂（後山・柴刀）'); assert.ok(!('nature' in cv(C.charOf(s, '00000000003-2').char, now)), '沒有自然的勾（2026-12-04）');
+  s.roles.forEach(function (r) { assert.strictEqual(C.charsOf(r).length, r.serial === '00000000002' || r.serial === '00000000003' || r.serial === '00000000005' ? 2 : 1, r.name + ' 幾個角色（第 13 輪：阿澄、小樂兩個；2026-12-12 阿明多一個只有家規的）'); C.charsOf(r).forEach(function (c) { assert.ok(cv(c, now).bg, r.name + ' 有生產背景'); assert.ok(cv(c, now).rules.problem, r.name + ' 有出問題怎麼辦'); cv(c, now).resources.forEach(function (x) { assert.ok(!x.needsEnergy && (C.isEmptyItem(x) || C.hasEnergy(x)), r.name + ' 的「' + x.name + '」沒寫能量'); }); }); });
+  assert.strictEqual(C.nameWith(s, '00000000002', now, '00000000002-2'), '阿澄（瓦斯・鍋）'); assert.strictEqual(C.nameWith(s, '00000000003', now, '00000000003-2'), '小樂（後山・柴刀）'); assert.ok(!('nature' in cv(C.charOf(s, '00000000003-2').char, now)), '沒有自然的勾（2026-12-04）'); var am = cv(C.charOf(s, '00000000005-2').char, now); assert.ok(!am.show && am.gate && am.rules.village && C.nameWith(s, '00000000005', now, '00000000005-2') === '阿明（後山・菜園）', '阿明（後山・菜園）只有家規（2026-12-12）');
   assert.strictEqual(C.acceptState(s, '00000000002', '00000000003-2', now), 'current'); assert.strictEqual(C.acceptState(s, '00000000003', '00000000002-2', now), 'current');
   assert.strictEqual(C.acceptState(s, '00000000002', '00000000003-1', now), 'current'); assert.strictEqual(C.acceptState(s, '00000000003', '00000000002-1', now), 'current');
   var tr = s.dockings.filter(function (d) { return d.traded; }); assert.ok(tr.length > 20 && tr.every(function (d) { return d.lead && d.leadRole && d.leadWhy && d.leadVer && /^主動：/.test(d.how); }), '過去的紀錄都有主動方');
@@ -2026,7 +2026,7 @@ ok('兩個角色的示範人物（第 13 輪）：阿澄（廚房）、小樂（
   store['arrive-v9'] = JSON.stringify(f); var st = C.load(); assert.ok(st && !C.io.loadIssue, '讀得進來');
   [J2, J3].forEach(function (sr) { var m = C.roleOf(st, sr), n = C.charsOf(m).length; assert.strictEqual(n, sr === who2 ? 1 : 2, m.name + (sr === who2 ? ' 收掉過第二個，不補' : ' 補了第二個角色')); });
   assert.strictEqual(C.nameWith(st, who1, T0, who1 + '-2'), C.roleOf(st, who1).name + '（' + (who1 === J2 ? '瓦斯・鍋' : '後山・柴刀') + '）');
-  assert.strictEqual(C.charsOf(C.roleOf(st, '00000000005')).length, 1, '阿明不補'); assert.strictEqual(C.charsOf(C.roleOf(st, C.GUIDE)).length, 1, '引路人不補');
+  assert.strictEqual(C.charsOf(C.roleOf(st, '00000000005')).length, 2, '阿明補了只有家規的第二個角色（2026-12-12）'); assert.ok(!C.version(C.charOf(st, '00000000005-2').char, T0).show && C.version(C.charOf(st, '00000000005-2').char, T0).gate, '補的那個不展示、設家規'); assert.strictEqual(C.charsOf(C.roleOf(st, C.GUIDE)).length, 1, '引路人不補');
   assert.ok(C.save(st)); var st2 = C.load(); assert.strictEqual(C.charsOf(C.roleOf(st2, who1)).length, 2, '再讀一次不會多補');
   delete global.localStorage;
 });
