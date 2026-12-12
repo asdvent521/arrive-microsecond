@@ -2139,4 +2139,37 @@ ok('生產背景＝能量源＋工具（2026-12-04）：括弧寫「能量源・
   var c2 = C.openChar(g, J1, { bg: '自己' }, T0); assert.strictEqual(C.bgOf(g, c2.id, T0), '自己', '開新角色工具可以空');
   throws(function () { C.openChar(g, J1, { bg: '自己', tool: '一二三四五六七' }, T0); }, /工具最多 6 個字/);
 });
+ok('展示和家規兩個生態系（2026-12-12）：兩邊都展示才互看資源表；只有家規的，要先通過他的家規才看得到、約得到，通過的人才能出價；兩個都設家規才找得到彼此；家規改了要重新通過；展示和家規明天起算，勾家規要先寫家規；舊存檔照舊展示；存檔讀得回來', function () {
+  var s = base(), c1 = J1 + '-1', c2 = J2 + '-1', c3 = J3 + '-1', V = function (id) { return C.version(C.charOf(s, id).char, T0); };
+  V(c2).show = false; V(c2).gate = true; V(c2).rules.village = '乙的家規：先聊十分鐘';   // 乙只有家規
+  V(c3).gate = true; V(c3).rules.village = '丙的家規';                                  // 丙展示＋家規；甲只展示
+  assert.deepStrictEqual([C.canSee(s, c1, c3, T0), C.canSee(s, c1, c2, T0), C.findable(s, c1, c2, T0), C.findable(s, c3, c2, T0), C.canSee(s, c3, c2, T0)], [true, false, false, true, false], '甲丙都展示互看；甲看不到也找不到乙；丙找得到乙但看不到');
+  var sl = C.addSlot(s, J2, T0 + 60e6, 3, null, T0);
+  throws(function () { C.book(s, J1, sl.id, T0); }, /要先通過他的家規/);
+  throws(function () { C.applyGate(s, J1, c1, c2, T0); }, /你這個角色也要設家規/);
+  var q = C.applyGate(s, J3, c3, c2, T0); assert.deepStrictEqual(C.gateRequestsFor(s, J2).map(function (x) { return x.who; }), [J3], '乙的事件簿最上面：丙申請你的家規');
+  throws(function () { C.answerGate(s, J3, q.id, true, T0); }, /這不是申請你的家規/);
+  C.answerGate(s, J2, q.id, true, T0);
+  assert.deepStrictEqual([C.canSee(s, c3, c2, T0), C.canSee(s, c2, c3, T0), C.canSee(s, c1, c2, T0), C.gateRequestsFor(s, J2).length], [true, true, false, 0], '通過以後這一對互看，甲還是看不到');
+  C.book(s, J3, sl.id, T0); C0.setWants(s, sl.id, J3, J2, ['p']); C0.setWants(s, sl.id, J2, J3, ['q']);
+  throws(function () { C.makeOffer(s, sl.id, J2, J3, { give: { p: '5' } }, T0); }, /只有通過對方家規的那一方能出價/);
+  C.makeOffer(s, sl.id, J3, J2, { give: { q: '3' }, get: { p: '5' } }, T0); C.answerOffer(s, sl.id, J2, J3, true, T0);
+  var d = C.judge(s, T0 + 60e6)[0].docking; assert.ok(d.traded && d.lead === J3 && (d.a === J2 ? d.gaveA : d.gaveB) === pts(5), d.reason || d.how);
+  V(c2).rules.village = '乙的家規：改了'; assert.strictEqual(C.canSee(s, c3, c2, T0), false, '乙改了家規：丙要重新通過');
+  // 明天起算；勾家規要先寫
+  C.setShow(s, c1, { show: false }, T0); assert.deepStrictEqual([C.showOn(s, c1, T0), C.showOn(s, c1, T0 + DAY)], [true, false], '今天照舊，明天起不展示');
+  throws(function () { C.setShow(s, c1, { gate: true }, T0); }, /先在規則表寫一段家規/);
+  throws(function () { C.createPlayer(C.fresh({ history: false }), { name: '阿春', bg: '太陽', gate: true }, T0); }, /勾了設家規，要寫一段家規/);
+  var g = C.fresh({ history: false }); C.createPlayer(g, { name: '阿春', bg: '太陽', show: false, gate: true, rules: { village: '阿春家規' } }, T0);
+  assert.deepStrictEqual([C.showOn(g, J1 + '-1', T0), C.gateOn(g, J1 + '-1', T0), C.canSee(g, J1 + '-1', J2 + '-1', T0)], [false, true, false], '創角色時選：不展示、設家規；看不到展示的阿澄');
+  assert.strictEqual(C.canSee(g, J1 + '-1', '00000000004-1', T0), true, '引路人一律看得到');
+  // 存檔讀得回來；舊存檔沒有這兩個欄位照舊展示
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); C.version(C.charOf(f, J2 + '-1').char, T0).gate = true; C.version(C.charOf(f, J1 + '-1').char, T0).gate = true; C.version(C.charOf(f, J1 + '-1').char, T0).rules.village = 'x';
+  var q2 = C.applyGate(f, J1, J1 + '-1', J2 + '-1', T0); assert.ok(C.save(f)); var back = C.load(); assert.ok(!C.io.loadIssue, C.io.loadIssue);
+  assert.deepStrictEqual([back.gateReqs.length, back.gateReqs[0].id, C.gateOn(back, J1 + '-1', T0)], [1, q2.id, true], '申請和家規存得回來');
+  var raw = JSON.parse(store['arrive-v9']); raw.roles.forEach(function (r) { r.chars.forEach(function (c) { c.versions.forEach(function (v) { delete v.show; delete v.gate; }); }); }); delete raw.passes; delete raw.gateReqs;
+  store['arrive-v9'] = JSON.stringify(raw); var old = C.load(); assert.ok(old && !C.io.loadIssue && C.showOn(old, J2 + '-1', T0) && !C.gateOn(old, J2 + '-1', T0), '舊存檔：照舊展示、沒設家規');
+  delete global.localStorage;
+});
 console.log('core.test.js ok（' + n + ' 項）');
