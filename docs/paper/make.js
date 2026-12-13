@@ -64,7 +64,7 @@ var EX = {
 function resPage(ex) {
   var d = ex ? EX.res : { items: [{ name: '空的', empty: true, pre: true }] }, N = 8;
   var top = '<div class="row">名字 ' + line(d.name, 26) + '（能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '）<span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
-    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（可以空），各最多 6 個字。每天最多給：所有角色共用。展示＝這張貼出去給也展示的人看；只設家規＝這張收著、只貼家規，通過的人才給看（2026-12-12）。</span></div>';
+    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.code) + '有驗證碼<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（可以空），各最多 6 個字。每天最多給：所有角色共用。展示＝這張貼出去給也展示的人看；只設家規＝這張收著、只貼家規，通過的人才給看（2026-12-12）。有驗證碼＝碼不寫在紙上，見面時對方說出碼，你自己對，對了就算通過（2026-12-13）。</span></div>';
   var rows = '';
   for (var i = 0; i < N; i++) {
     var it = d.items[i] || {}, kinds = ['訊息', '行為', '物質'];

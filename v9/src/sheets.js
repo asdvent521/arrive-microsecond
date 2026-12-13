@@ -214,6 +214,7 @@ var SHEETS = (function () {
   function reminders(m) {
     var out = [], t = now();
     if (!cver(m).bg && !(cpend(m) || {}).bg) out.push('寫一下你的能量源 ' + btn('open', '去資源表', ' data-s="res"', 'o'));
+    var cps = CORE.codePassesFor(S(), m.serial); if (cps.length) out.push(cps.map(function (p) { return esc(p.name) + ' 用驗證碼通過了你 ' + esc(CORE.abbrevChar(p.of)) + ' 的家規'; }).join('、') + ' ' + btn('codeSeen', '知道了', '', 'o'));
     CORE.gateRequestsFor(S(), m.serial).forEach(function (q) { out.push(esc(q.name) + ' 申請你 ' + esc(CORE.abbrevChar(q.of)) + ' 的家規 ' + btn('gatePass', '通過', ' data-id="' + q.id + '"') + btn('gateNo', '不要', ' data-id="' + q.id + '"', 'o')); });
     CORE.offerReminders(S(), m.serial, t).forEach(function (a) { out.push(esc(a.name) + ' 出價了 ' + btn('goLog', '去看', ' data-day="' + CORE.dayNum(a.slot.atUs) + '" data-id="' + a.slot.id + '"', 'o')); });
     CORE.acceptReminders(S(), m.serial, t).forEach(function (a) { out.push((a.daily ? '固定約那天要重新接受 ' : '有一筆要你先接受 ') + esc(a.name) + ' 的規則 ' + btn('goLog', '去看', ' data-day="' + CORE.dayNum(a.slot.atUs) + '" data-id="' + a.slot.id + '"', 'o')); });
@@ -297,9 +298,10 @@ var SHEETS = (function () {
   }
   // 看不到他的資源表：只寫名字和家規，能申請就有「申請」
   function hiddenPage(r, c, ss, tabs) {
-    var why = ss.find ? (ss.requested ? '<b>已經申請了</b>，等他按通過' : btn('gateApply', '申請通過他的家規', ' data-id="' + c.id + '"')) : ss.gate ? '你這個角色也要設家規，才找得到他、申請得到' : '他沒有展示資源表，也沒設家規';
+    var why = ss.find ? (ss.requested ? '<b>已經申請了</b>，等他按通過' : btn('gateApply', ss.hasCode ? '不填碼，申請等他按通過' : '申請通過他的家規', ' data-id="' + c.id + '"', ss.hasCode ? 'o' : '')) : ss.gate ? '你這個角色也要設家規，才找得到他、申請得到' : '他沒有展示資源表，也沒設家規';
+    if (ss.find && ss.hasCode) why = '<div class="small">他的家規可以用<b>驗證碼</b>通過：碼從他的家規網站拿，填對馬上通過。</div><div class="small"><input type="text" id="gateCodeTry" class="w" maxlength="' + CORE.GATE_CODE_MAX + '" placeholder="填驗證碼" aria-label="家規驗證碼" autocomplete="off" style="max-width:12em"> ' + btn('gateCode', '用驗證碼通過', ' data-id="' + c.id + '"') + '</div><div class="small">' + why + '</div>';
     var body = (tabs || '') + '<div class="remind">看不到 ' + esc(nameW(r.serial, c.id)) + ' 的資源表。' + (ss.myShow ? '' : '你這個角色也沒展示。') + '</div>' + (ss.find && ss.gate ? '<div class="lab">他的家規</div><div class="small">' + esc(ss.village) + (ss.site ? ' <a href="' + esc(ss.site) + '" target="_blank" rel="noopener">家規網站</a>' : '') + '</div>' : '') + '<div class="small">' + why + '</div>';
-    return page('res', '資源表', esc(r.name) + ' 的資源表（看不到）', '<span>名字 ' + ln(esc(nameW(r.serial, c.id))) + '</span><span>角色編號 ' + ln(esc(CORE.abbrevChar(c.id)), 's') + '</span>', body, '<b>兩個生態系</b>：兩邊都展示資源表才互看；只設家規的人，要先通過他的家規，通過以後這一對互看資源表，通過的人可以出價。');
+    return page('res', '資源表', esc(r.name) + ' 的資源表（看不到）', '<span>名字 ' + ln(esc(nameW(r.serial, c.id))) + '</span><span>角色編號 ' + ln(esc(CORE.abbrevChar(c.id)), 's') + '</span>', body, '<b>兩個生態系</b>：兩邊都展示資源表才互看；只設家規的人，要先通過他的家規，通過以後這一對互看資源表，通過的人可以出價。' + (c.id === '00000000005-2' && ss.hasCode ? '<b>試玩</b>：示範的阿明（後山・菜園）驗證碼是「' + esc(CORE.DEMO_GATE_CODE) + '」（真的玩時，碼從他自己的家規網站拿）。' : ''));
   }
   function resPage() {
     var r = view(), m = me(), t = now();
@@ -579,6 +581,8 @@ var SHEETS = (function () {
     rows.push({ id: 'problem', cells: ['出問題怎麼辦', '<textarea class="prob" data-ed="problem" maxlength="' + CORE.PROBLEM_MAX + '" aria-label="出問題怎麼辦" placeholder="送不到、壞掉、遲到時怎麼處理（一定要寫，最多 200 字）">' + esc(ru.problem || '') + '</textarea><small>一定要有；被動方要先接受這一段和家規，那一微秒才會成交。資源表最下面那一格是同一段</small>', st(todayV.rules.problem, ru.problem)], h: 14 });
     rows.push({ id: 'maxGive', cells: ['每人最多給的預設', '<input type="number" class="kc" data-ed="maxGiveDefault" value="' + (ru.maxGiveDefault == null ? '' : fmt(ru.maxGiveDefault)) + '" min="0" step="any" inputmode="decimal" placeholder="今天剩下的" aria-label="每人最多給的預設"> 點<small>沒設就是今天剩下的點；事件簿上不列</small>', st(todayV.rules.maxGiveDefault, ru.maxGiveDefault)] });
     rows.push({ id: 'village', cells: ['家規', '<textarea data-ed="village" aria-label="家規" placeholder="自由文字，誰寫的誰解釋">' + esc(ru.village) + '</textarea>', st(todayV.rules.village, ru.village)], h: 14 });
+    var hc = CORE.hasGateCode(S(), myChar());
+    rows.push({ id: 'gcode', cells: ['家規驗證碼', '<input type="text" class="w" id="gateCodeSet" maxlength="' + CORE.GATE_CODE_MAX + '" autocomplete="off" placeholder="' + (hc ? '已設：要換就填新的' : '選填，' + CORE.GATE_CODE_MIN + '～' + CORE.GATE_CODE_MAX + ' 個字') + '" aria-label="家規驗證碼"><small>' + (hc ? '<b>已設</b>。' : '') + '你的家規網站把這組碼給通過家規的人，他在達秒填對就自動通過；大家共用一組。馬上生效；碼打亂才存，連你也看不回去，忘了就換一組；換碼不影響已經通過的人</small>', btn('setGateCode', hc ? '換' : '設好', '', 'o') + (hc ? btn('clearGateCode', '清掉', '', 'o') : '')] });
     rows.push({ id: 'site', cells: ['家規網站', '<input type="url" class="w" data-ed="site" value="' + esc(ru.site || '') + '" placeholder="https://（選填）" aria-label="家規網站"><small>只收 https:// 開頭的網址；想收留言在自己的網站收</small>', st(todayV.rules.site || '', ru.site || '')] });
     return page('rules', '規則表', back() + (multi() ? esc(charLabel(myChar())) + ' 的規則表・' : '') + '改了明天起生效（今天的照舊）；對接條件是固定格式，系統才判得出通不通', '', charTabs(false) + kv(rows), '<b>第一次看</b>：家規是給人看的自由文字，誰寫的誰解釋；對接條件是「欄位、比較、數值」，只判主動方（給得多的那個人）的條件。<b>出問題怎麼辦</b>：東西送不到、壞了、遲到怎麼處理，一定要寫；被動方接受過這一段和家規那一版，那一筆才會成交，改了這兩段對方要重新接受（只改條件、價錢不用）。<b>對方要給的東西種類</b>：那一微秒才判，看對方這一筆選給你的；空的不算。', true);
   }
@@ -847,6 +851,10 @@ var SHEETS = (function () {
     myHouse: function () { APP.goHouse(me().serial); },
     serialGo: goSerial, dice: dice,
     gateApply: function (b) { var r = run(function () { return CORE.applyGate(S(), me().serial, myChar().id, b.dataset.id, now()); }, '申請了，等他按通過'); if (r.ok && r.value && r.value.passed) msg('通過了：看得到他的資源表了'); },
+    gateCode: function (b) { var code = ($('gateCodeTry') || {}).value || ''; if (!code.trim()) { msg('先填驗證碼'); return; } run(function () { return CORE.applyGate(S(), me().serial, myChar().id, b.dataset.id, now(), code); }, '驗證碼對了，通過了：看得到他的資源表了'); },
+    setGateCode: function () { var code = ($('gateCodeSet') || {}).value || ''; if (!code.trim()) { msg('先填一組碼'); return; } run(function () { CORE.setGateCode(S(), me().serial, myChar().id, code); }, '驗證碼設好了，馬上生效'); },
+    clearGateCode: function () { run(function () { CORE.setGateCode(S(), me().serial, myChar().id, ''); }, '驗證碼清掉了：之後的申請要你手動按通過'); },
+    codeSeen: function () { run(function () { CORE.seeCodePasses(S(), me().serial); }, ''); },
     gatePass: function (b) { run(function () { CORE.answerGate(S(), me().serial, b.dataset.id, true, now()); }, '通過了：你們互相看得到資源表'); },
     gateNo: function (b) { run(function () { CORE.answerGate(S(), me().serial, b.dataset.id, false, now()); }, '不要了'); },
     prevDay: function () { UI.day = dayOf() - 1; UI.page = 0; render(); }, nextDay: function () { UI.day = dayOf() + 1; UI.page = 0; render(); }, today: function () { UI.day = null; UI.page = 0; render(); },
