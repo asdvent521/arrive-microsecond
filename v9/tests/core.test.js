@@ -1518,7 +1518,7 @@ ok('每人最多 5 張（補二十）：只算自己起頭的；接上去的、�
   var today = C.dayNum(C.nowUs()); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old0'; }).untilDay, today + 30, '沒寫期限：讀檔那天起 30 天'); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old1'; }).untilDay, today + 30, '超過 30 天：改成 30 天'); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old2'; }).untilDay, dn + 5, '30 天內的不動');
   throws(function () { C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs()); }, /已經掛了 5 張/); [0, 1, 2].forEach(function (k) { C.removeNotice(st, J1, 'old' + k); }); throws(function () { C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs()); }, /已經掛了 5 張/, '還有 5 張');
   C.removeNotice(st, J1, mine[0].id); C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs());
-  assert.ok(C.fresh({ history: false }).notices.every(function (n) { return n.pinned || (n.untilDay != null && n.untilDay <= today + 30); }), '示範角色的公告都有 30 天內的期限（教學公告例外）');
+  assert.ok(C.fresh({ history: false }).notices.every(function (n) { return n.pinned || n.longTerm || (n.untilDay != null && n.untilDay <= today + 30); }), '示範角色的公告都有 30 天內的期限（教學公告、長期需要例外）');
 });
 ok('分支樹（補二十）：起頭在最上面、接上來的往下、岔路照順序；線上寫誰給誰什麼；狀態；接成一圈的、尾巴', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyPoints: pts(100), rules: {}, resources: [{ id: 'd', name: '一杯茶', kind: 'thing', eUse: 10, price: pts(5), keepDays: 1, avail: 2 }] }, T0);
@@ -2202,6 +2202,43 @@ ok('家規驗證碼（2026-12-13，草稿十五）：房主填一組碼（打亂
   assert.ok(C.hasGateCode(C.load(), '00000000005-2'), '舊存檔：阿明（後山・菜園）補上示範碼');
   raw.roles.forEach(function (x) { x.chars.forEach(function (c) { if (c.id === '00000000005-2') c.gateCode = null; }); }); store['arrive-v9'] = JSON.stringify(raw);
   assert.ok(!C.hasGateCode(C.load(), '00000000005-2'), '清掉過的不補');
+  delete global.localStorage;
+});
+ok('長期需要（2026-12-13，草稿十六）：寫在角色上、不算 5 張、沒有期限、一個角色最多 10 條；按還需要更新確認、超過 30 天可能過時；查得到、排在公告後面；資源表那一塊列公告和長期需要；接到可以給下面從整張資源表選；接成一圈成交了不拿掉只更新確認；存檔讀得回來', function () {
+  var s = base(); acceptAll(s);
+  for (var i = 0; i < 5; i++) C.postNotice(s, J1, { need: '公告' + i, give: ['x'], cap: 3 }, T0);
+  throws(function () { C.postNotice(s, J1, { need: '第六張', give: ['x'], cap: 3 }, T0); }, /已經掛了 5 張/);
+  var L = C.postLongNeed(s, J1, { need: '修水龍頭' }, T0);
+  assert.ok(L.longTerm && L.untilDay == null && L.confirmedDay === C.dayNum(T0) && L.give.length === 0 && L.cap >= 2, '公告掛滿 5 張還能寫長期需要：沒有期限、確認是今天');
+  for (var k = 1; k < 10; k++) C.postLongNeed(s, J1, { need: '長期' + k }, T0);
+  throws(function () { C.postLongNeed(s, J1, { need: '第十一條' }, T0); }, /最多 10 條長期需要/);
+  s.notices = s.notices.filter(function (n) { return n === L || !n.longTerm; });
+  assert.strictEqual(C.expireNotices(s, T0 + 400 * DAY), 5, '過了一年：公告到期拿掉');
+  assert.ok(C.noticeOf(s, L.id), '長期需要不會到期');
+  assert.ok(C.staleNeed(L, T0 + 31 * DAY) && !C.staleNeed(L, T0 + 30 * DAY), '超過 30 天沒確認：可能過時');
+  throws(function () { C.confirmNeed(s, J2, L.id, T0); }, /只有寫的人能確認/);
+  C.confirmNeed(s, J1, L.id, T0 + 40 * DAY); assert.ok(!C.staleNeed(L, T0 + 41 * DAY), '按還需要：不過時了');
+  C.setNotice(s, J1, L.id, { need: '修水龍頭和馬桶' }); assert.strictEqual(L.need, '修水龍頭和馬桶');
+  var pn = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3 }, T0 + 40 * DAY);
+  throws(function () { C.setNotice(s, J1, pn.id, { need: 'x' }); }, /撤掉重掛/);
+  var nd = C.needsOfChar(s, J1 + '-1', T0 + 41 * DAY); assert.deepStrictEqual([nd.notices.map(function (n) { return n.need; }), nd.long.map(function (x) { return x.notice.need; })], [['一首歌'], ['修水龍頭和馬桶']], '資源表那一塊：公告的需要、長期需要');
+  var sr = C.search(s, J2, { kw: '水龍頭', mode: 'give' }, T0 + 41 * DAY); assert.ok(sr.notices.some(function (x) { return x.notice.id === L.id && x.long; }), '我能給：查得到長期需要');
+  var all = C.search(s, J2, {}, T0 + 41 * DAY).notices; assert.ok(all[all.length - 1].notice.id === L.id, '長期需要排在公告後面');
+  // 接到長期需要的可以給下面：從甲整張資源表選（空的不算）
+  assert.ok(C.giveChoices(s, L, T0).map(function (x) { return x.id; }).indexOf('x') >= 0 && C.giveChoices(s, L, T0).every(function (x) { return x.id !== 'e1'; }), '可以給：整張資源表（空的不算）');
+  // 接成一圈：乙接到甲的長期需要下面（乙給甲 p），甲接到乙的需要下面（甲給乙 x）
+  var lb = C.linkNotice(s, J2, L.id, { side: 'need', give: ['p'], need: '一首歌' }, T0 + 41 * DAY);
+  var la = C.linkNotice(s, J1, lb.notice.id, { side: 'need', give: ['x'], need: '謝謝' }, T0 + 41 * DAY + 1);
+  var c = la.circle; assert.ok(c && c.status === 'open' && c.members.length === 2, '接成一圈');
+  var slot = C.openCircleSlot(s, J1, c.id, T0 + 41 * DAY + 600e6, T0 + 41 * DAY); C.bookCircle(s, J2, c.id, T0 + 41 * DAY + 10);
+  C.judge(s, T0 + 41 * DAY + 600e6);
+  assert.ok(c.status === 'done', '全部成交');
+  assert.ok(C.noticeOf(s, L.id) && L.confirmedDay === C.dayNum(T0 + 41 * DAY + 600e6) && !C.noticeOf(s, lb.notice.id), '長期需要成交了不拿掉、更新確認；接在下面的那張照常拿掉');
+  // 存檔讀得回來
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); var L2 = C.postLongNeed(f, J1, { need: '修水龍頭' }, T0); C.confirmNeed(f, J1, L2.id, T0 + DAY);
+  assert.ok(C.save(f), C.io.saveError); var back = C.load(); assert.ok(!C.io.loadIssue, JSON.stringify(C.io.loadIssue));
+  var b = C.noticeOf(back, L2.id); assert.ok(b && b.longTerm && b.untilDay == null && b.confirmedDay === L2.confirmedDay, '長期需要存得回來、讀檔不補期限');
   delete global.localStorage;
 });
 console.log('core.test.js ok（' + n + ' 項）');

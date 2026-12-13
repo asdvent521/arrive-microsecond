@@ -127,6 +127,13 @@ button.box{cursor:pointer}
 .page .foot b{color:#000}
 .page .remind{font-size:calc(var(--mm)*3);color:var(--stamp);margin:0 0 calc(var(--mm)*1.5);line-height:1.4}
 .page .remind .mini{margin:0 calc(var(--mm)*.6)}
+/* 資源表上的「需要」（2026-12-13）：公告上的需要、長期需要；可能過時的變淡 */
+.page .needs{font-size:calc(var(--mm)*3);margin:0 0 calc(var(--mm)*1.5);line-height:1.7;display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--mm)*.6) calc(var(--mm)*1.6)}
+.page .needs .lab2{color:#666;font-size:calc(var(--mm)*2.6)}
+.page .needs .nd{color:var(--ink,#1d3a6e);border-bottom:calc(var(--mm)*.2) dotted #AAA;padding:0 calc(var(--mm)*.6)}
+.page .needs .nd small{margin-left:calc(var(--mm)*.8);color:#777;font-size:calc(var(--mm)*2.4)}
+.page .needs .nd input{width:calc(var(--mm)*34);font-size:calc(var(--mm)*3)}
+.page .needs .stale,.page tr.stale td{opacity:.55}
 .tagp{display:inline-block;font-family:var(--serif);font-size:calc(var(--mm)*2.6);line-height:1.5;padding:0 calc(var(--mm)*1.2);border-radius:999px;border:calc(var(--mm)*.25) solid var(--teal);color:var(--teal);white-space:nowrap;vertical-align:middle}
 .tagp.bad{border-color:var(--stamp);color:var(--stamp)} .tagp.off{border-color:#AAA;color:#888}
 /* 類別和標籤（補十九）：大類的鈕、小類的下拉、標籤格、怎麼對上的 */

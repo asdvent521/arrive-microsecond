@@ -25,7 +25,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   await H.setIn('ntNeed', ''); await H.clickText('掛上去', '#tmain'); assert((await H.msg()).indexOf('寫一句你需要什麼') >= 0, '沒寫需要就掛不上去');
   // 別人也掛（阿澄、小樂），看通不通：跟約的判斷用同一個
   await H.ev("(function(){var S=APP.state();CORE.postNotice(S,'" + J2 + "',{need:'想學跑步',kind:'運動',give:['r2b'],cap:2},APP.now());CORE.postNotice(S,'" + J3 + "',{need:'有人幫我搬書嗎',kind:'',give:['r3a'],cap:3},APP.now());APP.changed();})()");
-  assert((await nrows()) === 7, '全部的公告：七張（引路人、我、阿澄、小樂，加示範那條鏈的三張）');
+  assert((await nrows()) === 9, '全部的公告：九張（引路人、我、阿澄、小樂，加示範那條鏈的三張，加示範的兩條長期需要）');
   var row3 = await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).find(function(t){return t.textContent.indexOf('搬書')>=0;}).textContent");
   var e3 = await H.ev("CORE.eligible(APP.state(),CORE.roleOf(APP.state(),'" + J3 + "'),APP.me(),APP.now())");
   assert(e3.ok && row3.indexOf('通') >= 0 && row3.indexOf('不通') < 0 && row3.indexOf('J3-1') >= 0 && row3.indexOf('小樂（自己・書櫃）') >= 0, '小樂的公告標「通」（預約一方通：小樂沒條件；他的家規是那一微秒才看接受沒）；序號欄寫角色編號 J3-1、名字後面是生產背景');
