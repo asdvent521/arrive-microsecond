@@ -932,7 +932,7 @@ var CORE = (function () {
     return gateOn(state, co, atUs) && passedGate(state, pk(me), co, atUs);
   }
   // 申請通過他的家規：用我現在用的角色（要找得到他）；引路人自動通過
-  function applyGate(state, me, myRole, of, atUs) {
+  function applyGate(state, me, myRole, of, atUs, code) {
     atUs = atUs || nowUs(); me = pk(me); var mc = pickChar(state, me, myRole), x = charOf(state, of); if (!x) bad('沒有這個角色'); var oc = x.char;
     if (serialOfChar(oc.id) === me) bad('自己的角色不用申請');
     if (!gateOn(state, oc, atUs)) bad('他沒有設家規');
@@ -940,6 +940,12 @@ var CORE = (function () {
     if (!findable(state, mc, oc, atUs)) bad('你這個角色也要設家規，才申請得到');
     var vil = String(version(oc, atUs).rules.village || '');
     if (serialOfChar(oc.id) === GUIDE) { passesOf(state).push({ who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs }); return { passed: true }; }
+    if (normCode(code)) {   // 填了驗證碼：對了馬上通過，錯了不送出申請
+      if (!oc.gateCode) bad('他沒有設驗證碼，直接申請等他按通過');
+      if (hashCode(oc.id, code) !== oc.gateCode) bad('驗證碼不對');
+      state.gateReqs = gateReqsOf(state).filter(function (r) { return !(r.who === me && r.of === oc.id); });
+      passesOf(state).push({ who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs, via: 'code', seen: false }); return { passed: true, byCode: true };
+    }
     var q = gateReqsOf(state).find(function (r) { return r.who === me && r.of === oc.id; });
     if (q) { q.atUs = atUs; q.whoRole = mc.id; q.village = vil; return q; }
     q = { id: newId('gq'), who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs }; gateReqsOf(state).push(q); return q;
@@ -955,18 +961,37 @@ var CORE = (function () {
   }
   // 事件簿最上面：有人申請我的家規
   function gateRequestsFor(state, me) { me = pk(me); return gateReqsOf(state).filter(function (q) { return serialOfChar(q.of) === me && roleOf(state, q.who); }).map(function (q) { return { id: q.id, who: q.who, whoRole: q.whoRole, of: q.of, name: nameWith(state, q.who, q.atUs, q.whoRole), atUs: q.atUs }; }); }
+  // 事件簿最上面：有人用驗證碼通過了我的家規（按知道了就不再列）
+  function codePassesFor(state, me) { me = pk(me); return passesOf(state).filter(function (p) { return p.via === 'code' && !p.seen && serialOfChar(p.of) === me && roleOf(state, p.who); }).map(function (p) { return { who: p.who, of: p.of, atUs: p.atUs, name: nameWith(state, p.who, p.atUs, p.whoRole) }; }); }
+  function seeCodePasses(state, me) { me = pk(me); passesOf(state).forEach(function (p) { if (p.via === 'code' && serialOfChar(p.of) === me) p.seen = true; }); }
   // 公告欄：設了家規、找得到但還看不到資源表的角色（要先申請）
   function gateList(state, myChar, atUs) {
     atUs = atUs || nowUs(); var mc = chOf(state, myChar); if (!mc || !gateOn(state, mc, atUs)) return []; var me = serialOfChar(mc.id), out = [];
     state.roles.forEach(function (r) { if (r.serial === me || r.quit) return; charsOf(r).forEach(function (c) { if (!gateOn(state, c, atUs) || canSee(state, mc, c, atUs)) return; out.push({ role: r, char: c, name: nameWith(state, r.serial, atUs, c.id), village: String(version(c, atUs).rules.village || ''), requested: gateRequested(state, me, c.id) }); }); });
     return out;
   }
+  // 家規驗證碼（2026-12-13，草稿十五）：房主填一組碼，大家共用；打亂以後才存（連房主自己也看不回原本的碼），申請的人填對就自動通過
+  var GATE_CODE_MIN = 4, GATE_CODE_MAX = 40, DEMO_GATE_CODE = '來拿青菜';
+  function normCode(code) { return String(code == null ? '' : code).trim().toLowerCase(); }
+  function hashCode(salt, code) {   // cyrb53 兩次，不是密碼學等級；只為了存檔裡看不到原本的碼
+    var str = salt + '|' + normCode(code), out = '';
+    for (var k = 0; k < 2; k++) { var h1 = 0xdeadbeef ^ k, h2 = 0x41c6ce57 ^ k; for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); out += (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0'); }
+    return out;
+  }
+  function hasGateCode(state, c) { c = chOf(state, c); return !!(c && c.gateCode); }
+  // 設、換、清掉驗證碼：馬上生效；換碼只管之後的申請，已經通過的人照樣算通過
+  function setGateCode(state, me, charId, code) {
+    me = pk(me); var x = charOf(state, charId); if (!x || serialOfChar(x.char.id) !== me) bad('只能設自己角色的驗證碼');
+    var n = normCode(code); if (!n) { x.char.gateCode = null; return null; }
+    var len = Array.from(n).length; if (len < GATE_CODE_MIN || len > GATE_CODE_MAX) bad('驗證碼要 ' + GATE_CODE_MIN + '～' + GATE_CODE_MAX + ' 個字');
+    x.char.gateCode = hashCode(x.char.id, n); return true;
+  }
   function gateRequested(state, me, of) { me = pk(me); return gateReqsOf(state).some(function (q) { return q.who === me && q.of === of; }); }
   // 看他的那張紙：我（現在用的角色）跟他那個角色是什麼關係
   function seeState(state, myChar, of, atUs) {
     atUs = atUs || nowUs(); var mc = chOf(state, myChar), oc = chOf(state, of); if (!mc || !oc) return { see: false, find: false };
     var see = canSee(state, mc, oc, atUs), find = see || (gateOn(state, mc, atUs) && gateOn(state, oc, atUs));
-    return { see: see, find: find, gate: gateOn(state, oc, atUs), village: String(version(oc, atUs).rules.village || ''), site: version(oc, atUs).rules.site || '', requested: gateRequested(state, serialOfChar(mc.id), oc.id), passed: passedGate(state, serialOfChar(mc.id), oc, atUs), myShow: showOn(state, mc, atUs), myGate: gateOn(state, mc, atUs) };
+    return { see: see, find: find, gate: gateOn(state, oc, atUs), village: String(version(oc, atUs).rules.village || ''), site: version(oc, atUs).rules.site || '', requested: gateRequested(state, serialOfChar(mc.id), oc.id), passed: passedGate(state, serialOfChar(mc.id), oc, atUs), myShow: showOn(state, mc, atUs), myGate: gateOn(state, mc, atUs), hasCode: !!oc.gateCode };
   }
 
   function book(state, visitorSerial, slotId, atUs, arrive, force, roleId) {
@@ -2660,6 +2685,7 @@ var CORE = (function () {
       resources: [{ id: 'r4e', name: '空的', def: '什麼都不給；教學用', price: 0, keepDays: null, avail: 99999 }], contact: '' }, ago(800));
     // 兩個角色的示範人物（第 13 輪）：阿澄多一個（瓦斯・鍋）、小樂多一個（後山・柴刀）；阿明多一個只有家規的（後山・菜園，2026-12-12）
     Object.keys(DEMO2).forEach(function (sr) { openChar(st, sr, JSON.parse(JSON.stringify(DEMO2[sr])), ago(DEMO2[sr].ago)); });
+    st.roles.forEach(function (r) { demoGateCode(r.serial, r.chars || []); });   // 阿明（後山・菜園）的家規有示範驗證碼
     accept(st, '00000000002', charId('00000000003', 1), now - 229 * DAY_US); accept(st, '00000000003', charId('00000000002', 1), now - 229 * DAY_US);   // 阿澄和小樂一開始就接受了對方的規則（第 12 輪）
     accept(st, '00000000002', charId('00000000003', 2), now - 29 * DAY_US); accept(st, '00000000003', charId('00000000002', 2), now - 29 * DAY_US);
     if (hist) demoHistory(st, now);
@@ -2767,7 +2793,8 @@ var CORE = (function () {
   function cleanStock(raw) { var stock = {}; obj(raw || {}, '數量'); Object.keys(raw || {}).forEach(function (k) { var s = obj(raw[k], '數量'); stock[ident(k, '資源')] = { avail: num(s.avail, '可換'), reserved: num(s.reserved, '已保留') }; }); return stock; }
   function cleanChar(c, serial, scale) {
     obj(c, '角色'); var n = num(c.n, '角色'); if (!(n >= 1) || c.id !== charId(serial, n)) bad('角色編號格式錯');
-    return { id: c.id, n: n, closed: !!c.closed, closedAt: c.closedAt == null ? null : num(c.closedAt, '角色'), stock: cleanStock(c.stock), versions: list(c.versions, LIMITS.versions, '版本').map(function (v) { return cleanCharVersion(v, scale); }) };
+    var gc = c.gateCode === undefined ? undefined : (c.gateCode === null ? null : (/^[0-9a-f]{32}$/.test(String(c.gateCode)) ? String(c.gateCode) : null));   // 沒有這一欄＝舊存檔；null＝清掉了
+    var out = { id: c.id, n: n, closed: !!c.closed, closedAt: c.closedAt == null ? null : num(c.closedAt, '角色'), stock: cleanStock(c.stock), versions: list(c.versions, LIMITS.versions, '版本').map(function (v) { return cleanCharVersion(v, scale); }) }; if (gc !== undefined) out.gateCode = gc; return out;
   }
   // 舊存檔裡的示範角色（序號和名字都對得上的）：照新的示範資料補上生產背景、出問題怎麼辦、每樣東西的種類和交（第 12 輪）。
   // 阿澄原本 0 點的「試聽 5 分鐘」變成綁了實體的試用品，另外補一行真的「空的」（接成一圈時給的人要選它）。這裡的字要跟 fresh() 裡的示範資料一樣（core 測試會比）
@@ -2785,6 +2812,8 @@ var CORE = (function () {
     var d = DEMO2[serial], stock = {}; d.resources.forEach(function (x) { stock[x.id] = { avail: x.avail, reserved: 0 }; });
     return { id: charId(serial, n), n: n, closed: false, closedAt: null, stock: stock, versions: [cleanCharVersion({ id: 'v13demo' + serial.slice(-2), fromDay: dayNum(atUs), bg: d.bg, tool: d.tool, show: d.show, gate: d.gate, rules: d.rules, resources: d.resources.map(function (x) { var y = Object.assign({}, x); delete y.avail; return y; }) }, 1)] };
   }
+  // 示範的阿明（後山・菜園）家規有驗證碼（2026-12-13）；舊存檔沒有這一欄的補上，房主清掉過的（null）不補
+  function demoGateCode(serial, chars) { chars.forEach(function (c) { if (c.id === charId('00000000005', 2) && c.gateCode === undefined && c.versions.some(function (v) { return v.gate; })) c.gateCode = hashCode(c.id, DEMO_GATE_CODE); }); }
   var DEMO_FIX = {
     '00000000002': { name: '阿澄', bg: '自己', tool: '紅筆', problem: '改好的那一份用 LINE 傳過去；傳不到或檔案壞了，隔天重傳一次', res: { r2a: ['info', '改好的那一份列印稿'], r2b: ['act', '一張手寫重點卡'], r2c: ['act', '一張試聽卡'] }, empty: { id: 'r2e', name: '空的', def: '什麼都不給', price: 0, keepDays: null, avail: 10 } },
     '00000000003': { name: '小樂', bg: '自己', tool: '書櫃', problem: '書當面交；弄丟或弄壞了，照原價賠一本一樣的', res: { r3a: ['thing', ''], r3b: ['act', '一張搬完的簽收紙'] } },
@@ -2816,7 +2845,7 @@ var CORE = (function () {
       }) }];
     } else chars = list(r.chars, 50, '角色').map(function (c) { return cleanChar(c, r.serial, scale); });
     if (demoFixOf(r) && DEMO2[r.serial] && !chars.some(function (c) { return c.n >= 2; }) && !(r.nextChar > 2)) chars.push(demoSecond(r.serial, 2, nowUs()));   // 舊存檔的阿澄、小樂：補第二個角色（第 13 輪；開過、收掉過的不補）
-    if (demoFixOf(r)) { demoEnergy(chars); demoBg(chars); }
+    if (demoFixOf(r)) { demoEnergy(chars); demoBg(chars); demoGateCode(r.serial, chars); }
     var maxN = chars.reduce(function (m, c) { return Math.max(m, c.n); }, 0), nextChar = Math.max(maxN + 1, r.nextChar == null ? 1 : num(r.nextChar, '角色'));
     var roleIdOk = function (id, fallback) { return isCharId(id) && serialOfChar(id) === r.serial ? id : fallback; };
     var out = {
@@ -2953,7 +2982,7 @@ var CORE = (function () {
           // 接受過的規則：舊的「接受家規」記的是人，搬到他的第一個角色；內容只有家規、沒有出問題怎麼辦，跟現在不一樣就算舊版
           var acceptances = list(j.acceptances || [], LIMITS.rows, '接受').map(function (a) { obj(a, '接受'); var of = isCharId(a.of) ? a.of : charId(str(a.of, 11, '接受'), 1); return { who: str(a.who, 11, '接受'), of: of, problem: a.problem == null ? '' : str(a.problem, LIMITS.text, '接受'), village: a.village == null ? '' : str(a.village, LIMITS.text, '接受'), atUs: num(a.atUs, '接受'), ver: a.ver == null ? null : str(a.ver, 60, '接受') }; });
           var out = { v: 9, model: 2, me: me, roles: roles, issued: issued, holds: holds, dockings: list(j.dockings || [], LIMITS.rows, '對接').map(function (d) { return cleanDocking(d, scale); }), redeems: copy('redeems').map(function (x) { if (x.cost != null) x.cost = scaled(+x.cost || 0, scale); return x; }), acceptances: acceptances, records: copy('records'), notices: (function (dn) { return list(j.notices || [], 20000, '公告').map(function (n) { return cleanNotice(n, dn); }); })(dayNum(nowUs())), tutorial: tutorial, standings: list(j.standings || [], 20000, '固定約').map(cleanStanding), greets: list(j.greets || [], 20000, '密鑰').map(cleanGreet), greetWaits: {}, villages: [], circles: [], hints: cleanHints(j.hints),
-            passes: list(j.passes || [], LIMITS.rows, '家規通過').map(function (x) { obj(x, '家規通過'); return { who: str(x.who, 11, '家規通過'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規通過'), of: str(x.of, 20, '家規通過'), village: str(x.village || '', LIMITS.text, '家規通過'), atUs: num(x.atUs, '家規通過') }; }),
+            passes: list(j.passes || [], LIMITS.rows, '家規通過').map(function (x) { obj(x, '家規通過'); var o = { who: str(x.who, 11, '家規通過'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規通過'), of: str(x.of, 20, '家規通過'), village: str(x.village || '', LIMITS.text, '家規通過'), atUs: num(x.atUs, '家規通過') }; if (x.via === 'code') { o.via = 'code'; o.seen = !!x.seen; } return o; }),
             gateReqs: list(j.gateReqs || [], LIMITS.rows, '家規申請').map(function (x) { obj(x, '家規申請'); return { id: str(x.id, 60, '家規申請'), who: str(x.who, 11, '家規申請'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規申請'), of: str(x.of, 20, '家規申請'), village: str(x.village || '', LIMITS.text, '家規申請'), atUs: num(x.atUs, '家規申請') }; }) };
           out.notices.forEach(function (n) { if (n.parent && !out.notices.some(function (p) { return p.id === n.parent.notice; })) n.parent = null; });   // 接在不在了的公告下面：線拿掉
           cleanVillages(out, j.villages);
@@ -3026,7 +3055,7 @@ var CORE = (function () {
     cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, cleanSite: cleanSite, setSite: setSite, setContact: setContact, randomRole: randomRole, postNotice: postNotice, removeNotice: removeNotice, expireNotices: expireNotices, giveNames: giveNames, canBook: canBook, search: search, KEY: KEY, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY,
     version: version, pending: pending, tomorrow: tomorrow, tomorrowOf: tomorrowOf, dropPending: dropPending, resourceOf: resourceOf, resourceName: resourceName, setDailyPoints: setDailyPoints, setRules: setRules, setProblem: setProblem, addResource: addResource, setResource: setResource, removeResource: removeResource, cleanRules: cleanRules, cleanRes: cleanRes,
     dailyPoints: dailyPoints, givenToday: givenToday, remainingToday: remainingToday, stockOf: stockOf, restock: restock, availTotal: availTotal,
-    makeOffer: makeOffer, answerOffer: answerOffer, offerOf: offerOf, offerView: offerView, priceIn: priceIn, offerReminders: offerReminders, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, offerAllowed: offerAllowed, applyGate: applyGate, answerGate: answerGate, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState, ITEM_DEFAULT: ITEM_DEFAULT,
+    makeOffer: makeOffer, answerOffer: answerOffer, offerOf: offerOf, offerView: offerView, priceIn: priceIn, offerReminders: offerReminders, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, offerAllowed: offerAllowed, applyGate: applyGate, answerGate: answerGate, setGateCode: setGateCode, hasGateCode: hasGateCode, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, GATE_CODE_MIN: GATE_CODE_MIN, GATE_CODE_MAX: GATE_CODE_MAX, DEMO_GATE_CODE: DEMO_GATE_CODE, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState, ITEM_DEFAULT: ITEM_DEFAULT,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, accept: accept, acceptedFor: acceptedFor, acceptState: acceptState, ruleChanges: ruleChanges, myAcceptances: myAcceptances, acceptReminders: acceptReminders, ruleKey: ruleKey, ruleTime: ruleTime, pairLead: pairLead, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, maxGiveSet: maxGiveSet, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount, ratio: ratio,
@@ -4068,6 +4097,7 @@ var SHEETS = (function () {
   function reminders(m) {
     var out = [], t = now();
     if (!cver(m).bg && !(cpend(m) || {}).bg) out.push('寫一下你的能量源 ' + btn('open', '去資源表', ' data-s="res"', 'o'));
+    var cps = CORE.codePassesFor(S(), m.serial); if (cps.length) out.push(cps.map(function (p) { return esc(p.name) + ' 用驗證碼通過了你 ' + esc(CORE.abbrevChar(p.of)) + ' 的家規'; }).join('、') + ' ' + btn('codeSeen', '知道了', '', 'o'));
     CORE.gateRequestsFor(S(), m.serial).forEach(function (q) { out.push(esc(q.name) + ' 申請你 ' + esc(CORE.abbrevChar(q.of)) + ' 的家規 ' + btn('gatePass', '通過', ' data-id="' + q.id + '"') + btn('gateNo', '不要', ' data-id="' + q.id + '"', 'o')); });
     CORE.offerReminders(S(), m.serial, t).forEach(function (a) { out.push(esc(a.name) + ' 出價了 ' + btn('goLog', '去看', ' data-day="' + CORE.dayNum(a.slot.atUs) + '" data-id="' + a.slot.id + '"', 'o')); });
     CORE.acceptReminders(S(), m.serial, t).forEach(function (a) { out.push((a.daily ? '固定約那天要重新接受 ' : '有一筆要你先接受 ') + esc(a.name) + ' 的規則 ' + btn('goLog', '去看', ' data-day="' + CORE.dayNum(a.slot.atUs) + '" data-id="' + a.slot.id + '"', 'o')); });
@@ -4151,9 +4181,10 @@ var SHEETS = (function () {
   }
   // 看不到他的資源表：只寫名字和家規，能申請就有「申請」
   function hiddenPage(r, c, ss, tabs) {
-    var why = ss.find ? (ss.requested ? '<b>已經申請了</b>，等他按通過' : btn('gateApply', '申請通過他的家規', ' data-id="' + c.id + '"')) : ss.gate ? '你這個角色也要設家規，才找得到他、申請得到' : '他沒有展示資源表，也沒設家規';
+    var why = ss.find ? (ss.requested ? '<b>已經申請了</b>，等他按通過' : btn('gateApply', ss.hasCode ? '不填碼，申請等他按通過' : '申請通過他的家規', ' data-id="' + c.id + '"', ss.hasCode ? 'o' : '')) : ss.gate ? '你這個角色也要設家規，才找得到他、申請得到' : '他沒有展示資源表，也沒設家規';
+    if (ss.find && ss.hasCode) why = '<div class="small">他的家規可以用<b>驗證碼</b>通過：碼從他的家規網站拿，填對馬上通過。</div><div class="small"><input type="text" id="gateCodeTry" class="w" maxlength="' + CORE.GATE_CODE_MAX + '" placeholder="填驗證碼" aria-label="家規驗證碼" autocomplete="off" style="max-width:12em"> ' + btn('gateCode', '用驗證碼通過', ' data-id="' + c.id + '"') + '</div><div class="small">' + why + '</div>';
     var body = (tabs || '') + '<div class="remind">看不到 ' + esc(nameW(r.serial, c.id)) + ' 的資源表。' + (ss.myShow ? '' : '你這個角色也沒展示。') + '</div>' + (ss.find && ss.gate ? '<div class="lab">他的家規</div><div class="small">' + esc(ss.village) + (ss.site ? ' <a href="' + esc(ss.site) + '" target="_blank" rel="noopener">家規網站</a>' : '') + '</div>' : '') + '<div class="small">' + why + '</div>';
-    return page('res', '資源表', esc(r.name) + ' 的資源表（看不到）', '<span>名字 ' + ln(esc(nameW(r.serial, c.id))) + '</span><span>角色編號 ' + ln(esc(CORE.abbrevChar(c.id)), 's') + '</span>', body, '<b>兩個生態系</b>：兩邊都展示資源表才互看；只設家規的人，要先通過他的家規，通過以後這一對互看資源表，通過的人可以出價。');
+    return page('res', '資源表', esc(r.name) + ' 的資源表（看不到）', '<span>名字 ' + ln(esc(nameW(r.serial, c.id))) + '</span><span>角色編號 ' + ln(esc(CORE.abbrevChar(c.id)), 's') + '</span>', body, '<b>兩個生態系</b>：兩邊都展示資源表才互看；只設家規的人，要先通過他的家規，通過以後這一對互看資源表，通過的人可以出價。' + (c.id === '00000000005-2' && ss.hasCode ? '<b>試玩</b>：示範的阿明（後山・菜園）驗證碼是「' + esc(CORE.DEMO_GATE_CODE) + '」（真的玩時，碼從他自己的家規網站拿）。' : ''));
   }
   function resPage() {
     var r = view(), m = me(), t = now();
@@ -4433,6 +4464,8 @@ var SHEETS = (function () {
     rows.push({ id: 'problem', cells: ['出問題怎麼辦', '<textarea class="prob" data-ed="problem" maxlength="' + CORE.PROBLEM_MAX + '" aria-label="出問題怎麼辦" placeholder="送不到、壞掉、遲到時怎麼處理（一定要寫，最多 200 字）">' + esc(ru.problem || '') + '</textarea><small>一定要有；被動方要先接受這一段和家規，那一微秒才會成交。資源表最下面那一格是同一段</small>', st(todayV.rules.problem, ru.problem)], h: 14 });
     rows.push({ id: 'maxGive', cells: ['每人最多給的預設', '<input type="number" class="kc" data-ed="maxGiveDefault" value="' + (ru.maxGiveDefault == null ? '' : fmt(ru.maxGiveDefault)) + '" min="0" step="any" inputmode="decimal" placeholder="今天剩下的" aria-label="每人最多給的預設"> 點<small>沒設就是今天剩下的點；事件簿上不列</small>', st(todayV.rules.maxGiveDefault, ru.maxGiveDefault)] });
     rows.push({ id: 'village', cells: ['家規', '<textarea data-ed="village" aria-label="家規" placeholder="自由文字，誰寫的誰解釋">' + esc(ru.village) + '</textarea>', st(todayV.rules.village, ru.village)], h: 14 });
+    var hc = CORE.hasGateCode(S(), myChar());
+    rows.push({ id: 'gcode', cells: ['家規驗證碼', '<input type="text" class="w" id="gateCodeSet" maxlength="' + CORE.GATE_CODE_MAX + '" autocomplete="off" placeholder="' + (hc ? '已設：要換就填新的' : '選填，' + CORE.GATE_CODE_MIN + '～' + CORE.GATE_CODE_MAX + ' 個字') + '" aria-label="家規驗證碼"><small>' + (hc ? '<b>已設</b>。' : '') + '你的家規網站把這組碼給通過家規的人，他在達秒填對就自動通過；大家共用一組。馬上生效；碼打亂才存，連你也看不回去，忘了就換一組；換碼不影響已經通過的人</small>', btn('setGateCode', hc ? '換' : '設好', '', 'o') + (hc ? btn('clearGateCode', '清掉', '', 'o') : '')] });
     rows.push({ id: 'site', cells: ['家規網站', '<input type="url" class="w" data-ed="site" value="' + esc(ru.site || '') + '" placeholder="https://（選填）" aria-label="家規網站"><small>只收 https:// 開頭的網址；想收留言在自己的網站收</small>', st(todayV.rules.site || '', ru.site || '')] });
     return page('rules', '規則表', back() + (multi() ? esc(charLabel(myChar())) + ' 的規則表・' : '') + '改了明天起生效（今天的照舊）；對接條件是固定格式，系統才判得出通不通', '', charTabs(false) + kv(rows), '<b>第一次看</b>：家規是給人看的自由文字，誰寫的誰解釋；對接條件是「欄位、比較、數值」，只判主動方（給得多的那個人）的條件。<b>出問題怎麼辦</b>：東西送不到、壞了、遲到怎麼處理，一定要寫；被動方接受過這一段和家規那一版，那一筆才會成交，改了這兩段對方要重新接受（只改條件、價錢不用）。<b>對方要給的東西種類</b>：那一微秒才判，看對方這一筆選給你的；空的不算。', true);
   }
@@ -4701,6 +4734,10 @@ var SHEETS = (function () {
     myHouse: function () { APP.goHouse(me().serial); },
     serialGo: goSerial, dice: dice,
     gateApply: function (b) { var r = run(function () { return CORE.applyGate(S(), me().serial, myChar().id, b.dataset.id, now()); }, '申請了，等他按通過'); if (r.ok && r.value && r.value.passed) msg('通過了：看得到他的資源表了'); },
+    gateCode: function (b) { var code = ($('gateCodeTry') || {}).value || ''; if (!code.trim()) { msg('先填驗證碼'); return; } run(function () { return CORE.applyGate(S(), me().serial, myChar().id, b.dataset.id, now(), code); }, '驗證碼對了，通過了：看得到他的資源表了'); },
+    setGateCode: function () { var code = ($('gateCodeSet') || {}).value || ''; if (!code.trim()) { msg('先填一組碼'); return; } run(function () { CORE.setGateCode(S(), me().serial, myChar().id, code); }, '驗證碼設好了，馬上生效'); },
+    clearGateCode: function () { run(function () { CORE.setGateCode(S(), me().serial, myChar().id, ''); }, '驗證碼清掉了：之後的申請要你手動按通過'); },
+    codeSeen: function () { run(function () { CORE.seeCodePasses(S(), me().serial); }, ''); },
     gatePass: function (b) { run(function () { CORE.answerGate(S(), me().serial, b.dataset.id, true, now()); }, '通過了：你們互相看得到資源表'); },
     gateNo: function (b) { run(function () { CORE.answerGate(S(), me().serial, b.dataset.id, false, now()); }, '不要了'); },
     prevDay: function () { UI.day = dayOf() - 1; UI.page = 0; render(); }, nextDay: function () { UI.day = dayOf() + 1; UI.page = 0; render(); }, today: function () { UI.day = null; UI.page = 0; render(); },

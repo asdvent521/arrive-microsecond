@@ -2172,4 +2172,36 @@ ok('展示和家規兩個生態系（2026-12-12）：兩邊都展示才互看資
   store['arrive-v9'] = JSON.stringify(raw); var old = C.load(); assert.ok(old && !C.io.loadIssue && C.showOn(old, J2 + '-1', T0) && !C.gateOn(old, J2 + '-1', T0), '舊存檔：照舊展示、沒設家規');
   delete global.localStorage;
 });
+ok('家規驗證碼（2026-12-13，草稿十五）：房主填一組碼（打亂才存），申請填對馬上通過、填錯不送出；不填碼照舊等他按；換碼不影響已經通過的；房主事件簿看得到誰用碼通過；示範阿明（後山・菜園）有碼；存檔讀得回來', function () {
+  var s = base(), c1 = J1 + '-1', c2 = J2 + '-1', c3 = J3 + '-1', V = function (id) { return C.version(C.charOf(s, id).char, T0); };
+  V(c2).show = false; V(c2).gate = true; V(c2).rules.village = '乙的家規'; V(c1).gate = true; V(c1).rules.village = '甲的家規'; V(c3).gate = true; V(c3).rules.village = '丙的家規';
+  throws(function () { C.setGateCode(s, J1, c2, 'abcd'); }, /只能設自己角色的驗證碼/);
+  throws(function () { C.setGateCode(s, J2, c2, 'abc'); }, /驗證碼要 4～40 個字/);
+  throws(function () { C.applyGate(s, J1, c1, c2, T0, 'Tea-0613'); }, /他沒有設驗證碼/);
+  C.setGateCode(s, J2, c2, ' Tea-0613 ');
+  var ch2 = C.charOf(s, c2).char; assert.ok(C.hasGateCode(s, c2) && /^[0-9a-f]{32}$/.test(ch2.gateCode) && JSON.stringify(s).indexOf('Tea-0613') < 0 && JSON.stringify(s).toLowerCase().indexOf('tea-0613') < 0, '碼打亂才存，存檔裡找不到原本的碼');
+  C.applyGate(s, J1, c1, c2, T0);   // 先不填碼申請，等他按
+  throws(function () { C.applyGate(s, J1, c1, c2, T0, 'tea-0614'); }, /驗證碼不對/);
+  assert.ok(!C.passedGate(s, J1, c2, T0) && C.gateRequestsFor(s, J2).length === 1, '填錯：沒通過，原本的申請還在');
+  var r = C.applyGate(s, J1, c1, c2, T0, 'TEA-0613'); assert.ok(r.passed && r.byCode && C.passedGate(s, J1, c2, T0) && C.canSee(s, c1, c2, T0), '填對（不分大小寫、頭尾空白不算）：馬上通過，看得到資源表');
+  assert.deepStrictEqual([C.gateRequestsFor(s, J2).length, C.codePassesFor(s, J2).map(function (x) { return x.who; })], [0, [J1]], '原本等他按的申請拿掉；乙的事件簿：甲用驗證碼通過了');
+  C.seeCodePasses(s, J2); assert.strictEqual(C.codePassesFor(s, J2).length, 0, '按知道了就不再列');
+  C.setGateCode(s, J2, c2, 'new-code-1'); assert.ok(C.passedGate(s, J1, c2, T0), '換碼：已經通過的照樣算');
+  throws(function () { C.applyGate(s, J3, c3, c2, T0, 'Tea-0613'); }, /驗證碼不對/);
+  C.applyGate(s, J3, c3, c2, T0, 'new-code-1'); assert.ok(C.passedGate(s, J3, c2, T0), '新碼才通');
+  V(c2).rules.village = '乙的家規：改了'; assert.strictEqual(C.passedGate(s, J1, c2, T0), false, '改了家規文字：要重新通過');
+  C.setGateCode(s, J2, c2, ''); assert.ok(!C.hasGateCode(s, c2) && C.charOf(s, c2).char.gateCode === null, '清掉碼');
+  // 示範：阿明（後山・菜園）有碼；存檔讀得回來；舊存檔沒有這一欄的補上、清掉過的不補
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); assert.ok(C.hasGateCode(f, '00000000005-2') && !C.hasGateCode(f, '00000000005-1'), '示範阿明（後山・菜園）有驗證碼');
+  C.version(C.charOf(f, J1 + '-1').char, T0).gate = true; C.version(C.charOf(f, J1 + '-1').char, T0).rules.village = 'x';
+  C.applyGate(f, J1, J1 + '-1', '00000000005-2', T0, C.DEMO_GATE_CODE);
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  assert.ok(C.save(f)); var back = C.load(); assert.ok(!C.io.loadIssue, C.io.loadIssue);
+  assert.ok(C.hasGateCode(back, '00000000005-2') && C.passedGate(back, J1, '00000000005-2', T0) && C.codePassesFor(back, '00000000005').length === 1, '碼、用碼通過、還沒看過，存得回來');
+  var raw = JSON.parse(store['arrive-v9']); raw.roles.forEach(function (x) { x.chars.forEach(function (c) { delete c.gateCode; }); }); store['arrive-v9'] = JSON.stringify(raw);
+  assert.ok(C.hasGateCode(C.load(), '00000000005-2'), '舊存檔：阿明（後山・菜園）補上示範碼');
+  raw.roles.forEach(function (x) { x.chars.forEach(function (c) { if (c.id === '00000000005-2') c.gateCode = null; }); }); store['arrive-v9'] = JSON.stringify(raw);
+  assert.ok(!C.hasGateCode(C.load(), '00000000005-2'), '清掉過的不補');
+  delete global.localStorage;
+});
 console.log('core.test.js ok（' + n + ' 項）');
