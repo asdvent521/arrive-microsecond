@@ -22,7 +22,7 @@ function leadMark(who) { return '<span class="lead"><b class="' + (who === '我'
 // ---------- 範例資料（虛構的人） ----------
 var EX = {
   res: {
-    name: '阿春', bg: '自己', tool: '鋤頭', id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false, show: true, gate: false,
+    name: '阿春', bg: '自己', tool: '鋤頭', id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false, show: true, gate: false, longNeeds: [['有人幫忙修鋤頭柄', '12', '10'], ['紙箱，裝醃蘿蔔用', '11', '28']],
     items: [
       { name: '空的', empty: true },
       { name: '醃蘿蔔一罐', kind: '物質', cat: '食物', sub: '農產自種', def: '一罐 500 克', eUse: '10', eBring: '30', keep: '14', n: 3, used: 1 },
@@ -62,9 +62,10 @@ var EX = {
 
 // ---------- 四頁 ----------
 function resPage(ex) {
-  var d = ex ? EX.res : { items: [{ name: '空的', empty: true, pre: true }] }, N = 8;
+  var d = ex ? EX.res : { items: [{ name: '空的', empty: true, pre: true }] }, N = 7;
   var top = '<div class="row">名字 ' + line(d.name, 26) + '（能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '）<span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
-    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.code) + '有驗證碼<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（可以空），各最多 6 個字。每天最多給：所有角色共用。展示＝這張貼出去給也展示的人看；只設家規＝這張收著、只貼家規，通過的人才給看（2026-12-12）。有驗證碼＝碼不寫在紙上，見面時對方說出碼，你自己對，對了就算通過（2026-12-13）。</span></div>';
+    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.code) + '有驗證碼<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（可以空），各最多 6 個字。每天最多給：所有角色共用。展示＝這張貼出去給也展示的人看；只設家規＝這張收著、只貼家規，通過的人才給看（2026-12-12）。有驗證碼＝碼不寫在紙上，見面時對方說出碼，你自己對，對了就算通過（2026-12-13）。</span></div>' +
+    '<div class="row">長期需要' + [0, 1].map(function (k) { var x = (d.longNeeds || [])[k] || []; return line(x[0], 58) + '<span class="small">確認 </span>' + line(x[1], 7) + '<span class="small">月</span>' + line(x[2], 7) + '<span class="small">日</span>'; }).join('　') + '</div><div class="row"><span class="small">長期需要：一直都需要的，也會列在公告欄；還需要就改確認日期，不要了就劃掉；公告上的需要看公告欄那張紙（2026-12-13）。</span></div>';
   var rows = '';
   for (var i = 0; i < N; i++) {
     var it = d.items[i] || {}, kinds = ['訊息', '行為', '物質'];

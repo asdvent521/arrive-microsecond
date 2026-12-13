@@ -1371,22 +1371,25 @@ var CORE = (function () {
   /* ---------- 公告欄（第 5 節）：這一輪只到「直接換」；接上去、鏈、一圈第 3 輪做，資料先留位置（links、noReport） ---------- */
   function noticesOf(state) { return state.notices || (state.notices = []); }
   // 掛公告：掛在掛的人的某個角色底下（role），寫需要（一句話）、種類（選填）、可以給（那個角色資源表上的，可以多樣）、一圈最多幾人、掛到哪一天（dayNum）
-  var NOTICE_DAYS = 30, NOTICE_MAX = 5;   // 公告最多掛 30 天；一個人（所有角色加起來）自己起頭的公告同時最多 5 張（補二十）
+  var NOTICE_DAYS = 30, NOTICE_MAX = 5, LONG_MAX = 10, LONG_STALE = 30, LONG_CAP = 6;   // 長期需要（2026-12-13）：一個角色最多 10 條、不算 5 張、沒有期限；超過 30 天沒確認標可能過時；一圈預設最多 6 人   // 公告最多掛 30 天；一個人（所有角色加起來）自己起頭的公告同時最多 5 張（補二十）
   function postNotice(state, serial, f, atUs, linked) {
     atUs = atUs || nowUs(); need(state, serial); f = f || {}; var c = pickChar(state, serial, f.role);
-    if (!linked && !f.pinned && noticesOf(state).filter(function (n) { return n.owner === serial && !n.parent && !n.pinned; }).length >= NOTICE_MAX) bad('你已經掛了 ' + NOTICE_MAX + ' 張，先撤掉一張或等它到期');
+    var lt = !!f.longTerm && !linked;
+    if (lt && noticesOf(state).filter(function (n) { return n.longTerm && n.role === c.id; }).length >= LONG_MAX) bad('一個角色最多 ' + LONG_MAX + ' 條長期需要');
+    if (!lt && !linked && !f.pinned && noticesOf(state).filter(function (n) { return n.owner === serial && !n.parent && !n.pinned && !n.longTerm; }).length >= NOTICE_MAX) bad('你已經掛了 ' + NOTICE_MAX + ' 張，先撤掉一張或等它到期');
     var needText = String(f.need || '').trim(); if (!needText) bad('寫一句你需要什麼');
     if (needText.length > 200) bad('需要寫一句話就好');
     var tags = cleanTags(f.tags != null ? f.tags : f.kind), cat = f.cat === undefined || f.cat === 'auto' ? classify(needText) : cleanCat(f.cat);   // 舊的「種類」當第一個標籤；沒指定類別就照字自動選
     var v = version(c, atUs), p = pending(c, atUs);
     var give = (f.give || []).filter(function (id, i, a) { return a.indexOf(id) === i; });
     give.forEach(function (id) { if (!resourceOf(v, id) && !(p && resourceOf(p, id))) bad('可以給的要從這個角色的資源表選'); });
-    var cap = Math.floor(+f.cap); if (!(cap >= 2)) bad('一圈最多幾人要至少 2');
-    var dn = dayNum(atUs), until = f.untilDay === undefined ? (f.pinned ? null : dn + NOTICE_DAYS) : f.untilDay == null || f.untilDay === '' ? null : Math.floor(+f.untilDay);   // 沒給就是預設今天起 30 天；給了空的擋下（教學公告例外）
-    if (until == null && !f.pinned) bad('要寫掛到哪一天（最多今天起 ' + NOTICE_DAYS + ' 天）');
+    var cap = Math.floor(+(f.cap == null && lt ? LONG_CAP : f.cap)); if (!(cap >= 2)) bad('一圈最多幾人要至少 2');
+    var dn = dayNum(atUs), until = lt ? null : f.untilDay === undefined ? (f.pinned ? null : dn + NOTICE_DAYS) : f.untilDay == null || f.untilDay === '' ? null : Math.floor(+f.untilDay);   // 沒給就是預設今天起 30 天；給了空的擋下（教學公告例外）
+    if (until == null && !f.pinned && !lt) bad('要寫掛到哪一天（最多今天起 ' + NOTICE_DAYS + ' 天）');
     if (until != null && !(until >= dn)) bad('掛到哪一天不能是過去');
     if (until != null && until > dn + NOTICE_DAYS) bad('最多掛到今天起 ' + NOTICE_DAYS + ' 天');
-    var n = { id: newId('nt'), owner: serial, role: c.id, need: needText, cat: cat, tags: tags, give: give, cap: cap, untilDay: until, atUs: atUs, pinned: !!f.pinned, parent: null, noReport: false };
+    var n = { id: newId('nt'), owner: serial, role: c.id, need: needText, cat: cat, tags: tags, give: lt ? [] : give, cap: cap, untilDay: until, atUs: atUs, pinned: !!f.pinned, parent: null, noReport: false };
+    if (lt) { n.longTerm = true; n.confirmedDay = dn; }
     noticesOf(state).push(n);
     return n;
   }
@@ -1394,6 +1397,18 @@ var CORE = (function () {
   function renewNotice(state, serial, id, atUs) {
     atUs = atUs || nowUs(); var n = noticesOf(state).find(function (x) { return x.id === id; }); if (!n) bad('沒有這張公告'); if (n.owner !== serial) bad('只有掛的人能續掛');
     n.untilDay = dayNum(atUs) + NOTICE_DAYS; return n;
+  }
+  // 長期需要（2026-12-13，草稿十六）：寫在資源表上、也列在公告欄；按「還需要」更新上次確認；超過 30 天沒確認＝可能過時（不刪）
+  function postLongNeed(state, serial, f, atUs) { return postNotice(state, serial, Object.assign({}, f, { longTerm: true }), atUs); }
+  function confirmNeed(state, serial, id, atUs) {
+    var n = noticeOf(state, id); if (!n || !n.longTerm) bad('沒有這條長期需要'); if (n.owner !== serial) bad('只有寫的人能確認');
+    n.confirmedDay = dayNum(atUs || nowUs()); return n;
+  }
+  function staleNeed(n, atUs) { return !!(n && n.longTerm && dayNum(atUs || nowUs()) - n.confirmedDay > LONG_STALE); }
+  // 資源表上那一塊「需要」：這個角色在公告欄掛著的需要（自動，教學公告不算）、長期需要（最近確認的在前）
+  function needsOfChar(state, charId, atUs) {
+    var mine = noticesOf(state).filter(function (n) { return n.role === charId && !n.pinned; });
+    return { notices: mine.filter(function (n) { return !n.longTerm; }).sort(function (a, b) { return a.atUs - b.atUs; }), long: mine.filter(function (n) { return n.longTerm; }).sort(function (a, b) { return a.atUs - b.atUs; }).map(function (n) { return { notice: n, stale: staleNeed(n, atUs) }; }) };
   }
   // 到期前 3 天要提醒的：自己的、還沒到期、剩 3 天以內
   function expiringNotices(state, serial, atUs) {
@@ -1405,6 +1420,7 @@ var CORE = (function () {
   // 改自己公告的類別、標籤
   function setNotice(state, serial, id, f) {
     var n = noticesOf(state).find(function (x) { return x.id === id; }); if (!n) bad('沒有這張公告'); if (n.owner !== serial) bad('只有掛的人能改');
+    if (f.need !== undefined) { if (!n.longTerm) bad('公告的需要不能改，撤掉重掛'); var t = String(f.need || '').trim(); if (!t) bad('寫一句你需要什麼'); if (t.length > 200) bad('需要寫一句話就好'); n.need = t; n.cat = classify(t); n.confirmedDay = dayNum(nowUs()); }
     if (f.cat !== undefined) n.cat = f.cat === 'auto' ? classify(n.need) : cleanCat(f.cat);
     if (f.tags !== undefined) n.tags = cleanTags(f.tags);
     return n;
@@ -1434,6 +1450,12 @@ var CORE = (function () {
     var v = version(c, atUs), p = pending(c, atUs);
     return n.give.map(function (id) { var x = resourceOf(v, id) || (p && resourceOf(p, id)); return x ? x.name : resourceName(c, id); });
   }
+  // 接到「可以給」下面時能選的：公告是它掛的那幾樣；長期需要是那個角色今天整張資源表（空的、沒寫能量的不算）
+  function giveChoices(state, n, atUs) {
+    if (!n.longTerm) { var names = giveNames(state, n, atUs); return n.give.map(function (id, i) { return { id: id, name: names[i] }; }); }
+    var c = noticeChar(state, n); if (!c) return [];
+    return version(c, atUs || nowUs()).resources.filter(function (x) { return !isEmptyItem(x) && !x.needsEnergy; }).map(function (x) { return { id: x.id, name: x.name }; });
+  }
   // 我約不約得到他：跟預約用同一個判斷（他那個角色是主人、我用我的角色去約）
   function canBook(state, owner, me, atUs, ownerRole, myRole) {
     if (!me || owner.serial === me.serial) return { ok: false, self: true, reason: '自己' };
@@ -1461,7 +1483,8 @@ var CORE = (function () {
       var stocked = items.some(function (x) { return resourceOf(v, x.id) && stockOf(c, x.id).avail > 0; });
       notices.push({ notice: n, role: o, char: c, give: items.map(function (x) { return x.name; }), items: items, elig: canBook(state, o, me, atUs, c.id), match: m, via: via ? via.name : null, stocked: stocked, cat: catOf(n.cat), tags: n.tags || [] });
     });
-    notices.sort(function (a, b) { return rankOf(a) - rankOf(b); });
+    notices.forEach(function (x) { x.long = !!x.notice.longTerm; x.stale = staleNeed(x.notice, atUs); });
+    notices.sort(function (a, b) { return (any ? 0 : a.long - b.long) || rankOf(a) - rankOf(b) || (a.long - b.long) || (a.stale - b.stale) || (a.long && b.long ? b.notice.confirmedDay - a.notice.confirmedDay : 0); });   // 長期需要排在公告後面，最近確認的在前，可能過時的再後面
     var resources = [];
     if (mode === 'want') state.roles.forEach(function (r) {
       if (r.serial === meSerial) return;
@@ -1504,7 +1527,7 @@ var CORE = (function () {
   function linkNotice(state, me, parentId, f, atUs) {
     atUs = atUs || nowUs(); var p = noticeOf(state, parentId); if (!p) bad('沒有這張公告'); if (p.owner === me) bad('不能接自己的公告');
     f = f || {}; var side = f.side === 'give' ? 'give' : 'need', item = null;
-    if (side === 'give') { item = f.item || p.give[0]; if (!item || p.give.indexOf(item) < 0) bad('要選他可以給的哪一樣'); }
+    if (side === 'give') { var ch = giveChoices(state, p, atUs).map(function (x) { return x.id; }); item = f.item || ch[0]; if (!item || ch.indexOf(item) < 0) bad('要選他可以給的哪一樣'); }
     if (noticesOf(state).some(function (n) { return n.owner === me && n.parent && n.parent.notice === parentId && n.parent.side === side; })) bad('你已經接在這張公告上了');
     var dn0 = dayNum(atUs), n = postNotice(state, me, { role: f.role, need: f.need, kind: f.kind, tags: f.tags, cat: f.cat, give: f.give, cap: f.cap == null ? p.cap : f.cap, untilDay: f.untilDay === undefined ? Math.min(p.untilDay == null ? dn0 + NOTICE_DAYS : p.untilDay, dn0 + NOTICE_DAYS) : f.untilDay }, atUs, true);
     if (side === 'need' && !n.give.length) { state.notices = noticesOf(state).filter(function (x) { return x !== n; }); bad('接到他的需要下面，要選一樣你給他的東西'); }
@@ -1578,6 +1601,7 @@ var CORE = (function () {
       c.notices.forEach(function (nid) {
         var n = noticeOf(state, nid); if (!n || n.pinned) return;
         noticesOf(state).forEach(function (k) { if (k.parent && k.parent.notice === nid && c.notices.indexOf(k.id) < 0) { k.parent = null; k.doneBy = { need: n.need, owner: n.owner, atUs: atUs }; } });
+        if (n.longTerm) { n.confirmedDay = dayNum(atUs); noticesOf(state).forEach(function (k) { if (k.parent && k.parent.notice === nid && c.notices.indexOf(k.id) >= 0) k.parent = null; }); return; }   // 長期需要成交了不拿掉，只更新確認；圈裡接在它下面的那張照常拿掉（下面）
         state.notices = noticesOf(state).filter(function (x) { return x !== n; });
       });
       circlesOf(state).forEach(function (o) { if (o !== c && o.status !== 'done' && o.status !== 'void' && o.notices.some(function (nid) { return c.notices.indexOf(nid) >= 0; })) { o.status = 'void'; o.why = '已經有人做到了'; } });
@@ -2372,7 +2396,10 @@ var CORE = (function () {
       resources: [{ id: 'r4e', name: '空的', def: '什麼都不給；教學用', price: 0, keepDays: null, avail: 99999 }], contact: '' }, ago(800));
     // 兩個角色的示範人物（第 13 輪）：阿澄多一個（瓦斯・鍋）、小樂多一個（後山・柴刀）；阿明多一個只有家規的（後山・菜園，2026-12-12）
     Object.keys(DEMO2).forEach(function (sr) { openChar(st, sr, JSON.parse(JSON.stringify(DEMO2[sr])), ago(DEMO2[sr].ago)); });
-    st.roles.forEach(function (r) { demoGateCode(r.serial, r.chars || []); });   // 阿明（後山・菜園）的家規有示範驗證碼
+    st.roles.forEach(function (r) { demoGateCode(r.serial, r.chars || []); });
+    // 長期需要（2026-12-13）：小樂（自己・書櫃）一條最近確認的；阿澄（自己・紅筆）一條 45 天沒確認（可能過時）
+    postLongNeed(st, '00000000003', { role: charId('00000000003', 1), need: '有人幫忙修腳踏車' }, ago(3));
+    postLongNeed(st, '00000000002', { role: charId('00000000002', 1), need: '紙箱，搬家用' }, ago(45));   // 阿明（後山・菜園）的家規有示範驗證碼
     accept(st, '00000000002', charId('00000000003', 1), now - 229 * DAY_US); accept(st, '00000000003', charId('00000000002', 1), now - 229 * DAY_US);   // 阿澄和小樂一開始就接受了對方的規則（第 12 輪）
     accept(st, '00000000002', charId('00000000003', 2), now - 29 * DAY_US); accept(st, '00000000003', charId('00000000002', 2), now - 29 * DAY_US);
     if (hist) demoHistory(st, now);
@@ -2565,9 +2592,12 @@ var CORE = (function () {
   function cleanNotice(n, loadDay) {
     obj(n, '公告'); var pinned = !!n.pinned, dn = loadDay == null ? dayNum(nowUs()) : loadDay, owner = str(n.owner, 11, '公告');
     var until = n.untilDay == null ? null : num(n.untilDay, '期限');
-    if (!pinned && (until == null || until > dn + NOTICE_DAYS)) until = dn + NOTICE_DAYS;   // 舊存檔沒寫期限或超過 30 天：讀檔那天起 30 天
-    return { id: str(n.id, 60, '公告'), owner: owner, role: isCharId(n.role) && serialOfChar(n.role) === owner ? n.role : charId(owner, 1), need: str(n.need, 200, '公告'), cat: n.cat === undefined ? classify(n.need) : (SUBS[n.cat] ? n.cat : ''), tags: cleanTags(n.tags != null ? list(n.tags, 10, '標籤') : [str(n.kind || '', 20, '種類')]).slice(0, TAG_MAX), give: list(n.give || [], 50, '可以給').map(function (id) { return ident(id, '可以給'); }), cap: num(n.cap, '上限'), untilDay: until, atUs: num(n.atUs, '公告'), pinned: pinned,
+    var lt = !!n.longTerm && !n.parent;
+    if (lt) until = null; else if (!pinned && (until == null || until > dn + NOTICE_DAYS)) until = dn + NOTICE_DAYS;   // 舊存檔沒寫期限或超過 30 天：讀檔那天起 30 天
+    var o = { id: str(n.id, 60, '公告'), owner: owner, role: isCharId(n.role) && serialOfChar(n.role) === owner ? n.role : charId(owner, 1), need: str(n.need, 200, '公告'), cat: n.cat === undefined ? classify(n.need) : (SUBS[n.cat] ? n.cat : ''), tags: cleanTags(n.tags != null ? list(n.tags, 10, '標籤') : [str(n.kind || '', 20, '種類')]).slice(0, TAG_MAX), give: list(n.give || [], 50, '可以給').map(function (id) { return ident(id, '可以給'); }), cap: num(n.cap, '上限'), untilDay: until, atUs: num(n.atUs, '公告'), pinned: pinned,
       parent: n.parent ? (function () { var p = obj(n.parent, '接上去'); return { notice: str(p.notice, 60, '接上去'), side: p.side === 'give' ? 'give' : 'need', item: p.item == null ? null : ident(p.item, '接上去') }; })() : null, noReport: !!n.noReport, doneBy: n.doneBy ? (function () { var d = obj(n.doneBy, '做到了'); return { need: str(d.need, 200, '做到了'), owner: str(d.owner, 11, '做到了'), atUs: num(d.atUs, '做到了') }; })() : undefined };
+    if (lt) { o.longTerm = true; o.confirmedDay = n.confirmedDay == null ? dn : num(n.confirmedDay, '確認'); }
+    return o;
   }
   // 存檔壓縮（LZW）：固定 18 位元的碼，0＝後面接一個新字（16 位元），1＝結束；位元流每 15 位元一個字（加 32，避開控制字元和代理對）
   var CAP = 1 << 18, W = 18, LZ_MARK = 'LZ1:', LZ_OVER = 1000000;   // 存檔超過 100 萬字才壓縮（三年份大約 600 萬字壓成 30 多萬字）
@@ -2753,7 +2783,7 @@ var CORE = (function () {
     freshTutorial: freshTutorial, cleanTutorial: cleanTutorial, relations: relations,
     foodAvail: foodAvail, foodSupply: foodSupply, FOOD_FAIL: FOOD_FAIL, nameWith: nameWith, nameOf: nameOf,
     P: P, MAX_POINTS: MAX_POINTS, parsePoints: parsePoints, fmtPoints: fmtPoints, pts: pts, CHAR_MAX: CHAR_MAX, BG_MAX: BG_MAX, charId: charId, isCharId: isCharId, partyOf: pk, selfPair: selfPair, serialOfChar: serialOfChar, abbrevChar: abbrevChar, expandChar: expandChar, charsOf: charsOf, firstChar: firstChar, curChar: curChar, setCur: setCur, charOf: charOf, pickChar: pickChar, cleanBg: cleanBg, cleanTool: cleanTool, bgText: bgText, bgOf: bgOf, setBg: setBg, openChar: openChar, closeChar: closeChar, charBlockers: charBlockers, isEmptyItem: isEmptyItem, deliverText: deliverText, hasEnergy: hasEnergy, kcalOf: kcalOf, fmtKcal: fmtKcal, energyDetail: energyDetail, ENERGY_MAX: ENERGY_MAX, emptyOf: emptyOf, DELIVER_MAX: DELIVER_MAX, PROBLEM_MAX: PROBLEM_MAX, PROBLEM_DEFAULT: PROBLEM_DEFAULT, noticeChar: noticeChar, findChar: findChar,
-    CATS: CATS, SUBS: SUBS, BIGS: BIGS, VERBS: VERBS, TAG_MAX: TAG_MAX, NOTICE_DAYS: NOTICE_DAYS, NOTICE_MAX: NOTICE_MAX, renewNotice: renewNotice, expiringNotices: expiringNotices, inActiveCircle: inActiveCircle, chainTree: chainTree, NODE_STATUS: NODE_STATUS, catOf: catOf, classify: classify, cleanTags: cleanTags, normText: normText, matchText: matchText, matchItem: matchItem, setNotice: setNotice, VACATED_MAX: VACATED_MAX,
+    postLongNeed: postLongNeed, confirmNeed: confirmNeed, staleNeed: staleNeed, needsOfChar: needsOfChar, giveChoices: giveChoices, LONG_MAX: LONG_MAX, LONG_STALE: LONG_STALE, CATS: CATS, SUBS: SUBS, BIGS: BIGS, VERBS: VERBS, TAG_MAX: TAG_MAX, NOTICE_DAYS: NOTICE_DAYS, NOTICE_MAX: NOTICE_MAX, renewNotice: renewNotice, expiringNotices: expiringNotices, inActiveCircle: inActiveCircle, chainTree: chainTree, NODE_STATUS: NODE_STATUS, catOf: catOf, classify: classify, cleanTags: cleanTags, normText: normText, matchText: matchText, matchItem: matchItem, setNotice: setNotice, VACATED_MAX: VACATED_MAX,
     circlesOf: circlesOf, noticeOf: noticeOf, edgesOf: edgesOf, linkNotice: linkNotice, chooseCircle: chooseCircle, openCircleSlot: openCircleSlot, bookCircle: bookCircle, presetCircle: presetCircle, giftChain: giftChain, linksUnder: linksUnder, chainOf: chainOf, myCircles: myCircles, doneByOf: doneByOf, ackDoneBy: ackDoneBy, dropNotice: dropNotice,
     defaultWorld: defaultWorld, fresh: fresh, load: load, save: save, findRole: findRole, roleOf: roleOf, GUIDE: GUIDE, isGuide: isGuide, createPlayer: createPlayer, demoMe: demoMe, blankRole: blankRole
   };
