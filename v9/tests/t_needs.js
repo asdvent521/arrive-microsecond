@@ -37,7 +37,7 @@ var J1 = '00000000001';
   var order = await H.ev("JSON.stringify([].map.call(document.querySelectorAll('#tmain tr[data-row]'), function(tr){return (tr.className||'')+':'+tr.textContent.slice(0,30);}))");
   assert(await H.ev("!!document.querySelector('#tmain tr.lt.stale')") && bd.indexOf('可能過時') >= 0, '阿澄 45 天沒確認：可能過時、變淡');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_needs_board.png', fullPage: true });
-  // 5. 小樂（自己・書櫃）的資源表：看得到他的長期需要、接上去可以從他整張資源表選
+  // 5. 小樂的資源表：看得到他的長期需要、接上去可以從他整張資源表選
   await H.nav('res'); await H.serial('J3-1'); await pg.waitForTimeout(300);
   blk = await H.ev("(document.getElementById('needsBlock')||{}).textContent||''");
   assert(blk.indexOf('有人幫忙修腳踏車') >= 0 && await H.ev("!!document.querySelector('#needsBlock [data-act=\"link\"]')"), '別人的資源表：看得到長期需要、有接上去：' + blk);

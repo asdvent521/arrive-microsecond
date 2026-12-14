@@ -2539,7 +2539,7 @@ var CORE = (function () {
       resources: [{ id: 'r4e', name: '空的', def: '什麼都不給；教學用', price: 0, keepDays: null, avail: 99999 }], contact: '' }, ago(800));
     // 兩個角色的示範人物（第 13 輪）：阿澄多一個（瓦斯・鍋）、小樂多一個（後山・柴刀）；阿明多一個只有家規的（後山・菜園，2026-12-12）
     Object.keys(DEMO2).forEach(function (sr) { openChar(st, sr, JSON.parse(JSON.stringify(DEMO2[sr])), ago(DEMO2[sr].ago)); });
-    st.roles.forEach(function (r) { demoPage(r.serial, r.chars || []); (r.chars || []).forEach(function (c) { if (DEMO_EMODE[c.id] !== undefined) c.versions.forEach(function (v) { v.emode = DEMO_EMODE[c.id]; }); }); });
+    st.roles.forEach(function (r) { demoPage(r.serial, r.chars || []); demoArea(r.serial, r.chars || [], r); (r.chars || []).forEach(function (c) { if (DEMO_EMODE[c.id] !== undefined) c.versions.forEach(function (v) { v.emode = DEMO_EMODE[c.id]; }); }); });
     // 長期需要（2026-12-13）：小樂（自己・書櫃）一條最近確認的；阿澄（自己・紅筆）一條 45 天沒確認（可能過時）
     postLongNeed(st, '00000000003', { role: charId('00000000003', 1), need: '有人幫忙修腳踏車' }, ago(3));
     postLongNeed(st, '00000000002', { role: charId('00000000002', 1), need: '紙箱，搬家用' }, ago(45));   // 阿明（後山・菜園）的家規有示範驗證碼
@@ -2612,7 +2612,7 @@ var CORE = (function () {
   // 示範的「我」（測試和示範用）：J1，帶生產背景、規則、資源、聯絡方式、一個時段
   function demoMe(state, now) {
     now = now || nowUs();
-    var r = createRole(state, { serial: '00000000001', name: '我', bg: '瓦斯', tool: '鍋', dailyPoints: pts(1800),
+    var r = createRole(state, { serial: '00000000001', name: '我', bg: '瓦斯', tool: '鍋', area: { city: '臺北市', dist: '中正區' }, dailyPoints: pts(1800),
       rules: { uses: ['1 我點 = 陪跑 1 分鐘', '60 我點 = 一起吃一頓早餐'], conditions: [{ field: 'avail', op: '>=', value: 3 }], problem: PROBLEM_DEFAULT, village: '' },
       resources: [{ id: 'r1a', name: '陪跑一小時', def: '約在河堤，早上', kind: 'act', eUse: 500, eBring: 0, price: pts(60), keepDays: 7, avail: 1 }, { id: 'r1b', name: '早餐一頓', def: '', kind: 'thing', eUse: 40, eBring: 0, price: pts(100), keepDays: null, avail: 5 }], contact: 'LINE: me_demo' }, now);
     state.roles.splice(state.roles.indexOf(r), 1); state.roles.unshift(r); state.me = 0;
@@ -2676,6 +2676,9 @@ var CORE = (function () {
   // 示範的阿明（後山・菜園）的家規頁有一題問答題（2026-12-14，取代 12-13 的示範驗證碼「來拿青菜」）；舊存檔還沒有家規頁的補上
   var DEMO_PAGE = { theme: 1, blocks: [{ t: 'h', text: '阿明的菜園' }, { t: 'p', text: '菜是後山自己種的，不灑農藥。來拿菜請帶自己的袋子。' }, { t: 'hr' }, { t: 'q', q: '我的菜種在哪裡？', answer: '後山' }] };
   // 能量模式（2026-12-14）：示範的第一個角色關著（一般人不寫能量源和大卡），第二個角色（廚房、後山）打開
+  // 示範角色的地區（2026-12-14）：阿澄臺北大安、小樂新北新店、阿明新北石碇（菜園在後山）
+  var DEMO_AREA = { '00000000002': { city: '臺北市', dist: '大安區' }, '00000000003': { city: '新北市', dist: '新店區' }, '00000000005': { city: '新北市', dist: '石碇區' } }, DEMO_GENDER = { '00000000002': ['f', 30], '00000000003': ['m', 20], '00000000005': ['m', 60] };
+  function demoArea(serial, chars, r) { var a = DEMO_AREA[serial]; if (a) chars.forEach(function (c) { c.versions.forEach(function (v) { if (!v.area) v.area = { city: a.city, dist: a.dist }; }); }); var g = DEMO_GENDER[serial]; if (g && r && !r.gender && r.age == null) { r.gender = g[0]; r.age = g[1]; } }
   var DEMO_EMODE = { '00000000002-1': false, '00000000003-1': false, '00000000005-1': false, '00000000004-1': false, '00000000002-2': true, '00000000003-2': true, '00000000005-2': true };
   function demoPage(serial, chars) { chars.forEach(function (c) { if (c.id === charId('00000000005', 2) && !c.page && c.versions.some(function (v) { return v.gate; })) c.page = cleanPage(JSON.parse(JSON.stringify(DEMO_PAGE)), false, c.id); }); }
   var DEMO_FIX = {
@@ -2723,6 +2726,7 @@ var CORE = (function () {
         return { id: ident(s.id, '時段'), atUs: num(s.atUs, '時段'), capacity: num(s.capacity, '名額'), together: !!s.together, role: roleIdOk(s.role, one), roles: roles, bookings: bookings, confirmed: list(s.confirmed || [], LIMITS.booked, '確認到達').map(ser('確認到達')), bookedAt: ba, docked: list(s.docked || [], LIMITS.booked, '對接').map(ser('對接')), missed: list(s.missed || [], LIMITS.booked, '錯過').map(ser('錯過')), wants: wants, maxGive: mg, judged: !!s.judged, ownerAbsent: !!s.ownerAbsent, standing: s.standing == null ? null : str(s.standing, 60, '固定約'), greet: s.greet == null ? null : str(s.greet, 60, '密鑰'), greetFirst: s.greetFirst == null ? null : str(s.greetFirst, 11, '密鑰'), noCount: !!s.noCount, offers: (function () { var o = {}; obj(s.offers || {}, '出價'); Object.keys(s.offers || {}).slice(0, 400).forEach(function (k) { str(k, 40, '出價'); o[k] = cleanOffer(s.offers[k], scale); }); return o; })(), visAt: (function () { var o = {}; Object.keys(s.visAt || {}).forEach(function (k) { o[partyKey(k, '預設')] = cleanVisLevel(s.visAt[k]); }); return o; })() }; }),
       world: cleanWorld(r.world)
     };
+    if (demoFixOf(r)) demoArea(r.serial, chars, out);   // 舊存檔的示範角色補上地區、性別年齡（2026-12-14）
     out.house = cleanHouse(r.house, plotAt(out), false, bornOf(out), dayNum(nowUs()));   // 方塊照現在的地皮檢查：不合格的丟掉；門補上、日曆補長；舊的外觀換成預設小屋
     return out;
   }

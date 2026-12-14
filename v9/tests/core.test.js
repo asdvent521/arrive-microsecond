@@ -2266,7 +2266,7 @@ ok('滑卡片和交友簿（2026-12-14）：找得到的才出現（不出現自
   var dA = C.deck(f, J1, mine, { areas: [{ city: '臺中市' }] }, T0); assert.deepStrictEqual(dA.cards.map(function (x) { return x.of; }), ['00000000003-1'], '篩臺中市：只有小樂');
   var dQ = C.deck(f, J1, mine, { q: '柴' }, T0); assert.deepStrictEqual(dQ.cards.map(function (x) { return x.of; }), ['00000000003-2'], '找柴：小樂（後山）');
   C.setProfile(f, '00000000002', { gender: 'f', age: 30 }); var dG = C.deck(f, J1, mine, { gender: ['f'] }, T0); assert.deepStrictEqual(dG.cards.map(function (x) { return C.serialOfChar(x.of); }).filter(function (v, i, a) { return a.indexOf(v) === i; }), ['00000000002'], '篩女：只有填了女的阿澄');
-  assert.strictEqual(C.deck(f, J1, mine, { ages: [20] }, T0).cards.length, 0, '篩 20 幾歲：沒填的不出現'); assert.ok(C.deck(f, J1, mine, { ages: [30] }, T0).cards.length >= 1);
+  assert.strictEqual(C.deck(f, J1, mine, { ages: [10] }, T0).cards.length, 0, '篩 10 幾歲：沒有人（示範的我沒填）'); assert.ok(C.deck(f, J1, mine, { ages: [30] }, T0).cards.length >= 1);
   assert.deepStrictEqual(C.deck(f, J1, mine, { esrc: '後山' }, T0).cards.map(function (x) { return x.of; }), ['00000000003-2'], '篩能量源：只有打開能量模式、能量源寫後山的');
   // 只有家規的我：只滑得到有家規的
   var cm = C.charOf(f, mine).char, mv = C.version(cm, T0); mv.show = false; mv.gate = true; mv.rules.village = '我的家規';

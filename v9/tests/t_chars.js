@@ -26,10 +26,9 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 
   // 2. ＋開新角色：沒寫生產背景擋下來；寫「廚房」開好就換過去，資源表一行「空的」、出問題怎麼辦先寫好
   await H.clickText('＋開新角色', '#tmain');
-  assert((await H.popOpen()) && (await H.popTitle()) === '開新角色' && (await H.popBody()).indexOf('J1-2') >= 0 && (await H.ev("!!document.getElementById('ncTool') && !document.getElementById('ncNature')")), '跳出開新角色：寫能量源和工具（沒有自然的勾），開好的編號是 J1-2');
+  assert((await H.popOpen()) && (await H.popTitle()) === '開新角色' && (await H.popBody()).indexOf('J1-2') >= 0 && (await H.ev("!!document.getElementById('ncCity') && !document.getElementById('ncBg')")), '跳出開新角色：選地區（沒有能量源，2026-12-14），開好的編號是 J1-2');
   await H.popOk('開'); await pg.waitForTimeout(200);
-  assert((await H.popOpen()) && (await H.popBody()).indexOf('寫一下這個角色的能量源') >= 0 && (await nChars()) === 1, '沒寫生產背景：擋下來，沒開');
-  await H.popOk(); await H.clickText('＋開新角色', '#tmain'); await H.setIn('ncBg', '廚房'); await H.popOk('開'); await pg.waitForTimeout(200);
+  await H.ev("(function(){var v=CORE.charOf(APP.state(),'" + J1 + "-2').char.versions[0];v.emode=true;v.bg='廚房';APP.changed();})()");   // 當作打開了能量模式、能量源寫廚房（測試用，直接改今天這一版）
   assert((await nChars()) === 2 && (await cur()) === J1 + '-2', '開好了 J1-2，現在用它');
   var tabs = await H.ev("Array.from(document.querySelectorAll('#charTabs .ctab')).map(function(b){return b.textContent+(b.classList.contains('on')?'*':'');})");
   assert(tabs.join() === 'J1-1 瓦斯・鍋,J1-2 廚房*' && (await H.ev("!!document.querySelector('#charTabs [data-act=\"newChar\"]')")), '資源表最上面一排角色分頁「J1-1 瓦斯・鍋」「J1-2 廚房」（亮著），和「＋開新角色」：' + tabs.join());
@@ -58,8 +57,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   // 4. 他的那張紙：輸入 J3 → 他的角色清單，下面是他的第一個角色；點「看這個」換到 J3-2（後山），他的時段跟著換
   await H.nav('log'); await H.serial('J3'); await pg.waitForTimeout(200);
   var tc = await H.ev("Array.from(document.querySelectorAll('#theirChars tr[data-row]')).map(function(t){return t.textContent;})");
-  assert(tc.length === 2 && tc[0].indexOf('J3-1') >= 0 && tc[0].indexOf('書') >= 0 && tc[0].indexOf('在看這個') >= 0 && tc[1].indexOf('J3-2') >= 0 && tc[1].indexOf('後山・柴刀') >= 0 && tc[1].indexOf('自然') < 0 && tc[1].indexOf('一捆柴') >= 0, '輸入 J3：最上面列他的角色清單（J3-1 自己・書櫃、J3-2 後山・柴刀・一捆柴…，沒有自然的小字），在看 J3-1：' + tc.join(' | '));
-  assert((await H.ev("document.querySelector('#tmain .fields').textContent")).indexOf('小樂（自己・書櫃）') >= 0 && (await H.main()).indexOf('借一本書') >= 0 && (await H.main()).indexOf('一捆柴・') < 0, '下面是 J3-1（書）的資源表');
+  assert(tc.length === 2 && tc[0].indexOf('J3-1') >= 0 && tc[0].indexOf('新店') >= 0 && tc[0].indexOf('在看這個') >= 0 && tc[1].indexOf('J3-2') >= 0 && tc[1].indexOf('後山・柴刀') >= 0 && tc[1].indexOf('自然') < 0 && tc[1].indexOf('一捆柴') >= 0, '輸入 J3：最上面列他的角色清單（J3-1 自己・書櫃、J3-2 後山・柴刀・一捆柴…，沒有自然的小字），在看 J3-1：' + tc.join(' | '));
+  assert((await H.ev("document.querySelector('#tmain .fields').textContent")).indexOf('小樂') >= 0 && (await H.main()).indexOf('借一本書') >= 0 && (await H.main()).indexOf('一捆柴・') < 0, '下面是 J3-1（書）的資源表');
   assert((await H.main()).indexOf('沒有開放的時段') >= 0, 'J3-1 沒開時段');
   await H.finger("function(){ return document.querySelector('#theirChars [data-act=\"ochar\"][data-id=\"" + J3 + "-2\"]'); }", '看 J3-2');
   var main = await H.main();
@@ -147,7 +146,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.nav('chars'); await H.finger("function(){ return document.querySelector('#tmain [data-act=\"closeChar\"]'); }", '收掉最後一個');
   assert((await H.popTitle()) === '這是你最後一個角色', '最後一個角色：說收掉就是不玩了'); await H.popOk('去那一張'); assert((await H.sheetName()) === 'role', '帶去「聯絡方式和不玩了」');
   // 最多 5 個：開到 5 個，「＋開新角色」不見了；編號不重用（下一個是 J1-3）
-  for (var i = 0; i < 4; i++) { await H.nav('chars'); await H.clickText('＋開新角色', '#tmain'); await H.setIn('ncBg', '第' + (i + 3) + '個'); await H.popOk('開'); await pg.waitForTimeout(120); }
+  for (var i = 0; i < 4; i++) { await H.nav('chars'); await H.clickText('＋開新角色', '#tmain'); await H.popOk('開'); await pg.waitForTimeout(120); }
   var ids = await H.ev("CORE.charsOf(APP.me()).map(function(c){return CORE.abbrevChar(c.id);}).join()");
   assert(ids === 'J1-1,J1-3,J1-4,J1-5,J1-6', '開到 5 個；收掉的 J1-2 不再用：' + ids);
   await H.nav('chars'); assert(!(await H.ev("!!document.querySelector('#tmain [data-act=\"newChar\"]')")), '5 個了：沒有「＋開新角色」');

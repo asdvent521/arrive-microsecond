@@ -50,7 +50,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '0000000000
   var wants = await H.ev("(function(){var s=CORE.slotOf(APP.state(),'" + sid + "').slot,W=function(a,b){return CORE.wantsOf(s,a,b).map(function(id){return CORE.resourceName(APP.roleOf(b),id);}).join();};return [W('" + J2 + "','" + J5 + "'),W('" + J5 + "','" + J2 + "'),W('" + J5 + "','" + J3 + "'),W('" + J3 + "','" + J5 + "'),W('" + J3 + "','" + J1 + "'),W('" + J1 + "','" + J3 + "'),W('" + J1 + "','" + J2 + "'),W('" + J2 + "','" + J1 + "')].join('|');})()");
   assert(wants === '手機拍照教學|空的|幫忙搬東西一小時|空的|早餐一頓|空的|一小時諮詢|空的', '平台先選好：拿的人選那樣東西，給的人選對方真的空物件（不是試聽 5 分鐘那種 0 點的試用品）（' + wants + '）');
   // 沒人出價：來約的人主動，兩個都來約就比較早約的（約的順序 阿澄、小樂、阿明）；阿明最後約，要先接受阿澄和小樂的規則（示範的阿明還沒接受他們的）
-  for (var pr of [[J5, J2, '阿澄（自己・紅筆）'], [J5, J3, '小樂（自己・書櫃）']]) {
+  for (var pr of [[J5, J2, '阿澄'], [J5, J3, '小樂']]) {
     await H.becomeMe(pr[0]); await H.nav('log');
     var rowA = "(function(){var tr=" + H.entryRow(sid, pr[1]) + ";return tr?tr.textContent:'';})()";
     assert((await H.ev("document.querySelector('#tmain .remind').textContent")).indexOf('有一筆要你先接受 ' + pr[2] + ' 的規則') >= 0 && (await H.ev(rowA)).indexOf('看規則・接受') >= 0, CORE_NAME(pr[0]) + '：事件簿最上面提醒先接受 ' + pr[2] + ' 的規則，那一行紅字「看規則・接受」');

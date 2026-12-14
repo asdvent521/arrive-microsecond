@@ -22,12 +22,13 @@ function leadMark(who) { return '<span class="lead"><b class="' + (who === '我'
 // ---------- 範例資料（虛構的人） ----------
 var EX = {
   res: {
-    name: '阿春', bg: '自己', tool: '鋤頭', id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false, show: true, gate: false, longNeeds: [['有人幫忙修鋤頭柄', '12', '10'], ['紙箱，裝醃蘿蔔用', '11', '28']],
+    name: '阿春', area: '苗栗縣公館鄉', emode: true, bg: '自己', tool: '鋤頭', id: 'J27-1', daily: '2000', from: ['10', '14'], cond: '誰都可以', food: false, show: true, gate: false, longNeeds: [['有人幫忙修鋤頭柄', '12', '10'], ['紙箱，裝醃蘿蔔用', '11', '28']],
     items: [
       { name: '空的', empty: true },
       { name: '醃蘿蔔一罐', kind: '物質', cat: '食物', sub: '農產自種', def: '一罐 500 克', eUse: '10', eBring: '30', keep: '14', n: 3, used: 1 },
       { name: '青菜一把', kind: '物質', cat: '食物', sub: '農產自種', def: '當天早上摘的一把', eUse: '5', eBring: '0', keep: '2', n: 5, used: 2 },
-      { name: '教你種九層塔', kind: '行為', cat: '教學', sub: '園藝', def: '在菜園教到你自己會換盆', eUse: '90', eBring: '0', keep: '30', n: 2, used: 0 }
+      { name: '教你種九層塔', kind: '行為', cat: '教學', sub: '園藝', def: '在菜園教到你自己會換盆', eUse: '90', eBring: '0', keep: '30', n: 2, used: 0 },
+      { name: '醃蘿蔔做法', kind: '訊息', cat: '教學', sub: '烹飪', def: '視訊講到你會做', area: '不限地區', eUse: '20', eBring: '0', keep: '', n: 3, used: 0 }
     ],
     problem: '東西當面交；送不到或壞了，改天補一次。醃蘿蔔開罐壞了，拿罐子來換一罐新的。'
   },
@@ -63,24 +64,25 @@ var EX = {
 // ---------- 四頁 ----------
 function resPage(ex) {
   var d = ex ? EX.res : { items: [{ name: '空的', empty: true, pre: true }] }, N = 7;
-  var top = '<div class="row">名字 ' + line(d.name, 26) + '（能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '）<span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
-    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.code) + '有驗證碼<span class="small">　生產背景：能量源（能量從哪來，例如自己、瓦斯、太陽）加工具（可以空），各最多 6 個字。每天最多給：所有角色共用。展示＝這張貼出去給也展示的人看；只設家規＝這張收著、只貼家規，通過的人才給看（2026-12-12）。有驗證碼＝碼不寫在紙上，見面時對方說出碼，你自己對，對了就算通過（2026-12-13）。</span></div>' +
+  var top = '<div class="row">名字 ' + line(d.name, 26) + '<span class="gap"></span>地區 ' + line(d.area, 40) + '<span class="small">（縣市＋區）</span><span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>每天最多給 ' + line(d.daily, 34) + ' 點<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起</div>' +
+    '<div class="row">只跟這樣的人換（不寫＝誰都可以）' + line(d.cond, 90) + '<span class="gap"></span>' + box(d.food) + '對方要有食物<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.quiz) + '家規有考題</div>' +
+    '<div class="row">' + box(d.emode) + '能量模式（選填）：能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '<span class="small">　打開才寫括弧（能量源・工具）和大卡。展示＝貼出去給也展示的人看；只設家規＝收著、只貼家規頁。有考題＝對方當面答，全對算通過。</span></div>' +
     '<div class="row">長期需要' + [0, 1].map(function (k) { var x = (d.longNeeds || [])[k] || []; return line(x[0], 58) + '<span class="small">確認 </span>' + line(x[1], 7) + '<span class="small">月</span>' + line(x[2], 7) + '<span class="small">日</span>'; }).join('　') + '</div><div class="row"><span class="small">長期需要：一直都需要的，也會列在公告欄；還需要就改確認日期，不要了就劃掉；公告上的需要看公告欄那張紙（2026-12-13）。</span></div>';
   var rows = '';
   for (var i = 0; i < N; i++) {
     var it = d.items[i] || {}, kinds = ['訊息', '行為', '物質'];
-    var kind = it.empty ? '<span class="muted">（空的不用勾）</span>' : kinds.map(function (k) { return '<span>' + box(it.kind === k) + k + '</span>'; }).join(' ');
-    var cat = it.empty ? '<span class="muted">（空的不掛）</span>' : cats(it.cat, it.sub);
-    var def = it.empty ? '什麼都不給<div class="dl">空的・不用交</div>' : fill(it.def) + '<div class="dl">能量 ' + line(it.eUse, 6) + '＋' + line(it.eBring, 6) + '＝' + line(it.eUse != null ? String(+it.eUse + +it.eBring) : '', 7) + '大卡</div>';
+    var kind = kinds.map(function (k) { return '<span>' + box(it.kind === k) + k + '</span>'; }).join(' ') + ' <span>' + box(it.empty) + '空的</span>';
+    var cat = it.empty ? '<span class="muted">（空的不掛）</span>' : cats(it.cat, it.sub, false) + '<div class="sub">小類 ' + fill(it.sub) + '<span style="display:inline-block;width:14mm"></span>地區 ' + fill(it.area) + '</div>';
+    var def = it.empty ? '什麼都不給<div class="dl">空的・不用交</div>' : fill(it.def) + '<div class="dl"><span class="muted">能量模式才寫：</span>' + line(it.eUse, 6) + '＋' + line(it.eBring, 6) + '＝' + line(it.eUse != null ? String(+it.eUse + +it.eBring) : '', 7) + '大卡</div>';
     var grid = '';
     if (it.empty) grid = '<span class="muted">—</span>';
     else if (it.n) { for (var k = 0; k < it.n; k++) grid += '<span class="cell' + (k < (it.used || 0) ? ' x' : '') + '"></span>'; }
     rows += '<tr><td class="c">' + (i + 1) + '</td><td>' + (it.pre ? esc(it.name) : fill(it.name)) + '</td><td class="kinds">' + kind + '</td><td>' + cat + '</td><td>' + def + '</td><td class="c">' + (it.empty ? '—' : fill(it.keep)) + '</td><td class="grid">' + grid + '</td></tr>';
   }
   var table = '<table class="res"><colgroup><col style="width:5%"><col style="width:15%"><col style="width:16%"><col style="width:24%"><col style="width:22%"><col style="width:7%"><col style="width:11%"></colgroup>' +
-    '<thead><tr><th>#</th><th>東西</th><th>種類<small>訊息／行為／物質</small></th><th>類別<small>勾大類，寫小類</small></th><th>怎樣算給到了<small>下面寫能量：用上＋拿過來</small></th><th>保留幾天<small>沒寫就一直留</small></th><th>有幾份<small>選走就劃掉一格</small></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    '<thead><tr><th>#</th><th>東西</th><th>種類<small>訊息／行為／物質</small></th><th>類別<small>勾大類，寫小類・地區</small></th><th>怎樣算給到了<small>能量模式才寫大卡：用上＋拿過來</small></th><th>保留幾天<small>沒寫就一直留</small></th><th>有幾份<small>選走就劃掉一格</small></th></tr></thead><tbody>' + rows + '</tbody></table>';
   var prob = '<div class="prob"><b>出問題怎麼辦</b><span class="small">（一定要寫；你當主動方時照這一段，對方簽名前先看）</span><div class="pbody">' + fill(d.problem) + '</div></div>';
-  var foot = '<div class="foot"><b>一個角色一張</b>：工作和興趣這種想分開的東西，各開一個角色、各寫一張，每張的角色編號不一樣（J27-1、J27-2）。<b>能量</b>：用上它＋拿過來比坐著多花幾大卡。食物抓熱量 1 成，走路每公里 30、汽車 800，差三成內算合理；空的不用寫。<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。<b>不寫價錢</b>：每樣都算 1 點、空的 0；想照別的價錢換，見面時在事件簿出價。<b>空的</b>：想只收不給時給對方選，每個角色都要有一份。<b>有幾份</b>：別人選走一份就劃掉一格，格子劃完就給不出去了。</div>';
+  var foot = '<div class="foot"><b>一個角色一張</b>：工作和興趣這種想分開的東西，各開一個角色、各寫一張，每張的角色編號不一樣（J27-1、J27-2）。<b>地區</b>：每樣東西沒另外寫就跟上面的地區；訊息類可以寫「不限地區」。<b>能量</b>（能量模式才寫）：用上它＋拿過來比坐著多花幾大卡。食物抓熱量 1 成，走路每公里 30、汽車 800，差三成內算合理；空的不用寫。<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。<b>不寫價錢</b>：每樣都算 1 點、空的 0；想照別的價錢換，見面時在事件簿出價。<b>空的</b>：想只收不給時給對方選，每個角色都要有一份。<b>有幾份</b>：別人選走一份就劃掉一格，格子劃完就給不出去了。</div>';
   return '<section class="page">' + head('資源表', '一個角色一張・改了就重寫一張，隔天才算', ex) + top + table + prob + foot + '</section>';
 }
 
