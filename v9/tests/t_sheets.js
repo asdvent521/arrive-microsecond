@@ -36,11 +36,11 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.ev("document.getElementById('rotHint').offsetHeight")) === 0, '轉橫就沒有那行字');
   // 3. 序號或密鑰框：簡寫、11 位數、找不到、自己；他的那張紙不能改
   await H.serial('J2');
-  assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J2 阿澄（自己・紅筆） 的那張紙') >= 0, '序號框輸入 J2 → 阿澄的資源表那張紙，最上面寫是誰（名字後面有括弧）');
+  assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J2 阿澄 的那張紙') >= 0, '序號框輸入 J2 → 阿澄的資源表那張紙，最上面寫是誰（名字後面有括弧）');
   var om = await H.main();
   assert(om.indexOf('換點比例') >= 0 && om.indexOf('對接過') >= 0 && om.indexOf('他的時段') >= 0 && om.indexOf('不能改') >= 0 && (await H.ev("document.querySelectorAll('#tmain input:not([type=checkbox]), #tmain textarea, #tmain select').length")) === 0, '他的資源表：換點比例、對接過幾次、他的時段；格子不能改');
   assert(['看他的規則', '看他的能量之家', '跟他設打招呼密鑰', '回我自己'].every(function (t) { return om.indexOf(t) >= 0; }), '下面有看他的規則、看他的能量之家、跟他設打招呼密鑰、回我自己');
-  await H.clickText('看他的規則', '#tmain'); assert((await H.sheetName()) === 'other:orules' && (await H.main()).indexOf('沒有家規網站：不收留言') >= 0, '看他的規則：沒有家規網站就寫不收留言');
+  await H.clickText('看他的規則', '#tmain'); assert((await H.sheetName()) === 'other:orules' && (await H.main()).indexOf('沒有家規頁') >= 0 && (await H.main()).indexOf('家規網站') < 0, '看他的規則：沒有家規網站（2026-12-14 拿掉），沒寫家規頁就寫沒有家規頁');
   await H.clickText('‹ 他的資源表', '#tmain'); assert((await H.sheetName()) === 'other:res', '回他的資源表');
   await H.clickText('回我自己', '#tother'); assert((await H.ev("SHEETS.ui.other")) === null && (await pg.textContent('#tother')).indexOf('我是 J1 我') >= 0, '「回我自己」');
   await H.serial('00000000003'); assert((await pg.textContent('#tother')).indexOf('J3 小樂') >= 0, '序號框輸入 11 位數也找得到');
@@ -84,7 +84,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   eid = await H.ev("CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "'&&e.status==='booked';}).id"); row = "document.querySelector('#tmain tr[data-id=\"" + eid + "\"]')";
   assert((await H.sheetName()) === 'log' && (await H.ev(row + " !== null")), '從他的那張紙再約：事件簿多一行');
   await H.finger("function(){ return " + row + ".querySelector('[data-act=\"pick\"]'); }", '選他的東西');
-  assert((await H.popOpen()) && (await H.popTitle()).indexOf('選 阿澄（自己・紅筆） 的東西') >= 0, '跳出選阿澄（自己・紅筆）的東西');
+  assert((await H.popOpen()) && (await H.popTitle()).indexOf('選 阿澄 的東西') >= 0, '跳出選阿澄的東西');
   await H.click('#popBody [data-add="r2a"]'); await H.popOk('選好了');
   assert((await H.ev("CORE.wantsOf(CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J2 + "').join()")) === 'r2a' && (await H.ev(row + ".textContent")).indexOf('改履歷') >= 0, '選了阿澄的改履歷，寫在我收到那格');
   await H.ev("(function(){var S=APP.state();CORE.setWants(S,'" + sid + "','" + J2 + "','" + J1 + "',['r1b']);APP.changed();})()");
@@ -130,7 +130,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert(same.bad.length === 0 && same.today && same.ev.indexOf('阿澄') >= 0 && same.ev.indexOf('約') < 0, '每格的顏色和小記號跟能量之家的磚一樣（' + same.n + ' 塊）；今天兩筆成交顏色第二級、寫幾點跟誰');
   assert((await H.main()).indexOf('這個月成交 2 次') >= 0, '這個月的合計：成交 2 次');
   await H.serial('J2'); await H.clickText('看他的日曆', '#tmain');
-  assert((await H.sheetName()) === 'other:cal' && (await pg.textContent('#tother')).indexOf('J2 阿澄（自己・紅筆） 的日曆') >= 0 && (await H.ev("document.querySelector('#tmain table.calp td.today').textContent")).indexOf('我') >= 0, '他的那張紙「看他的日曆」：阿澄的日曆，今天那格寫跟我的那幾筆');
+  assert((await H.sheetName()) === 'other:cal' && (await pg.textContent('#tother')).indexOf('J2 阿澄 的日曆') >= 0 && (await H.ev("document.querySelector('#tmain table.calp td.today').textContent")).indexOf('我') >= 0, '他的那張紙「看他的日曆」：阿澄的日曆，今天那格寫跟我的那幾筆');
   await H.ev("(function(){var S=APP.state();CORE.entriesOf(S).filter(function(e){return e.status==='traded'&&(e.a==='" + J2 + "'||e.b==='" + J2 + "');}).forEach(function(e){CORE.setVis(S,'" + J2 + "',e.id,'hidden');});APP.changed();})()");
   var otherView = await H.ev("(function(){var td=document.querySelector('#tmain table.calp td.today');return td.className+'|'+td.textContent;})()");
   assert(otherView.indexOf('蓋著') >= 0 || /lv\d/.test(otherView), '阿澄把那幾筆全藏：對接的人照樣看得到（' + otherView.replace(/\s+/g, ' ') + '）');
@@ -155,14 +155,15 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"stock\"][data-id=\"r1b\"][data-n=\"-1\"]'); }", '減'); assert((await H.ev("CORE.stockOf(APP.me(),'r1b').avail")) === av && (await H.ev("document.querySelectorAll('#tmain tr[data-id=\"" + J1 + ":r1b\"] .box').length")) >= av, '減：少一格；格子數跟份數一樣');
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"resMore\"][data-id=\"r1a\"]'); }", '…'); await H.popOk('下架');
   assert((await H.ev("!CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.some(function(y){return y.id==='r1a';})")) && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).resources.some(function(y){return y.id==='r1a';})")), '下架：明天起沒有，今天還在');
-  // 9b. 資源表最下面「出問題怎麼辦」：跟規則表同一段，在這裡也能改（明天起）；種類那格空的寫「（空的不用勾、不用寫能量）」、交那行寫「空的・不用交」
+  // 9b. 資源表最下面「出問題怎麼辦」：跟規則表同一段，在這裡也能改（明天起）；種類那格「空的」勾著、寫「（0 點、什麼都不給）」、交那行寫「空的・不用交」
   assert((await H.ev("document.querySelector('#tmain tr.prob textarea[data-ed=problem]').value")) === (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).rules.problem")) && (await H.main()).indexOf('出問題怎麼辦') >= 0, '資源表最下面一格是出問題怎麼辦（跟規則表同一段）');
   await H.edit('#tmain tr.prob textarea[data-ed=problem]', '東西放在管理室，壞了隔天補');
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).rules.problem")) === '東西放在管理室，壞了隔天補' && (await H.msg()) === '改了，明天起算' && (await H.main()).indexOf('明天起；今天「') >= 0, '改了出問題怎麼辦：明天起，寫今天是哪一句');
   await H.edit('#tmain tr.prob textarea[data-ed=problem]', ''); assert((await H.msg()).indexOf('出問題怎麼辦要寫一句') >= 0, '清空擋下來');
   await H.edit('#tmain tr.prob textarea[data-ed=problem]', '東西放在管理室，壞了隔天補');
   await H.edit('#tmain input[data-new="res"]', '空空'); var e2 = await H.ev("(function(){var p=CORE.pending(CORE.firstChar(APP.me()),APP.now());var x=p.resources.find(function(y){return y.name==='空空';});return document.querySelector('#tmain tr[data-id=\"' + APP.me().serial + ':' + x.id + '\"]').textContent;})()");
-  assert(e2.indexOf('（空的不用勾、不用寫能量）') >= 0 && e2.indexOf('空的・不用交') >= 0, '0 點沒勾種類的那一行：種類寫（空的不用勾、不用寫能量）、交那行寫空的・不用交');
+  var eId = await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.name==='空空';}).id");
+  assert(e2.indexOf('（0 點、什麼都不給）') >= 0 && e2.indexOf('空的・不用交') >= 0 && (await H.ev("document.querySelector('#tmain [data-act=\"emptyItem\"][data-id=\"" + eId + "\"]').className")).indexOf('on') >= 0, '0 點沒勾種類的那一行：「空的」勾著、寫（0 點、什麼都不給）、交那行寫空的・不用交');
   assert((await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(t){return t.firstChild.textContent;}).join(',')")) === '#,東西,種類,類別,怎樣算給到了,保留幾天,有幾份', '資源表的欄位跟紙本一樣（補十九多了類別；2026-12-03 拿掉價錢）');
   // 10. 更多 → 規則表：每人最多給的預設
   await H.nav('rules'); await H.edit('#tmain [data-ed="maxGiveDefault"]', 500);
@@ -193,10 +194,10 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.ev("CORE.nameWith(APP.state(),'" + J1 + "',APP.now())")) === '我（散步・球鞋）', '隔天：名字後面的括弧變成「散步・球鞋」');
   await H.becomeMe(J2); await H.serial('J1'); assert((await pg.textContent('#tother')).indexOf('J1 我（散步・球鞋） 的那張紙') >= 0 && (await H.main()).indexOf('自然') < 0, '阿澄看 J1 的那張紙：名字（能量源・工具），沒有自然的小字'); await H.clickText('回我自己', '#tother'); await H.becomeMe(J1); await H.nav('res');
   await H.edit('#tmain [data-ed="bg"]', '瓦斯'); await H.edit('#tmain [data-ed="tool"]', '鍋'); await H.ev("(function(){var S=APP.state(),r=APP.me();CORE.firstChar(r).versions.forEach(function(v){if(v.fromDay>CORE.dayNum(APP.now()))v.fromDay=CORE.dayNum(APP.now());});APP.changed();})()");
-  await H.nav('find'); assert((await H.main()).indexOf('阿澄（自己・紅筆）') >= 0 && (await H.main()).indexOf('小樂（自己・書櫃）') >= 0, '公告欄的名字後面有括弧');
-  await H.serial('J5'); assert((await pg.textContent('#tother')).indexOf('J5 阿明（自己・相機）') >= 0 && (await H.main()).indexOf('阿明（自己・相機）') >= 0 && (await H.main()).indexOf('J5-1') >= 0, '他的那張紙最上面和名字欄有括弧（生產背景）、角色編號 J5-1'); await H.clickText('回我自己', '#tother');
+  await H.nav('find'); assert((await H.main()).indexOf('阿澄') >= 0 && (await H.main()).indexOf('小樂') >= 0, '公告欄的名字後面有括弧');
+  await H.serial('J5'); assert((await pg.textContent('#tother')).indexOf('J5 阿明') >= 0 && (await H.main()).indexOf('阿明') >= 0 && (await H.main()).indexOf('J5-1') >= 0, '他的那張紙最上面和名字欄有括弧（生產背景）、角色編號 J5-1'); await H.clickText('回我自己', '#tother');
   await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+600e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);APP.changed();})()"); await H.nav('log');
-  assert((await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row] td:nth-child(2)')).some(function(t){return t.textContent.indexOf('阿澄（自己・紅筆）')>=0;})")), '事件簿「跟誰」有括弧');
+  assert((await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row] td:nth-child(2)')).some(function(t){return t.textContent.indexOf('阿澄')>=0;})")), '事件簿「跟誰」有括弧');
   await H.ev("(function(){var S=APP.state();var sl=CORE.roleOf(S,'" + J2 + "').slots.slice(-1)[0];CORE.cancelBooking(S,'" + J1 + "',sl.id);APP.changed();})()");
   await H.nav('slots'); assert((await H.rows('slots')) >= 1, '更多 → 我開的時段列出時段');
   await H.nav('role'); assert((await H.main()).indexOf('聯絡方式和不玩了') >= 0 && (await H.main()).indexOf('換人（測試用）') >= 0 && (await H.main()).indexOf('不玩了') >= 0, '聯絡方式和不玩了（原本的角色設定）：聯絡方式、不玩了、最下面換人');

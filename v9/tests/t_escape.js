@@ -11,12 +11,14 @@ var SHEETS = ['log', 'cal', 'res', 'find', 'more', 'rules', 'together', 'greet',
   var shows = function () { return H.ev("document.body.innerText.indexOf(" + JSON.stringify(X) + ") >= 0"); };
   await H.fresh({ raw: true });
   // 1. 每個能打字的地方都填
-  await H.setIn('cName', X); await H.setIn('cBg', BG); await H.ev("document.getElementById('cProblem').value=" + JSON.stringify(X)); await H.clickText('建立，跳過教學', '#tmain'); await pg.waitForTimeout(300);
-  assert((await H.ev("APP.me().name")) === X && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).bg")) === BG && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).rules.problem")) === X, '名字、生產背景、出問題怎麼辦照原樣存起來');
+  await H.setIn('cName', X); await H.check('#cShow', true); await H.edit('#cCity', '臺北市'); await H.setIn('cDist', BG); await H.ev("document.getElementById('cProblem').value=" + JSON.stringify(X)); await H.clickText('建立，跳過教學', '#tmain'); await pg.waitForTimeout(300);
+  await H.ev("(function(){var v=CORE.firstChar(APP.me()).versions[0];v.emode=true;v.bg=" + JSON.stringify(BG) + ";APP.changed();})()");   // 能量模式打開、能量源填怪字（直接改今天這一版）
+  assert((await H.ev("APP.me().name")) === X && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).bg")) === BG && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).rules.problem")) === X, '名字、能量源、出問題怎麼辦照原樣存起來');
   await check('創角色之後');
   await H.nav('role'); await H.edit('#tmain [data-ed="contact"]', X); await check('角色設定（聯絡方式）');
   await H.nav('rules'); await H.setIn('addUse', X); await H.click('#tmain [data-act="addUse"]'); await H.edit('#tmain [data-ed="village"]', X);
-  await H.edit('#tmain [data-ed="site"]', 'https://example.com/' + X.replace(/ /g, '')); await check('規則表');
+  await check('規則表');
+  await H.nav('gpage'); await H.clickText('＋標題', '#tmain'); await pg.evaluate(function (x) { var el = document.querySelector('#tmain [data-gd="text"]'); el.value = x.slice(0, 40); el.dispatchEvent(new Event('input', { bubbles: true })); }, X); await H.click('[data-act="gSave"]'); await check('家規頁');
   await H.nav('res'); await H.edit('#tmain input[data-new="res"]', X);
   var rid = await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(x){return x.name===" + JSON.stringify(X) + ";}).id");
   await H.edit('#tmain input[data-ed="resDef"][data-id="' + rid + '"]', X); await H.ev("CORE.setResource(APP.state(), CORE.firstChar(APP.me()).id, '" + rid + "', { deliver: " + JSON.stringify(X) + ", eUse: 5 }, APP.now())"); await H.nav('more'); await H.nav('res'); await H.edit('#tmain tr.prob textarea[data-ed="problem"]', X); await check('資源表');

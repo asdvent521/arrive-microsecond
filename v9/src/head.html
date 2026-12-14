@@ -289,6 +289,37 @@ body.in-house #view-table{display:none}
 .pop .body{white-space:pre-line;overflow:auto;font-size:.92rem;min-height:0}
 .pop .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 2026-12-14 用交換認識人：頭像、地區、家規頁、滑卡片、交友簿 */
+.av{display:inline-block;width:calc(var(--mm)*9);height:calc(var(--mm)*9);border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:calc(var(--mm)*1);border:1px solid #CCC;background:#EEE}
+.av.none{display:inline-flex;align-items:center;justify-content:center;color:#888;font-size:calc(var(--mm)*4)}
+.av.lg{width:calc(var(--mm)*26);height:calc(var(--mm)*26);font-size:calc(var(--mm)*10)}
+.page select.ar{font-size:calc(var(--mm)*2.5);max-width:calc(var(--mm)*24);padding:0;min-height:0;height:auto;border:0;border-bottom:calc(var(--mm)*.25) dotted var(--rule);background:transparent;vertical-align:baseline}
+.page input.tg.sh{width:calc(var(--mm)*14)}
+.ln input.dist,.page input.dist{width:calc(var(--mm)*24)}
+label.file{cursor:pointer}
+.gpage{border:1px solid #CCC;border-radius:6px;padding:calc(var(--mm)*2) calc(var(--mm)*3);margin:calc(var(--mm)*1.5) 0;font-size:calc(var(--mm)*3);line-height:1.6;background:#fff;color:#222}
+.gpage.th1{background:#F3E6CC}.gpage.th2{background:#E6F2E1}.gpage.th3{background:#E3ECF7}
+.gpage h4{margin:.2em 0;font-size:calc(var(--mm)*4)}
+.gpage p{margin:.3em 0}
+.gpage img,.page img.gimg{max-width:100%;max-height:calc(var(--mm)*60);display:block;margin:.3em 0;border-radius:4px}
+.gpage .gq{margin:.5em 0;padding:.3em .5em;border-left:3px solid var(--ink,#1d3a6e)}
+.gpage textarea{width:100%;min-height:calc(var(--mm)*14)}
+.deck{display:flex;flex-direction:column;align-items:center;gap:calc(var(--mm)*2);padding:calc(var(--mm)*2) 0}
+.card{display:flex;gap:calc(var(--mm)*3);align-items:flex-start;border:1px solid #BBB;border-radius:10px;background:#FFFDF6;padding:calc(var(--mm)*3);box-shadow:0 2px 6px rgba(0,0,0,.12);width:100%;max-width:calc(var(--mm)*150);box-sizing:border-box}
+.card.big{touch-action:pan-y;user-select:none;cursor:grab;transition:transform .2s}
+.card.big.drag{transition:none}
+.card .cb{flex:1;min-width:0;font-size:calc(var(--mm)*3)}
+.card .cnm{font-weight:bold;font-size:calc(var(--mm)*4)}
+.card .car{color:#666;margin-bottom:calc(var(--mm)*1)}
+.card .car .tagp{margin-left:calc(var(--mm)*1)}
+.card .ci span,.card .cn span{display:inline-block;margin:0 calc(var(--mm)*1.5) calc(var(--mm)*.5) 0;border-bottom:1px dotted #AAA}
+.card .ci small{color:#888;margin-left:calc(var(--mm)*.6)}
+.card .cn b{margin-right:calc(var(--mm)*1.5)}
+.card .cn .stale{opacity:.55}
+.card .cg p{margin:.2em 0}
+.bookl{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--mm)*110),1fr));gap:calc(var(--mm)*2)}
+.bookl .bk .acts{display:flex;gap:calc(var(--mm)*1);align-items:center;flex-wrap:wrap;margin-top:calc(var(--mm)*1)}
+.bookl .bk.gone .card{opacity:.55}
 </style>
 
 <main id="view-table">

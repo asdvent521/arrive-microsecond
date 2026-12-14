@@ -19,6 +19,7 @@ var J1 = '00000000001', J5 = '00000000005';
   await H.ev("(function(){var c=CORE.charOf(APP.state(),'" + J1 + "-1').char,v=c.versions[c.versions.length-1];v.rules.village='我家規：來吃早餐要準時。';v.gate=true;APP.changed();})()");
   await H.serial('J5-2'); await pg.waitForTimeout(300); m = await H.main();
   assert(m.indexOf('他的家規') >= 0 && m.indexOf('阿明家規：來拿菜自己帶袋子') >= 0 && m.indexOf('一把青菜') < 0, '我也設家規：看得到他的家規，還看不到東西');
+  await H.ev("(function(){CORE.setPage(APP.state(),'00000000005','00000000005-2',{blocks:[]});APP.changed();})()"); await pg.waitForTimeout(200);   // 這裡測沒有問答題的家規頁：申請、等他按通過（有問答題的在 t_gpage.js）
   await H.finger("function(){ return document.querySelector('[data-act=\"gateApply\"]'); }", '申請通過他的家規');
   assert((await H.msg()).indexOf('申請了') >= 0 && (await H.main()).indexOf('已經申請了') >= 0, '按了申請：寫已經申請了，等他按通過');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_gate_applied.png', fullPage: true });

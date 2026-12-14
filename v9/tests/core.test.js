@@ -4,7 +4,7 @@ var assert = require('assert');
 var C = require('../src/core.js');
 var DAY = C.DAY_US, J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 var P = C.P, pts = C.pts;   // 點數整數存（1 點 = P）：測試裡寫 pts(50) 就是 50 點
-var n = 0; function ok(name, fn) { fn(); n++; console.log('ok: ' + name); }
+var n = 0, nf = 0; function ok(name, fn) { try { fn(); n++; console.log('ok: ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('FAIL: ' + name + '\n  ' + String(e && e.stack || e).split('\n').slice(0, 3).join('\n  ')); } }
 // 角色層的東西在人的第一個角色上：ch(s, J1) 是 J1 的第一個角色；cv／cp 給人或角色都行（人的版本併上第一個角色的版本）
 function ch(s, serial) { return C.firstChar(C.roleOf(s, serial)); }
 function cv(x, t) { return x && x.chars ? Object.assign({}, C.version(x, t), C.version(C.firstChar(x), t)) : C.version(x, t); }
@@ -37,9 +37,9 @@ function base() {   // 乾淨的三個角色，不帶示範時段
   var s = { v: 8, model: 2, me: 0, roles: [], holds: [], dockings: [], redeems: [], acceptances: [], records: [], presence: {} };
   // 每個人都有一個 0 點的空物件（e1、e2、e3），一換一時「只收不給」就拿它
   // 東西一定是實體（第 12 輪）：畫一張圖和一首歌是行為／訊息，寫了交什麼；一杯茶、借書是物質（本身）
-  C.createRole(s, { serial: J1, name: '甲', dailyPoints: pts(1000), rules: { uses: ['a'], conditions: [] }, resources: [{ id: 'x', name: '畫一張圖', deliver: '一張圖', eUse: 10, price: pts(300), keepDays: 2, avail: 1 }, { id: 'y', name: '一杯茶', kind: 'thing', eUse: 10, price: pts(50), keepDays: null, avail: 10 }, { id: 'e1', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
-  C.createRole(s, { serial: J2, name: '乙', dailyPoints: pts(500), rules: { uses: ['b'], conditions: [] }, resources: [{ id: 'p', name: '一首歌', deliver: '一張歌詞', eUse: 10, price: pts(200), keepDays: 1, avail: 2 }, { id: 'e2', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
-  C.createRole(s, { serial: J3, name: '丙', dailyPoints: pts(300), rules: { uses: ['c'], conditions: [] }, resources: [{ id: 'q', name: '借書', kind: 'thing', eUse: 10, price: pts(10), keepDays: null, avail: 5 }, { id: 'e3', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
+  C.createRole(s, { emode: true, serial: J1, name: '甲', dailyPoints: pts(1000), rules: { uses: ['a'], conditions: [] }, resources: [{ id: 'x', name: '畫一張圖', deliver: '一張圖', eUse: 10, price: pts(300), keepDays: 2, avail: 1 }, { id: 'y', name: '一杯茶', kind: 'thing', eUse: 10, price: pts(50), keepDays: null, avail: 10 }, { id: 'e1', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
+  C.createRole(s, { emode: true, serial: J2, name: '乙', dailyPoints: pts(500), rules: { uses: ['b'], conditions: [] }, resources: [{ id: 'p', name: '一首歌', deliver: '一張歌詞', eUse: 10, price: pts(200), keepDays: 1, avail: 2 }, { id: 'e2', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
+  C.createRole(s, { emode: true, serial: J3, name: '丙', dailyPoints: pts(300), rules: { uses: ['c'], conditions: [] }, resources: [{ id: 'q', name: '借書', kind: 'thing', eUse: 10, price: pts(10), keepDays: null, avail: 5 }, { id: 'e3', name: '空的', price: 0, keepDays: null, avail: 10 }] }, T0);
   acceptAll(s);
   return s;
 }
@@ -570,15 +570,11 @@ ok('到達：舊存檔的 declined 照樣讀得進來（直接丟掉），確認
   var r = C.cleanRole(raw); assert.deepStrictEqual(r.slots[0].confirmed, [J2]); assert.strictEqual(r.slots[0].declined, undefined);
   assert.strictEqual(C.autoConfirm, undefined, '沒有站上終點台自動確認了');
 });
-ok('家規網站：選填，只收 https:// 開頭的網址，別的存不進去；跟家規一樣明天起生效', function () {
+ok('家規網站拿掉（2026-12-14）：不放外部連結，setSite 寫網址擋下、清掉可以；規則表、舊存檔的家規網站讀進來都不留', function () {
   var s = base();
-  throws(function () { C.setSite(s, J1, 'http://example.com', T0); }, /https/); throws(function () { C.setSite(s, J1, 'javascript:alert(1)', T0); }, /https/); throws(function () { C.setSite(s, J1, 'example.com', T0); }, /https/);
-  throws(function () { C.setRules(s, J1, { site: 'ftp://x' }, T0); }, /https/);
-  assert.strictEqual(C.setSite(s, J1, ' https://example.com/rules ', T0), 'https://example.com/rules');
-  assert.strictEqual(cv(s.roles[0], T0).rules.site, '', '今天的不變'); assert.strictEqual(cp(s.roles[0], T0).rules.site, 'https://example.com/rules', '明天起生效');
-  assert.strictEqual(C.setSite(s, J1, '', T0), '', '可以清掉');
-  var r = C.cleanRole(JSON.parse(JSON.stringify(s.roles[0]))); assert.strictEqual(r.chars[0].versions[r.chars[0].versions.length - 1].rules.site, '');
-  var raw = JSON.parse(JSON.stringify(s.roles[0])); raw.chars[0].versions[0].rules.site = 'http://bad'; assert.strictEqual(C.cleanRole(raw).chars[0].versions[0].rules.site, '', '存檔裡不是 https 的讀進來也不留');
+  throws(function () { C.setSite(s, J1, 'https://example.com/rules', T0); }, /家規不放外部連結/); assert.strictEqual(C.setSite(s, J1, '', T0), '');
+  C.setRules(s, J1, { site: 'https://example.com' }, T0); assert.strictEqual(cp(s.roles[0], T0).rules.site, '', '規則表存不進網址');
+  var raw = JSON.parse(JSON.stringify(s.roles[0])); raw.chars[0].versions[0].rules.site = 'https://example.com'; assert.strictEqual(C.cleanRole(raw).chars[0].versions[0].rules.site, '', '舊存檔的家規網站讀進來不留');
 });
 ok('序號：簡寫、11 位數都找得到，找不到回 null；隨機不會挑到自己和不玩了的人', function () {
   var s = base();
@@ -1583,9 +1579,9 @@ ok('括弧＝生產背景（第 12 輪）：名字後面寫那個角色的生產
   C.setBg(s, J1, { nature: true }, T0); assert.ok(!('nature' in cp(s.roles[0], T0)), '「自然」的勾拿掉了（2026-12-04）');
   assert.strictEqual(C.nameWith(s, 'nope', T0), C.abbrev('nope'), '不存在的人只回序號');
   var f = C.fresh({ history: false });
-  assert.deepStrictEqual(['00000000002', '00000000003', '00000000005', C.GUIDE].map(function (x) { return C.nameWith(f, x, T0); }), ['阿澄（自己・紅筆）', '小樂（自己・書櫃）', '阿明（自己・相機）', '引路人（自己）'], '示範角色的生產背景');
+  assert.deepStrictEqual(['00000000002', '00000000003', '00000000005', C.GUIDE].map(function (x) { return C.nameWith(f, x, T0); }), ['阿澄', '小樂', '阿明', '引路人'], '示範的第一個角色能量模式關著：不寫括弧（2026-12-14）');
   C.demoMe(f, T0); assert.strictEqual(C.nameWith(f, J1, T0), '我（瓦斯・鍋）');
-  var h0 = C.fresh({ history: false }); throws(function () { C.createPlayer(h0, { name: '小明' }, T0); }, /寫一下這個角色的能量源/, '創角色一定要寫生產背景'); assert.strictEqual(C.createPlayer(h0, { name: '小明', bg: '學習' }, T0).serial, J1, '擋下來的那一次不發序號：再建還是 J1');
+  var h0 = C.fresh({ history: false }); throws(function () { C.createPlayer(h0, { name: '小明', emode: true }, T0); }, /寫一下這個角色的能量源/, '打開能量模式才一定要寫生產背景（2026-12-14）'); assert.strictEqual(C.createPlayer(h0, { name: '小明' }, T0).serial, J1, '擋下來的那一次不發序號：再建還是 J1；能量模式關著不用寫'); assert.strictEqual(C.nameWith(h0, J1, T0), '小明');
   throws(function () { C.createPlayer(C.fresh({ history: false }), { name: '小明', bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
   var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '小明', bg: '自己', tool: '畫筆', nature: true }, T0); assert.strictEqual(C.nameWith(g, J1, T0), '小明（自己・畫筆）', '剛創的當下生效'); assert.ok(!('nature' in cv(me, T0)), '自然的勾讀不進來');
 });
@@ -1668,7 +1664,7 @@ ok('交換關係（補二十二）：固定約、已約、在一圈裡、以前�
 ok('人和角色（第 12 輪）：一個人底下最多 5 個角色；角色編號＝序號-第幾個，收掉的編號不再用；開角色要寫生產背景、當下生效；資源表先放一行空的；J5-1 找得到；密鑰不能像角色編號；收掉最後一個就是不玩了', function () {
   var s = base(), r = s.roles[0];
   assert.deepStrictEqual(C.charsOf(r).map(function (c) { return c.id; }), [C.charId(J1, 1)]); assert.strictEqual(C.abbrevChar(C.charId(J1, 1)), 'J1-1'); assert.strictEqual(C.expandChar('j1-2'), J1 + '-2'); assert.ok(C.isCharId(J1 + '-1') && !C.isCharId(J1)); assert.strictEqual(C.serialOfChar(J1 + '-3'), J1);
-  throws(function () { C.openChar(s, J1, { bg: '' }, T0); }, /寫一下這個角色的能量源/); throws(function () { C.openChar(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
+  throws(function () { C.openChar(s, J1, { emode: true, bg: '' }, T0); }, /寫一下這個角色的能量源/); throws(function () { C.openChar(s, J1, { bg: '一二三四五六七' }, T0); }, /最多 6 個字/);
   var c2 = C.openChar(s, J1, { bg: '相機' }, T0);
   assert.strictEqual(c2.id, J1 + '-2'); assert.strictEqual(C.bgOf(s, c2.id, T0), '相機', '剛開的當下生效'); assert.strictEqual(C.nameWith(s, J1, T0, c2.id), '甲（相機）'); assert.strictEqual(C.nameWith(s, J1, T0), '甲', '沒給角色編號就是第一個角色（甲沒寫背景）');
   assert.deepStrictEqual(cv(c2, T0).resources.map(function (x) { return [x.name, x.price]; }), [['空的', 0]], '資源表先放一行空的'); assert.strictEqual(C.stockOf(c2, cv(c2, T0).resources[0].id).avail, 1);
@@ -1958,13 +1954,13 @@ ok('舊存檔裡的示範角色（第 12 輪）：照新的示範資料補上生
     assert.strictEqual(C.dailyPoints(m, T0), C.dailyPoints(r, T0));
   });
   assert.deepStrictEqual(C.firstChar(C.roleOf(st, J2)).stock.r2e, { avail: 10, reserved: 0 }, '阿澄補的那行空的有 10 份'); assert.strictEqual(C.emptyOf(C.firstChar(C.roleOf(st, J2)), T0).id, 'r2e');
-  assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人（自己）'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄（自己・紅筆）');
+  assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄', '舊存檔的示範第一個角色：能量模式關著（2026-12-14）'); assert.strictEqual(C.bgOf(st, J2 + '-2', T0), '瓦斯・鍋');
   assert.strictEqual(C.acceptState(st, J2, J3 + '-1', T0), 'current', '阿澄和小樂互相接受過'); assert.strictEqual(C.acceptState(st, J3, J2 + '-1', T0), 'current'); assert.strictEqual(C.acceptState(st, J1, J2 + '-1', T0), 'none', '玩家沒有替他接受');
   var vme = C.version(C.firstChar(C.roleOf(st, J1)), T0); assert.ok(C.resourceOf(vme, 'm1').needsEnergy, '玩家自己沒寫能量的東西不補，照樣標要寫能量'); assert.ok(C.isEmptyItem(C.resourceOf(vme, 'm0'))); assert.strictEqual(vme.rules.problem, C.PROBLEM_DEFAULT); assert.strictEqual(vme.bg, '腳踏車機車', '玩家的生產背景照舊：用原本算出來的括弧字（修腳踏車的小類）');
   var dT = st.dockings[0], hT = st.holds[0]; assert.ok(dT.itemsA[0].empty && dT.itemsB[0].empty, '舊紀錄裡 0 點、沒種類、沒寫交的就是空物件'); assert.ok(hT.status === 'redeemed' && hT.empty, '教學那一筆收到的空的：當作結束');
   assert.deepStrictEqual(C.dayDetail(st, J1, J1, C.dayNum(at)).entries[0].got.map(function (x) { return [x.name, x.price, x.deliver]; }), [['空的', 0, '']], '那天的明細：空的（畫面寫不用交）');
   assert.ok(C.save(st)); var st2 = C.load();
-  assert.strictEqual(st2.holds[0].empty, true, '存回去再讀：空的記號還在'); assert.strictEqual(C.nameWith(st2, C.GUIDE, T0), '引路人（自己）'); assert.strictEqual(C.version(C.firstChar(C.roleOf(st2, J2)), T0).resources.filter(function (x) { return x.id === 'r2e'; }).length, 1, '不會再補一行'); assert.strictEqual(st2.acceptances.length, st.acceptances.length, '不會再記一次接受');
+  assert.strictEqual(st2.holds[0].empty, true, '存回去再讀：空的記號還在'); assert.strictEqual(C.nameWith(st2, C.GUIDE, T0), '引路人'); assert.strictEqual(C.version(C.firstChar(C.roleOf(st2, J2)), T0).resources.filter(function (x) { return x.id === 'r2e'; }).length, 1, '不會再補一行'); assert.strictEqual(st2.acceptances.length, st.acceptances.length, '不會再記一次接受');
   // 序號一樣、名字不一樣（不是示範角色）：不補
   var other = down(f.roles[0]); other.name = '路人甲'; store['arrive-v9'] = JSON.stringify({ v: 9, me: 0, roles: [other], holds: [], dockings: [], redeems: [], acceptances: [], records: [], notices: [], tutorial: { step: 'done' } });
   var st3 = C.load(), v3 = C.version(C.firstChar(st3.roles[0]), T0); assert.ok(C.resourceOf(v3, 'r2a').needsEnergy && !C.resourceOf(v3, 'r2e') && v3.rules.problem === C.PROBLEM_DEFAULT, '名字對不上就當一般人，照舊存檔的規矩');
@@ -2128,12 +2124,12 @@ ok('出價（2026-12-03）：資源表不寫價錢，每樣預設 1 點、空的
 });
 ok('生產背景＝能量源＋工具（2026-12-04）：括弧寫「能量源・工具」、工具可以空；「自然」的勾拿掉、舊存檔的讀進來就丟；存檔裡還是舊寫法的示範角色照新的示範資料改，玩家自己的和改過的不動', function () {
   var f = C.fresh({ history: false }), raw = JSON.parse(JSON.stringify(f)); C.demoMe(f, T0);
-  raw.roles.forEach(function (r) { var old = { '00000000002-1': '聊天傾聽', '00000000002-2': '廚房', '00000000003-1': '書', '00000000003-2': '後山', '00000000005-1': '攝影', '00000000004-1': '教學' }; r.chars.forEach(function (c) { c.versions.forEach(function (v) { v.bg = old[c.id]; delete v.tool; v.nature = c.id === '00000000003-2'; }); }); });
+  raw.roles.forEach(function (r) { var old = { '00000000002-1': '聊天傾聽', '00000000002-2': '廚房', '00000000003-1': '書', '00000000003-2': '後山', '00000000005-1': '攝影', '00000000004-1': '教學' }; r.chars.forEach(function (c) { c.versions.forEach(function (v) { v.bg = old[c.id]; delete v.tool; delete v.emode; v.nature = c.id === '00000000003-2'; }); }); });
   raw.roles[0].chars[0].versions.forEach(function (v) { v.bg = '說故事'; });   // 改過的不動（假裝阿澄自己改過）
   var store = {}; global.localStorage = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
   store['arrive-v9'] = JSON.stringify(raw); var st = C.load(); assert.ok(st && !C.io.loadIssue, '讀得進來');
   var nm = function (id) { return C.nameWith(st, C.serialOfChar(id), T0, id); };
-  assert.deepStrictEqual(['00000000002-1', '00000000002-2', '00000000003-1', '00000000003-2', '00000000005-1', '00000000004-1'].map(nm), ['阿澄（說故事）', '阿澄（瓦斯・鍋）', '小樂（自己・書櫃）', '小樂（後山・柴刀）', '阿明（自己・相機）', '引路人（自己）']);
+  assert.deepStrictEqual(['00000000002-1', '00000000002-2', '00000000003-1', '00000000003-2', '00000000005-1', '00000000004-1'].map(nm), ['阿澄', '阿澄（瓦斯・鍋）', '小樂', '小樂（後山・柴刀）', '阿明', '引路人'], '示範的第一個角色能量模式關著（2026-12-14）'); assert.deepStrictEqual(['00000000002-1', '00000000003-1'].map(function (id) { return C.version(C.charOf(st, id).char, T0).bg; }), ['說故事', '自己'], '能量源照樣改、照樣留著');
   st.roles.forEach(function (r) { C.charsOf(r).forEach(function (c) { c.versions.forEach(function (v) { assert.ok(!('nature' in v), '沒有自然的勾'); }); }); });
   var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '阿春', bg: '太陽', tool: '曬穀場' }, T0); assert.strictEqual(C.nameWith(g, J1, T0), '阿春（太陽・曬穀場）');
   var c2 = C.openChar(g, J1, { bg: '自己' }, T0); assert.strictEqual(C.bgOf(g, c2.id, T0), '自己', '開新角色工具可以空');
@@ -2155,7 +2151,7 @@ ok('展示和家規兩個生態系（2026-12-12）：兩邊都展示才互看資
   throws(function () { C.makeOffer(s, sl.id, J2, J3, { give: { p: '5' } }, T0); }, /只有通過對方家規的那一方能出價/);
   C.makeOffer(s, sl.id, J3, J2, { give: { q: '3' }, get: { p: '5' } }, T0); C.answerOffer(s, sl.id, J2, J3, true, T0);
   var d = C.judge(s, T0 + 60e6)[0].docking; assert.ok(d.traded && d.lead === J3 && (d.a === J2 ? d.gaveA : d.gaveB) === pts(5), d.reason || d.how);
-  V(c2).rules.village = '乙的家規：改了'; assert.strictEqual(C.canSee(s, c3, c2, T0), false, '乙改了家規：丙要重新通過');
+  V(c2).rules.village = '乙的家規：改了'; assert.strictEqual(C.canSee(s, c3, c2, T0), true, '乙改了家規的字：丙不用重新通過（2026-12-14）'); C.setPage(s, J2, c2, { blocks: [{ t: 'p', text: '新的家規頁' }] }, true); assert.strictEqual(C.canSee(s, c3, c2, T0), false, '乙改家規頁勾了要大家重新通過：丙要重新通過');
   // 明天起算；勾家規要先寫
   C.setShow(s, c1, { show: false }, T0); assert.deepStrictEqual([C.showOn(s, c1, T0), C.showOn(s, c1, T0 + DAY)], [true, false], '今天照舊，明天起不展示');
   throws(function () { C.setShow(s, c1, { gate: true }, T0); }, /先在規則表寫一段家規/);
@@ -2172,37 +2168,111 @@ ok('展示和家規兩個生態系（2026-12-12）：兩邊都展示才互看資
   store['arrive-v9'] = JSON.stringify(raw); var old = C.load(); assert.ok(old && !C.io.loadIssue && C.showOn(old, J2 + '-1', T0) && !C.gateOn(old, J2 + '-1', T0), '舊存檔：照舊展示、沒設家規');
   delete global.localStorage;
 });
-ok('家規驗證碼（2026-12-13，草稿十五）：房主填一組碼（打亂才存），申請填對馬上通過、填錯不送出；不填碼照舊等他按；換碼不影響已經通過的；房主事件簿看得到誰用碼通過；示範阿明（後山・菜園）有碼；存檔讀得回來', function () {
+ok('家規頁（2026-12-14，草稿十七，取代家規驗證碼）：積木只能是資料；問答題答案打亂才存、別人看不到；全答對馬上通過、答錯隔天才能再答；有「寫一段話」的等房主按；勾要大家重新通過才換一版；示範阿明有一題；存檔讀得回來', function () {
   var s = base(), c1 = J1 + '-1', c2 = J2 + '-1', c3 = J3 + '-1', V = function (id) { return C.version(C.charOf(s, id).char, T0); };
   V(c2).show = false; V(c2).gate = true; V(c2).rules.village = '乙的家規'; V(c1).gate = true; V(c1).rules.village = '甲的家規'; V(c3).gate = true; V(c3).rules.village = '丙的家規';
-  throws(function () { C.setGateCode(s, J1, c2, 'abcd'); }, /只能設自己角色的驗證碼/);
-  throws(function () { C.setGateCode(s, J2, c2, 'abc'); }, /驗證碼要 4～40 個字/);
-  throws(function () { C.applyGate(s, J1, c1, c2, T0, 'Tea-0613'); }, /他沒有設驗證碼/);
-  C.setGateCode(s, J2, c2, ' Tea-0613 ');
-  var ch2 = C.charOf(s, c2).char; assert.ok(C.hasGateCode(s, c2) && /^[0-9a-f]{32}$/.test(ch2.gateCode) && JSON.stringify(s).indexOf('Tea-0613') < 0 && JSON.stringify(s).toLowerCase().indexOf('tea-0613') < 0, '碼打亂才存，存檔裡找不到原本的碼');
-  C.applyGate(s, J1, c1, c2, T0);   // 先不填碼申請，等他按
-  throws(function () { C.applyGate(s, J1, c1, c2, T0, 'tea-0614'); }, /驗證碼不對/);
-  assert.ok(!C.passedGate(s, J1, c2, T0) && C.gateRequestsFor(s, J2).length === 1, '填錯：沒通過，原本的申請還在');
-  var r = C.applyGate(s, J1, c1, c2, T0, 'TEA-0613'); assert.ok(r.passed && r.byCode && C.passedGate(s, J1, c2, T0) && C.canSee(s, c1, c2, T0), '填對（不分大小寫、頭尾空白不算）：馬上通過，看得到資源表');
-  assert.deepStrictEqual([C.gateRequestsFor(s, J2).length, C.codePassesFor(s, J2).map(function (x) { return x.who; })], [0, [J1]], '原本等他按的申請拿掉；乙的事件簿：甲用驗證碼通過了');
-  C.seeCodePasses(s, J2); assert.strictEqual(C.codePassesFor(s, J2).length, 0, '按知道了就不再列');
-  C.setGateCode(s, J2, c2, 'new-code-1'); assert.ok(C.passedGate(s, J1, c2, T0), '換碼：已經通過的照樣算');
-  throws(function () { C.applyGate(s, J3, c3, c2, T0, 'Tea-0613'); }, /驗證碼不對/);
-  C.applyGate(s, J3, c3, c2, T0, 'new-code-1'); assert.ok(C.passedGate(s, J3, c2, T0), '新碼才通');
-  V(c2).rules.village = '乙的家規：改了'; assert.strictEqual(C.passedGate(s, J1, c2, T0), false, '改了家規文字：要重新通過');
-  C.setGateCode(s, J2, c2, ''); assert.ok(!C.hasGateCode(s, c2) && C.charOf(s, c2).char.gateCode === null, '清掉碼');
-  // 示範：阿明（後山・菜園）有碼；存檔讀得回來；舊存檔沒有這一欄的補上、清掉過的不補
-  var f = C.fresh({ history: false }); C.demoMe(f, T0); assert.ok(C.hasGateCode(f, '00000000005-2') && !C.hasGateCode(f, '00000000005-1'), '示範阿明（後山・菜園）有驗證碼');
-  C.version(C.charOf(f, J1 + '-1').char, T0).gate = true; C.version(C.charOf(f, J1 + '-1').char, T0).rules.village = 'x';
-  C.applyGate(f, J1, J1 + '-1', '00000000005-2', T0, C.DEMO_GATE_CODE);
-  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
-  assert.ok(C.save(f)); var back = C.load(); assert.ok(!C.io.loadIssue, C.io.loadIssue);
-  assert.ok(C.hasGateCode(back, '00000000005-2') && C.passedGate(back, J1, '00000000005-2', T0) && C.codePassesFor(back, '00000000005').length === 1, '碼、用碼通過、還沒看過，存得回來');
-  var raw = JSON.parse(store['arrive-v9']); raw.roles.forEach(function (x) { x.chars.forEach(function (c) { delete c.gateCode; }); }); store['arrive-v9'] = JSON.stringify(raw);
-  assert.ok(C.hasGateCode(C.load(), '00000000005-2'), '舊存檔：阿明（後山・菜園）補上示範碼');
-  raw.roles.forEach(function (x) { x.chars.forEach(function (c) { if (c.id === '00000000005-2') c.gateCode = null; }); }); store['arrive-v9'] = JSON.stringify(raw);
-  assert.ok(!C.hasGateCode(C.load(), '00000000005-2'), '清掉過的不補');
-  delete global.localStorage;
+  throws(function () { C.setPage(s, J1, c2, { blocks: [] }); }, /只能改自己角色的家規頁/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: [{ t: 'script', text: 'x' }] }); }, /沒有這種積木/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: [{ t: 'q', q: '我養什麼？' }] }); }, /要寫正確答案/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: [{ t: 'q', q: '我養什麼？', opts: ['貓', '狗'], answer: '魚' }] }); }, /正確答案要是其中一個選項/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: Array.from({ length: 21 }, function () { return { t: 'hr' }; }) }); }, /最多 20 塊/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: [{ t: 'p', text: '字'.repeat(501) }] }); }, /最多 500 字/);
+  throws(function () { C.setPage(s, J2, c2, { blocks: [{ t: 'img', src: 'javascript:alert(1)' }] }); }, /圖片格式不對/);
+  var pg = C.setPage(s, J2, c2, { theme: 2, blocks: [{ id: 'h1', t: 'h', text: '乙的茶園' }, { id: 'q1', t: 'q', q: '我養什麼？', opts: ['貓', '狗'], answer: '狗' }, { id: 'q2', t: 'q', q: '茶園在哪個山？', answer: ' Ali 山 ' }] });
+  assert.deepStrictEqual([pg.theme, pg.ver, pg.blocks.length], [2, 0, 3]); assert.ok(JSON.stringify(s).indexOf('Ali') < 0 && JSON.stringify(s).indexOf('"狗"') > 0 && /^[0-9a-f]{32}$/.test(pg.blocks[2].ans), '答案打亂才存（選項照存）');
+  var pv = C.pageView(s, c2); assert.ok(pv.blocks.every(function (b) { return !('ans' in b); }) && pv.mode.quiz && !pv.mode.write, '別人看到的家規頁沒有答案');
+  throws(function () { C.applyGate(s, J1, c1, c2, T0, { q: { q1: '狗' } }); }, /還有 1 題沒答/);
+  throws(function () { C.applyGate(s, J1, c1, c2, T0, { q: { q1: '貓', q2: 'ali 山' } }); }, /有 1 題答錯了，明天再來答/);
+  throws(function () { C.applyGate(s, J1, c1, c2, T0 + 1e6, { q: { q1: '狗', q2: 'ali 山' } }); }, /今天答錯過了/, '答錯了當天不能再答');
+  assert.ok(C.seeState(s, c1, c2, T0).failed, '他的那張紙看得出今天答錯過');
+  var r = C.applyGate(s, J1, c1, c2, T0 + DAY, { q: { q1: '狗', q2: ' ALI  山' } }); assert.ok(r.passed && r.byQuiz && C.canSee(s, c1, c2, T0 + DAY), '隔天全答對（不分大小寫、空白不算）：馬上通過');
+  assert.deepStrictEqual(C.codePassesFor(s, J2).map(function (x) { return [x.who, x.via]; }), [[J1, 'quiz']], '乙的事件簿：甲答題通過了'); C.seeCodePasses(s, J2); assert.strictEqual(C.codePassesFor(s, J2).length, 0);
+  // 只改字不用重新通過；改答案不給新答案就留原本的
+  C.setPage(s, J2, c2, { blocks: [{ id: 'h1', t: 'h', text: '乙的茶園（改名）' }, { id: 'q1', t: 'q', q: '我養什麼？', opts: ['貓', '狗'] }, { id: 'q2', t: 'q', q: '茶園在哪個山？' }] });
+  assert.ok(C.passedGate(s, J1, c2, T0 + DAY), '改字、沒勾重新通過：甲照樣通過'); assert.strictEqual(C.charOf(s, c2).char.page.blocks[2].ans, pg.blocks[2].ans, '沒給新答案留原本的');
+  // 寫一段話：答對了還要房主按
+  C.setPage(s, J2, c2, { blocks: [{ id: 'q1', t: 'q', q: '我養什麼？', opts: ['貓', '狗'] }, { id: 'w1', t: 'w', q: '說說你想換什麼' }] }, true);
+  assert.ok(!C.passedGate(s, J1, c2, T0 + DAY) && C.pageOf(C.charOf(s, c2).char).ver === 1, '勾了要大家重新通過：換一版，甲要重新通過');
+  throws(function () { C.applyGate(s, J3, c3, c2, T0 + DAY, { q: { q1: '狗' } }); }, /寫一段話給他：說說你想換什麼/);
+  var q = C.applyGate(s, J3, c3, c2, T0 + DAY, { q: { q1: '狗' }, write: '想換茶葉' }); assert.ok(!C.passedGate(s, J3, c2, T0 + DAY) && q.note === '想換茶葉' && q.quiz);
+  var reqs = C.gateRequestsFor(s, J2); assert.deepStrictEqual(reqs.map(function (x) { return [x.who, x.note, x.quiz]; }), [[J3, '想換茶葉', true]], '房主事件簿看得到寫的話');
+  C.answerGate(s, J2, reqs[0].id, true, T0 + DAY); assert.ok(C.passedGate(s, J3, c2, T0 + DAY), '房主按通過');
+  // 沒有問答題也沒有寫一段話：照舊手動
+  C.setPage(s, J2, c2, { blocks: [{ t: 'p', text: '來喝茶' }] }, true); var q2 = C.applyGate(s, J1, c1, c2, T0 + DAY); assert.ok(q2.id && !C.passedGate(s, J1, c2, T0 + DAY));
+  // 存檔讀回來
+  var raw = JSON.parse(JSON.stringify(s.roles[1])); var back = C.cleanRole(raw); assert.deepStrictEqual(back.chars[0].page, C.charOf(s, c2).char.page, '家規頁讀得回來');
+  raw.chars[0].page.blocks.push({ t: 'script', text: 'x' }, { t: 'img', src: 'data:text/html,x' }); assert.strictEqual(C.cleanRole(raw).chars[0].page.blocks.length, 1, '讀檔：不認得的積木、壞掉的圖丟掉');
+  raw.chars[0].gateCode = 'f'.repeat(32); var b2 = C.cleanRole(raw); assert.ok(!('gateCode' in b2.chars[0]) && b2.chars[0].oldCode, '舊的驗證碼讀進來不用了');
+  // 示範阿明（後山・菜園）
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); var am = C.charOf(f, '00000000005-2').char;
+  assert.deepStrictEqual(C.pageView(f, am.id).blocks.filter(function (b) { return b.t === 'q'; }).map(function (b) { return b.q; }), ['我的菜種在哪裡？']);
+  // （J1 要有家規才找得到阿明；示範的「我」沒有家規，這裡直接寫）
+  C.version(C.charOf(f, J1 + '-1').char, T0).rules.village = '我的家規'; C.version(C.charOf(f, J1 + '-1').char, T0).gate = true;
+  var rr = C.applyGate(f, J1, J1 + '-1', am.id, T0, { q: Object.fromEntries(C.pageView(f, am.id).blocks.filter(function (b) { return b.t === 'q'; }).map(function (b) { return [b.id, '後山']; })) }); assert.ok(rr.passed, '示範阿明：答「後山」就通過');
+  // 舊存檔裡的阿明：沒有家規頁的補上
+  var raw2 = JSON.parse(JSON.stringify(f)); raw2.roles.forEach(function (x) { (x.chars || []).forEach(function (c) { delete c.page; c.gateCode = 'a'.repeat(32); }); });
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  store['arrive-v9'] = JSON.stringify(raw2); var st = C.load(); assert.ok(C.pageMode(C.charOf(st, '00000000005-2').char).quiz, '舊存檔的阿明補上問答題'); delete global.localStorage;
+});
+ok('能量模式（2026-12-14）：照角色、明天起、預設關；關著不寫括弧、不用寫大卡；打開要寫能量源，沒寫能量的東西標要寫能量；關掉資料留著；空的改成一個勾；示範第一個角色關、第二個開', function () {
+  var g = C.fresh({ history: false }), me = C.createPlayer(g, { name: '小明' }, T0), c = J1 + '-1';
+  assert.ok(!C.emodeOn(g, c, T0) && C.nameWith(g, J1, T0) === '小明', '剛創：關著');
+  var x = C.addResource(g, J1, { name: '陪你散步', kind: 'act' }, T0); assert.ok(!x.needsEnergy && x.price === C.ITEM_DEFAULT, '關著：勾了種類就好，不用寫大卡');
+  throws(function () { C.addResource(g, J1, { name: '沒勾', empty: false }, T0); }, /勾一下種類/);
+  var e = C.addResource(g, J1, { name: '什麼都不給', kind: 'act', eUse: 30, empty: true }, T0); assert.ok(C.isEmptyItem(e) && e.price === 0 && !e.kind && !C.hasEnergy(e), '勾了空的：0 點、不寫種類大卡');
+  throws(function () { C.setEmode(g, c, { on: true }, T0); }, /寫一下這個角色的能量源/);
+  C.setEmode(g, c, { on: true, bg: '自己', tool: '球鞋' }, T0); assert.ok(!C.emodeOn(g, c, T0) && C.emodeOn(g, c, T0 + DAY), '明天起');
+  assert.strictEqual(C.nameWith(g, J1, T0 + DAY), '小明（自己・球鞋）'); var tv = C.pending(C.charOf(g, c).char, T0); assert.ok(C.resourceOf(tv, x.id).needsEnergy && !C.resourceOf(tv, e.id).needsEnergy, '打開：沒寫能量的標要寫能量，空的不用');
+  throws(function () { C.addResource(g, J1, { name: '泡茶', kind: 'act' }, T0); }, /要寫能量/, '打開以後新加的要寫');
+  C.setEmode(g, c, { on: false }, T0); tv = C.pending(C.charOf(g, c).char, T0); assert.ok(!tv.emode && tv.bg === '自己' && !C.resourceOf(tv, x.id).needsEnergy && C.nameWith(g, J1, T0 + DAY) === '小明', '關掉：能量源留著不刪、只是不顯示');
+  var f = C.fresh({ history: false }); assert.deepStrictEqual(['00000000002-1', '00000000002-2', '00000000003-1', '00000000003-2', '00000000005-1', '00000000005-2', '00000000004-1'].map(function (id) { return C.emodeOn(f, id, T0); }), [false, true, false, true, false, true, false], '示範：第一個角色關、第二個開');
+});
+ok('地區（2026-12-14）：角色一個預設地區（縣市從清單選、區最多 6 個字、明天起）；東西沒寫跟角色一樣、可以一樣一樣改；只有訊息類可以不限地區；篩的時候只選縣市就整個縣市算', function () {
+  var s = base();
+  throws(function () { C.setArea(s, J1, { city: '火星市' }, T0); }, /縣市從清單選/); throws(function () { C.setArea(s, J1, { city: '臺中市', dist: '一二三四五六七' }, T0); }, /區最多 6 個字/); throws(function () { C.setArea(s, J1, 'any', T0); }, /預設地區要選一個縣市/);
+  C.setArea(s, J1, { city: '台中市', dist: '北屯區' }, T0); var tv = cp(s.roles[0], T0); assert.deepStrictEqual(tv.area, { city: '臺中市', dist: '北屯區' }, '台→臺、明天起'); assert.strictEqual(cv(s.roles[0], T0).area, null);
+  var v = C.addResource(s, J1, { name: '一把菜', kind: 'thing', eUse: 5, area: { city: '臺中市', dist: '新社區' } }, T0); assert.strictEqual(C.areaText(C.itemArea(tv, v)), '臺中市新社區');
+  assert.strictEqual(C.areaText(C.itemArea(tv, C.resourceOf(tv, 'y'))), '臺中市北屯區', '沒另外寫：跟角色一樣');
+  throws(function () { C.addResource(s, J1, { name: '搬家', kind: 'act', eUse: 5, area: 'any' }, T0); }, /只有訊息類可以不限地區/);
+  var w = C.addResource(s, J1, { name: '線上教學', kind: 'info', eUse: 5, area: 'any' }, T0); assert.strictEqual(C.areaText(C.itemArea(tv, w)), '不限地區');
+  assert.ok(C.areaIn({ city: '臺中市', dist: '新社區' }, [{ city: '臺中市' }]) && !C.areaIn({ city: '臺中市', dist: '新社區' }, [{ city: '臺中市', dist: '北屯區' }]) && C.areaIn('any', [{ city: '臺北市' }]));
+  var raw = JSON.parse(JSON.stringify(s.roles[0])); var back = C.cleanRole(raw), bv = back.chars[0].versions[back.chars[0].versions.length - 1]; assert.deepStrictEqual([bv.area, C.resourceOf(bv, w.id).area], [{ city: '臺中市', dist: '北屯區' }, 'any'], '存檔讀得回來');
+});
+ok('性別、年齡、頭像（2026-12-14）：性別、年齡一個人填一次、都可以不填（年齡每 10 歲一格）；頭像照角色、只收圖片資料、可以清掉；存檔讀得回來', function () {
+  var g = C.fresh({ history: false }); C.createPlayer(g, { name: '小明', gender: 'f', age: 34 }, T0); var r = C.roleOf(g, J1);
+  assert.deepStrictEqual([r.gender, r.age], ['f', 30]); C.setProfile(g, J1, { gender: 'x', age: '' }); assert.deepStrictEqual([r.gender, r.age], ['', null], '不認得的性別、空的年齡＝不填');
+  var png = 'data:image/png;base64,iVBORw0KGgo=';
+  throws(function () { C.setAvatar(g, J2, J1 + '-1', png); }, /只能換自己角色的頭像/); throws(function () { C.setAvatar(g, J1, J1 + '-1', 'data:image/svg+xml;base64,PHN2Zz4='); }, /圖片格式不對/);
+  C.setAvatar(g, J1, J1 + '-1', png); C.setProfile(g, J1, { gender: 'm', age: 20 }); var back = C.cleanRole(JSON.parse(JSON.stringify(r))); assert.deepStrictEqual([back.gender, back.age, back.chars[0].avatar], ['m', 20, png]);
+  C.setAvatar(g, J1, J1 + '-1', ''); assert.ok(!C.charOf(g, J1 + '-1').char.avatar, '清掉');
+});
+ok('滑卡片和交友簿（2026-12-14）：找得到的才出現（不出現自己、引路人）；往左翻頁這一輪不再出現、全翻完從頭來；往右撕下來進交友簿（不重複、最多 100 張、可以丟）；篩地區、東西、他需要我有的、性別、年齡、能量源；他不展示了寫已收起', function () {
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); var mine = J1 + '-1';
+  var d = C.deck(f, J1, mine, {}, T0), ids = d.cards.map(function (x) { return x.of; });
+  assert.ok(ids.indexOf('00000000002-1') >= 0 && ids.indexOf('00000000003-2') >= 0 && ids.indexOf('00000000005-2') < 0 && ids.every(function (id) { return C.serialOfChar(id) !== J1 && C.serialOfChar(id) !== C.GUIDE; }), '展示的都在，只有家規的阿明（後山・菜園）不在，沒有自己和引路人');
+  var c0 = d.cards.find(function (x) { return x.of === '00000000002-1'; }); assert.ok(c0.kind === 'show' && c0.items.length <= 3 && c0.items.length > 0 && c0.needs.some(function (n) { return n.text === '紙箱，搬家用'; }) && c0.name === '阿澄', '卡片：資源表前 3 樣、長期需要');
+  C.flipCard(f, J1, ids[0]); var d2 = C.deck(f, J1, mine, {}, T0); assert.ok(d2.cards.every(function (x) { return x.of !== ids[0]; }) && d2.total === ids.length, '翻過的這一輪不再出現');
+  ids.slice(1).forEach(function (id) { C.flipCard(f, J1, id); }); var d3 = C.deck(f, J1, mine, {}, T0); assert.ok(d3.restarted && d3.cards.length === ids.length, '全翻完：從頭來');
+  C.tearCard(f, J1, '00000000003-1', T0); C.tearCard(f, J1, '00000000003-1', T0); assert.strictEqual(C.roleOf(f, J1).book.length, 1, '撕兩次只留一張');
+  assert.ok(C.deck(f, J1, mine, {}, T0).cards.every(function (x) { return x.of !== '00000000003-1'; }), '撕下來的不再出現在這一疊');
+  var bk = C.bookOf(f, J1, mine, T0); assert.deepStrictEqual(bk.map(function (b) { return [b.of, b.alive]; }), [['00000000003-1', true]]);
+  throws(function () { C.tearCard(f, J1, mine, T0); }, /自己的卡片不用留/);
+  // 他不展示了：已收起
+  C.version(C.charOf(f, '00000000003-1').char, T0).show = false; assert.strictEqual(C.bookOf(f, J1, mine, T0)[0].alive, false, '他不展示了：已收起'); C.version(C.charOf(f, '00000000003-1').char, T0).show = true;
+  C.dropCard(f, J1, '00000000003-1'); assert.strictEqual(C.roleOf(f, J1).book.length, 0, '丟掉');
+  var r1 = C.roleOf(f, J1); r1.book = Array.from({ length: 100 }, function (_, i) { return { of: '00000000002-1', atUs: T0 }; }); throws(function () { C.tearCard(f, J1, '00000000003-2', T0); }, /交友簿滿了/); r1.book = [];
+  // 篩選
+  C.setArea(f, '00000000003-1', { city: '臺中市', dist: '北屯區' }, T0 - DAY); C.setArea(f, '00000000002-1', { city: '臺北市', dist: '大安區' }, T0 - DAY);
+  var dA = C.deck(f, J1, mine, { areas: [{ city: '臺中市' }] }, T0); assert.deepStrictEqual(dA.cards.map(function (x) { return x.of; }), ['00000000003-1'], '篩臺中市：只有小樂');
+  var dQ = C.deck(f, J1, mine, { q: '柴' }, T0); assert.deepStrictEqual(dQ.cards.map(function (x) { return x.of; }), ['00000000003-2'], '找柴：小樂（後山）');
+  C.setProfile(f, '00000000002', { gender: 'f', age: 30 }); var dG = C.deck(f, J1, mine, { gender: ['f'] }, T0); assert.deepStrictEqual(dG.cards.map(function (x) { return C.serialOfChar(x.of); }).filter(function (v, i, a) { return a.indexOf(v) === i; }), ['00000000002'], '篩女：只有填了女的阿澄');
+  assert.strictEqual(C.deck(f, J1, mine, { ages: [10] }, T0).cards.length, 0, '篩 10 幾歲：沒有人（示範的我沒填）'); assert.ok(C.deck(f, J1, mine, { ages: [30] }, T0).cards.length >= 1);
+  assert.deepStrictEqual(C.deck(f, J1, mine, { esrc: '後山' }, T0).cards.map(function (x) { return x.of; }), ['00000000003-2'], '篩能量源：只有打開能量模式、能量源寫後山的');
+  // 只有家規的我：只滑得到有家規的
+  var cm = C.charOf(f, mine).char, mv = C.version(cm, T0); mv.show = false; mv.gate = true; mv.rules.village = '我的家規';
+  var dGate = C.deck(f, J1, mine, {}, T0); assert.ok(dGate.cards.some(function (x) { return x.of === '00000000005-2' && x.kind === 'gate' && x.page.length; }) && dGate.cards.every(function (x) { return x.kind === 'gate'; }), '只有家規：只滑得到有家規的，卡片是家規頁的開頭');
+  // 存檔讀回來
+  C.tearCard(f, J1, '00000000005-2', T0); var back = C.cleanRole(JSON.parse(JSON.stringify(C.roleOf(f, J1)))); assert.deepStrictEqual(back.book.map(function (b) { return b.of; }), ['00000000005-2']);
 });
 ok('長期需要（2026-12-13，草稿十六）：寫在角色上、不算 5 張、沒有期限、一個角色最多 10 條；按還需要更新確認、超過 30 天可能過時；查得到、排在公告後面；資源表那一塊列公告和長期需要；接到可以給下面從整張資源表選；接成一圈成交了不拿掉只更新確認；存檔讀得回來', function () {
   var s = base(); acceptAll(s);
