@@ -300,7 +300,7 @@ var CORE = (function () {
   // 生產背景＝能量源＋讓它發揮作用的工具（2026-12-04 東恆定）：能量源（bg）一定要寫、工具（tool）可以空，各最多 6 個字；括弧寫「能量源・工具」
   function cleanBg(s, required) { s = String(s == null ? '' : s).trim(); if (!s && required) bad('寫一下這個角色的能量源（最多 ' + BG_MAX + ' 個字）'); if (Array.from(s).length > BG_MAX) bad('能量源最多 ' + BG_MAX + ' 個字'); return s; }
   function cleanTool(s) { s = String(s == null ? '' : s).trim(); if (Array.from(s).length > BG_MAX) bad('工具最多 ' + BG_MAX + ' 個字'); return s; }
-  function bgText(v) { if (!v || !v.bg) return ''; return v.bg + (v.tool ? '・' + v.tool : ''); }
+  function bgText(v) { if (!v || !v.emode || !v.bg) return ''; return v.bg + (v.tool ? '・' + v.tool : ''); }   // 能量模式關著不寫括弧（2026-12-14）
   function bgOf(state, roleId, atUs) { var c = anyChar(state, roleId); return c ? bgText(version(c, atUs == null ? nowUs() : atUs)) : ''; }
   // 名字怎麼寫（第 12 輪）：有某一個角色的地方寫「名字（生產背景）」，沒寫背景就只寫名字；只代表整個人的地方（能量之家最上面、門牌、村子）只寫名字
   function nameWith(state, serial, atUs, roleId) {
@@ -312,7 +312,41 @@ var CORE = (function () {
   function setCur(state, serial, roleId) { var r = need(state, serial), c = pickChar(state, serial, roleId); r.cur = c.id; return c; }
   // 展示和家規（2026-12-12）：明天起算；勾家規要先寫家規
   function setShow(state, roleId, f, atUs) { var v = tomorrowChar(state, roleId, atUs); f = f || {}; if (f.show !== undefined) v.show = !!f.show; if (f.gate !== undefined) { if (f.gate && !String(v.rules.village || '').trim()) bad('先在規則表寫一段家規，才能設家規'); v.gate = !!f.gate; } return v; }
-  function setBg(state, roleId, f, atUs) { var v = tomorrowChar(state, roleId, atUs); f = f || {}; if (f.bg !== undefined) v.bg = cleanBg(f.bg, true); if (f.tool !== undefined) v.tool = cleanTool(f.tool); return v; }
+  // 能量模式（2026-12-14，草稿十七）：生產背景和大卡收進同一個開關，照角色、明天起；預設關。打開要寫能量源；打開時沒寫能量的東西標「要寫能量」，關掉就不用
+  function setEmode(state, roleId, f, atUs) {
+    var v = tomorrowChar(state, roleId, atUs); f = typeof f === 'object' && f ? f : { on: !!f };
+    if (f.on) { var bg = cleanBg(f.bg !== undefined ? f.bg : v.bg, true), tool = cleanTool(f.tool !== undefined ? f.tool : v.tool); v.bg = bg; v.tool = tool; v.emode = true; v.resources.forEach(function (x) { if (!isEmptyItem(x) && !hasEnergy(x)) x.needsEnergy = true; }); }
+    else { v.emode = false; v.resources.forEach(function (x) { x.needsEnergy = false; }); }
+    return v;
+  }
+  function emodeOn(state, c, atUs) { c = typeof c === 'string' ? (charOf(state, c) || {}).char : c; return !!(c && version(c, atUs || nowUs()).emode); }
+  /* ---------- 地區（2026-12-14）：只寫到區；縣市從清單選、區自己打（最多 6 個字）。角色一個預設地區，每樣東西可以改，訊息類可以「不限地區」 ---------- */
+  var CITIES = ['臺北市', '新北市', '桃園市', '臺中市', '臺南市', '高雄市', '基隆市', '新竹市', '嘉義市', '新竹縣', '苗栗縣', '彰化縣', '南投縣', '雲林縣', '嘉義縣', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣'], DIST_MAX = 6;
+  function normCity(c) { c = String(c == null ? '' : c).trim().replace(/^台/, '臺'); return c; }
+  function cleanArea(a, loose) {
+    if (a == null || a === '') return null; if (a === 'any') return 'any';
+    if (typeof a === 'string') { var m = /^(.{2}[市縣])\s*(.*)$/.exec(a.trim()); a = m ? { city: m[1], dist: m[2] } : { city: a }; }
+    var city = normCity(a.city), dist = String(a.dist == null ? '' : a.dist).trim();
+    if (!city) return null; if (CITIES.indexOf(city) < 0) { if (loose) return null; bad('縣市從清單選'); }
+    if (Array.from(dist).length > DIST_MAX) { if (loose) dist = Array.from(dist).slice(0, DIST_MAX).join(''); else bad('區最多 ' + DIST_MAX + ' 個字'); }
+    return { city: city, dist: dist };
+  }
+  function areaText(a) { return a === 'any' ? '不限地區' : a ? a.city + (a.dist || '') : ''; }
+  function itemArea(v, x) { return x && x.area ? x.area : (v && v.area) || null; }   // 東西沒另外寫就跟角色一樣
+  function setArea(state, roleId, a, atUs) { var v = tomorrowChar(state, roleId, atUs), ar = cleanArea(a); if (ar === 'any') bad('角色的預設地區要選一個縣市'); v.area = ar; return ar; }
+  // 這個地區在不在篩的那幾個裡面：篩的只選縣市就整個縣市都算
+  function areaIn(a, list) { if (!a) return false; if (a === 'any') return true; return list.some(function (f) { return f && f.city === a.city && (!f.dist || f.dist === a.dist); }); }
+  /* ---------- 性別、年齡（2026-12-14）：一個人填一次，都可以不填；只給滑卡片篩選用，卡片上不顯示 ---------- */
+  var GENDERS = { m: '男', f: '女', o: '其他' };
+  function cleanGender(g) { return GENDERS[g] ? g : ''; }
+  function cleanAge(a) { if (a == null || a === '') return null; var n = Math.floor(+a / 10) * 10; return n >= 0 && n <= 100 ? n : null; }   // 每 10 歲一格：20 ＝ 20～29 歲
+  function setProfile(state, serial, f) { var r = need(state, serial); f = f || {}; if (f.gender !== undefined) r.gender = cleanGender(f.gender); if (f.age !== undefined) r.age = cleanAge(f.age); return r; }
+  /* ---------- 頭像（2026-12-14）：照角色放一張，選填，可以不是本人；存成縮小過的圖（資料，不是程式）。只擋色情暴力：連線以後上傳時檢查、加檢舉 ---------- */
+  var AVATAR_MAX = 60000, IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+  function cleanImg(src, max) { src = String(src == null ? '' : src); if (!src) return null; if (!IMG_RE.test(src)) bad('圖片格式不對'); if (src.length > (max || AVATAR_MAX)) bad('圖片太大了'); return src; }
+  function setAvatar(state, me, roleId, src) { var x = charOf(state, roleId); if (!x || serialOfChar(x.char.id) !== pk(me)) bad('只能換自己角色的頭像'); x.char.avatar = cleanImg(src); return !!x.char.avatar; }
+  function setBg(state, roleId, f, atUs) { var v = tomorrowChar(state, roleId, atUs); f = f || {}; if (!v.emode && f.bg !== undefined && String(f.bg || '').trim()) return setEmode(state, roleId, { on: true, bg: f.bg, tool: f.tool }, atUs);   // 寫了能量源＝打開能量模式（2026-12-14）
+    if (f.bg !== undefined) v.bg = cleanBg(f.bg, true); if (f.tool !== undefined) v.tool = cleanTool(f.tool); return v; }
 
   /* ---------- 東西一定是能量實體（2026-11-25，第 3 節）：每樣寫「用上它要多花多少大卡」＝用上（eUse）＋拿過來（eBring）。0 點、沒勾種類、沒寫能量的是空物件 ----------
      deliver 是舊的「交：…」，舊存檔留著當說明，新的不用寫 */
@@ -322,13 +356,14 @@ var CORE = (function () {
   function hasEnergy(x) { return !!x && (x.eUse != null || x.eBring != null); }
   function kcalOf(x) { return hasEnergy(x) ? (x.eUse || 0) + (x.eBring || 0) : null; }
   function fmtKcal(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-  function isEmptyItem(x) { return !!x && x.price === 0 && !x.kind && !hasEnergy(x) && !x.deliver; }
+  function isEmptyItem(x) { return !!x && (!!x.empty || (x.price === 0 && !x.kind && !hasEnergy(x) && !x.deliver)); }   // 2026-12-14：資源表上有「空的」勾
   // 畫面上那一樣東西交什麼：空的＝不用交；寫了能量＝約 X 大卡；舊的只寫了交＝交：…
   function deliverText(x) { return isEmptyItem(x) ? '不用交' : hasEnergy(x) ? '約 ' + fmtKcal(kcalOf(x)) + ' 大卡' : x.deliver ? '交：' + x.deliver : '（還沒寫能量）'; }
   function energyDetail(x) { return hasEnergy(x) ? '用上 ' + fmtKcal(x.eUse || 0) + '＋拿過來 ' + fmtKcal(x.eBring || 0) : ''; }
   // loose：讀舊存檔，沒寫能量的留著標 needsEnergy（那一行標「要寫能量」，補好以前別人選不到）
   // keep：改既有的那一樣（setResource）——原本不是空的，就不會因為清掉種類、能量變成空的（要寫能量）
-  function cleanRes(x, loose, keep) {
+  function cleanRes(x, loose, keep, emode) {
+    if (emode === undefined) emode = true;
     var keep = x.keepDays == null || x.keepDays === '' ? null : Math.floor(+x.keepDays);
     if (!x.name || !String(x.name).trim()) bad('資源要有名稱'); if (keep != null && !(keep >= 1)) bad('保留天數要是正整數，或空白＝一直保留');
     var name = String(x.name).trim(), def = String(x.def || ''), kind = cleanKind(x.kind), deliver = String(x.deliver == null ? '' : x.deliver).trim();
@@ -337,9 +372,13 @@ var CORE = (function () {
     var eUse = cleanKcal(x.eUse, '用上'), eBring = cleanKcal(x.eBring, '拿過來');
     // 資源表不寫價錢（2026-12-03）：空物件（沒勾種類、沒寫能量、沒寫交）0 點，其他每樣預設 1 點；想照別的價錢換就出價（makeOffer）。舊存檔寫的價錢讀進來就不用
     var wasPriced = (!!loose || !!keep) && +x.price > 0;   // 舊存檔、改既有的：原本有價錢、沒勾種類沒寫能量的，不是空物件（標要寫能量）
+    if (x.empty === true) { kind = ''; eUse = null; eBring = null; deliver = ''; wasPriced = false; }   // 勾了「空的」：一定 0 點，不寫種類和大卡
+    if (x.empty === false && !kind) bad('勾一下種類（訊息、行為、物質），或勾「空的」');
     var price = !kind && eUse == null && eBring == null && !deliver && !wasPriced ? 0 : ITEM_DEFAULT;
     var out = { id: x.id || newId('res'), name: name, kind: kind, cat: x.cat === undefined || x.cat === 'auto' ? classify(name, def) : cleanCat(x.cat), tags: cleanTags(x.tags), def: def, deliver: deliver, eUse: eUse, eBring: eBring, price: price, keepDays: keep, needsEnergy: false };
-    if (!hasEnergy(out) && (kind || deliver || wasPriced)) { if (loose) out.needsEnergy = true; else bad('要寫能量：用上它要多花多少大卡（算法看「怎麼算」）'); }   // 有價錢的、試用品，都要寫能量
+    if (price === 0 && !kind) out.empty = true;
+    var ar = cleanArea(x.area, loose); if (ar === 'any' && kind && kind !== 'info') { if (loose) ar = null; else bad('只有訊息類可以不限地區'); } if (ar) out.area = ar;
+    if (emode && !hasEnergy(out) && (kind || deliver || wasPriced)) { if (loose) out.needsEnergy = true; else bad('要寫能量：用上它要多花多少大卡（算法看「怎麼算」）'); }   // 有價錢的、試用品，都要寫能量
     return out;
   }
   var PROBLEM_MAX = 200, PROBLEM_DEFAULT = '東西當面交；送不到或壞了，改天補一次';
@@ -358,7 +397,7 @@ var CORE = (function () {
     var problem = String(rules.problem == null ? '' : rules.problem).trim();
     if (!problem) { if (loose) problem = PROBLEM_DEFAULT; else bad('出問題怎麼辦要寫一句（送不到、壞掉、遲到時怎麼處理）'); }
     if (Array.from(problem).length > PROBLEM_MAX) bad('出問題怎麼辦最多 ' + PROBLEM_MAX + ' 字');
-    return { uses: (rules.uses || []).map(String).filter(Boolean), conditions: conds, problem: problem, village: String(rules.village || ''), site: cleanSite(rules.site), villageKey: null, maxGiveDefault: mg };
+    return { uses: (rules.uses || []).map(String).filter(Boolean), conditions: conds, problem: problem, village: String(rules.village || ''), site: '', villageKey: null, maxGiveDefault: mg };
   }
   // 家規網站：選填，只收 https:// 開頭的網址（別的存不進去）
   function cleanSite(u) {
@@ -367,18 +406,19 @@ var CORE = (function () {
     return u;
   }
   // 改家規網站、規則表、資源：都是那個角色明天起的版本
-  function setSite(state, roleId, url, atUs) { var u = cleanSite(url); tomorrowChar(state, roleId, atUs).rules.site = u; return u; }
+  function setSite(state, roleId, url, atUs) { var u = cleanSite(url); if (u) bad('家規不放外部連結了：寫在達秒裡的家規頁（2026-12-14）'); tomorrowChar(state, roleId, atUs).rules.site = ''; return ''; }
   function setContact(state, serial, text) { var r = need(state, serial); r.contact = String(text == null ? '' : text).slice(0, LIMITS.text); return r.contact; }
   function setDailyPoints(state, serial, n, atUs) { var d = parsePoints(n, '每天的點'); if (!(d >= 1)) bad('每天的點要大於 0'); if (d > MAX_POINTS) bad('每天的點最多 10 億點'); tomorrow(state, serial, atUs).dailyPoints = d; return d; }
   function setRules(state, roleId, rules, atUs) { var v = tomorrowChar(state, roleId, atUs); rules = rules || {}; if (rules.problem === undefined) rules = Object.assign({}, rules, { problem: v.rules.problem }); v.rules = cleanRules(rules); }   // 沒給出問題怎麼辦就留原本那一句
   function setProblem(state, roleId, text, atUs) { var v = tomorrowChar(state, roleId, atUs), ru = Object.assign({}, v.rules, { problem: text }); v.rules = cleanRules(ru); return v.rules.problem; }
-  function addResource(state, roleId, x, atUs) { var c = roleChar(state, roleId), res = cleanRes(x); tomorrowOf(c, atUs).resources.push(res); c.stock[res.id] = c.stock[res.id] || { avail: 0, reserved: 0 }; return res; }
+  function addResource(state, roleId, x, atUs) { var c = roleChar(state, roleId), tv = tomorrowOf(c, atUs), res = cleanRes(x, false, false, !!tv.emode); tv.resources.push(res); c.stock[res.id] = c.stock[res.id] || { avail: 0, reserved: 0 }; return res; }
   function setResource(state, roleId, id, fields, atUs) {
     var v = tomorrowChar(state, roleId, atUs), x = resourceOf(v, id); if (!x) bad('明天的資源表裡沒有這一項');
     var f = Object.assign({}, x, fields, { id: id });
+    if (fields.empty === undefined && (fields.kind || fields.eUse != null || fields.eBring != null)) delete f.empty;   // 空的那一行勾了種類、寫了能量：不再是空的
     if (fields.cat === undefined && (fields.name != null || fields.def != null) && (!x.cat || x.cat === classify(x.name, x.def))) f.cat = 'auto';   // 類別是自動選的（沒改過）：名字、定義改了就重選
-    var c = cleanRes(f, !!x.needsEnergy && fields.eUse === undefined && fields.eBring === undefined, true);   // 舊的沒寫能量：改別的欄位先不擋，補了能量才算寫好
-    Object.assign(x, c); return x;
+    var c = cleanRes(f, !!x.needsEnergy && fields.eUse === undefined && fields.eBring === undefined, true, !!v.emode);   // 舊的沒寫能量：改別的欄位先不擋，補了能量才算寫好
+    delete x.empty; delete x.area; Object.assign(x, c); return x;
   }
   function removeResource(state, roleId, id, atUs) { var v = tomorrowChar(state, roleId, atUs); if (!resourceOf(v, id)) bad('明天的資源表裡沒有這一項'); v.resources = v.resources.filter(function (x) { return x.id !== id; }); }
   function sameUse(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -475,7 +515,8 @@ var CORE = (function () {
   /* ---------- 人（序號）和他的角色 ---------- */
   function newChar(state, r, f, atUs) {
     f = f || {};
-    var v = { id: newId('v'), fromDay: dayNum(atUs), bg: cleanBg(f.bg, !!f.requireBg), tool: cleanTool(f.tool), show: f.show === undefined ? true : !!f.show, gate: !!f.gate, rules: cleanRules(f.rules, true), resources: (f.resources || []).map(function (x) { return cleanRes(x, !!f.loose); }) };   // 先檢查，擋下來就不發編號
+    var em = f.emode === undefined ? !!String(f.bg == null ? '' : f.bg).trim() : !!f.emode;   // 能量模式（2026-12-14）：沒說就看有沒有寫能量源
+    var v = { id: newId('v'), fromDay: dayNum(atUs), emode: em, bg: cleanBg(f.bg, em && !!f.requireBg), tool: cleanTool(f.tool), area: cleanArea(f.area) === 'any' ? null : cleanArea(f.area), show: f.show === undefined ? true : !!f.show, gate: !!f.gate, rules: cleanRules(f.rules, true), resources: (f.resources || []).map(function (x) { return cleanRes(x, !!f.loose, false, em); }) };   // 先檢查，擋下來就不發編號
     if (v.gate && !String(v.rules.village || '').trim()) bad('勾了設家規，要寫一段家規');
     var n = r.nextChar || 1; r.nextChar = n + 1;
     var c = { id: charId(r.serial, n), n: n, closed: false, closedAt: null, stock: {}, versions: [v] };
@@ -491,9 +532,9 @@ var CORE = (function () {
     if (!abbrev(serial) || roleOf(state, serial)) bad('序號不對或已存在');
     if (!f.name || !String(f.name).trim()) bad('角色要有名字');
     var daily = f.dailyPoints == null || f.dailyPoints === '' ? DEFAULT_DAILY : parsePoints(f.dailyPoints, '每天的點'); if (!(daily >= 1)) bad('每天的點要大於 0'); if (daily > MAX_POINTS) bad('每天的點最多 10 億點');
-    var r = { serial: serial, name: String(f.name).trim(), contact: String(f.contact || ''), slots: [], chars: [], nextChar: 1, cur: null, world: f.world || defaultWorld(serial), born: dayNum(atUs), house: cleanHouse(f.house && f.house.template ? Object.assign({}, f.house, { blocks: template(f.house.template, f.house.wall, f.house.roof).concat(f.house.extra || []), cal: { dir: f.house.calDir || 'up', blocks: [] } }) : (f.house || {}), plotOf(0), false, dayNum(atUs), dayNum(atUs)),
+    var r = { serial: serial, name: String(f.name).trim(), contact: String(f.contact || ''), gender: cleanGender(f.gender), age: cleanAge(f.age), book: [], flipped: [], slots: [], chars: [], nextChar: 1, cur: null, world: f.world || defaultWorld(serial), born: dayNum(atUs), house: cleanHouse(f.house && f.house.template ? Object.assign({}, f.house, { blocks: template(f.house.template, f.house.wall, f.house.roof).concat(f.house.extra || []), cal: { dir: f.house.calDir || 'up', blocks: [] } }) : (f.house || {}), plotOf(0), false, dayNum(atUs), dayNum(atUs)),
               versions: [{ id: newId('v'), fromDay: dayNum(atUs), dailyPoints: daily }] };
-    newChar(state, r, { bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: !!f.requireBg, rules: f.rules, resources: f.resources || [], loose: !!f.loose }, atUs);   // 擋下來（沒寫生產背景、東西沒綁實體）就什麼都不發：序號留給下一次
+    newChar(state, r, { emode: f.emode, area: f.area, bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: !!f.requireBg, rules: f.rules, resources: f.resources || [], loose: !!f.loose }, atUs);   // 擋下來（沒寫生產背景、東西沒綁實體）就什麼都不發：序號留給下一次
     r.house.calRemoved = 0;   // 新角色：第一塊日曆本來就在牆上，不算拆
     if (state.issued.indexOf(serial) < 0) state.issued.push(serial);
     state.roles.push(r);
@@ -503,8 +544,8 @@ var CORE = (function () {
   function openChar(state, serial, f, atUs) {
     atUs = atUs || nowUs(); var r = need(state, serial); f = f || {};
     if (charsOf(r).length >= CHAR_MAX) bad('一個人最多 ' + CHAR_MAX + ' 個角色');
-    var res = f.resources || [{ name: '空的', def: '什麼都不給', price: 0, keepDays: null, avail: 1 }];
-    return newChar(state, r, { bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: true, rules: f.rules || {}, resources: res }, atUs);
+    var res = f.resources || [{ name: '空的', def: '什麼都不給', price: 0, empty: true, keepDays: null, avail: 1 }];
+    return newChar(state, r, { emode: f.emode, area: f.area, bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: true, rules: f.rules || {}, resources: res }, atUs);
   }
   // 收掉一個角色，跟不玩了一樣：收著它東西的人要先兌現完或同意；收掉最後一個就是不玩了
   function charBlockers(state, roleId, atUs) { return state.holds.filter(function (h) { return h.issuerRole === roleId && holdStatus(h, atUs) === 'held'; }); }
@@ -597,11 +638,11 @@ var CORE = (function () {
   function chOf(state, c) { return typeof c === 'string' ? (charOf(state, c) || {}).char || null : c; }
   function showOn(state, c, atUs) { c = chOf(state, c); if (!c) return false; var v = version(c, atUs || nowUs()); return v.show !== false; }
   function gateOn(state, c, atUs) { c = chOf(state, c); if (!c) return false; var v = version(c, atUs || nowUs()); return !!v.gate && !!String(v.rules.village || '').trim(); }
-  // who（序號）通過了 of 那個角色現在那一版家規沒有：通過一次一直算，家規改了要重新通過；引路人的家規一律算通過
+  // who（序號）通過了 of 那個角色的家規沒有：通過一次一直算；房主改家規頁時勾了「要大家重新通過」（換一版）才要重新通過（2026-12-14）。引路人的家規一律算通過
   function passedGate(state, who, of, atUs) {
     who = pk(who); var c = chOf(state, of); if (!c) return false; if (serialOfChar(c.id) === who || serialOfChar(c.id) === GUIDE) return true;
-    var vil = String(version(c, atUs || nowUs()).rules.village || '');
-    return passesOf(state).some(function (p) { return p.who === who && p.of === c.id && p.village === vil; });
+    var ver = pageVer(c);
+    return passesOf(state).some(function (p) { return p.who === who && p.of === c.id && (p.pver || 0) === ver; });
   }
   function canSee(state, a, b, atUs) {
     a = chOf(state, a); b = chOf(state, b); if (!a || !b) return false; atUs = atUs || nowUs();
@@ -618,24 +659,30 @@ var CORE = (function () {
     if (showOn(state, cm, atUs) && showOn(state, co, atUs)) return true;
     return gateOn(state, co, atUs) && passedGate(state, pk(me), co, atUs);
   }
-  // 申請通過他的家規：用我現在用的角色（要找得到他）；引路人自動通過
-  function applyGate(state, me, myRole, of, atUs, code) {
-    atUs = atUs || nowUs(); me = pk(me); var mc = pickChar(state, me, myRole), x = charOf(state, of); if (!x) bad('沒有這個角色'); var oc = x.char;
+  // 申請通過他的家規：用我現在用的角色（要找得到他）；引路人自動通過。
+  // ans：{ q: { 積木編號: 答案 }, write: 寫的一段話 }。有問答題的要全答對（錯了記下來，隔天才能再答）；只有問答題的答對馬上通過；有「寫一段話」或沒有問答題的，等房主按
+  function applyGate(state, me, myRole, of, atUs, ans) {
+    atUs = atUs || nowUs(); me = pk(me); ans = ans && typeof ans === 'object' ? ans : {}; var mc = pickChar(state, me, myRole), x = charOf(state, of); if (!x) bad('沒有這個角色'); var oc = x.char;
     if (serialOfChar(oc.id) === me) bad('自己的角色不用申請');
     if (!gateOn(state, oc, atUs)) bad('他沒有設家規');
     if (passedGate(state, me, oc, atUs)) bad('你已經通過他的家規了');
     if (!findable(state, mc, oc, atUs)) bad('你這個角色也要設家規，才申請得到');
-    var vil = String(version(oc, atUs).rules.village || '');
-    if (serialOfChar(oc.id) === GUIDE) { passesOf(state).push({ who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs }); return { passed: true }; }
-    if (normCode(code)) {   // 填了驗證碼：對了馬上通過，錯了不送出申請
-      if (!oc.gateCode) bad('他沒有設驗證碼，直接申請等他按通過');
-      if (hashCode(oc.id, code) !== oc.gateCode) bad('驗證碼不對');
-      state.gateReqs = gateReqsOf(state).filter(function (r) { return !(r.who === me && r.of === oc.id); });
-      passesOf(state).push({ who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs, via: 'code', seen: false }); return { passed: true, byCode: true };
+    var vil = String(version(oc, atUs).rules.village || ''), ver = pageVer(oc), mode = pageMode(oc), pass = function (via) { var o = { who: me, whoRole: mc.id, of: oc.id, village: vil, pver: ver, atUs: atUs }; if (via) { o.via = via; o.seen = false; } passesOf(state).push(o); state.gateReqs = gateReqsOf(state).filter(function (r) { return !(r.who === me && r.of === oc.id); }); };
+    if (serialOfChar(oc.id) === GUIDE) { pass(null); return { passed: true }; }
+    var note = String(ans.write == null ? '' : ans.write).trim();
+    if (mode.write && !note) bad('寫一段話給他：' + pageOf(oc).blocks.filter(function (b) { return b.t === 'w'; })[0].q);
+    if (Array.from(note).length > WRITE_MAX) bad('寫的話最多 ' + WRITE_MAX + ' 字');
+    if (mode.quiz) {
+      if (failedToday(state, me, oc.id, atUs)) bad('今天答錯過了，明天再來答');
+      var qs = pageOf(oc).blocks.filter(function (b) { return b.t === 'q'; }), given = ans.q || {};
+      var miss = qs.filter(function (b) { return !normAns(given[b.id]); }); if (miss.length) bad('還有 ' + miss.length + ' 題沒答');
+      var wrong = qs.filter(function (b) { return hashCode(oc.id, given[b.id]) !== b.ans; }).length;
+      if (wrong) { gateFailsOf(state).push({ who: me, of: oc.id, day: dayNum(atUs) }); state.gateFails = gateFailsOf(state).filter(function (f) { return f.day >= dayNum(atUs) - 1; }); bad('有 ' + wrong + ' 題答錯了，明天再來答'); }
+      if (!mode.write) { pass('quiz'); return { passed: true, byQuiz: true }; }
     }
     var q = gateReqsOf(state).find(function (r) { return r.who === me && r.of === oc.id; });
-    if (q) { q.atUs = atUs; q.whoRole = mc.id; q.village = vil; return q; }
-    q = { id: newId('gq'), who: me, whoRole: mc.id, of: oc.id, village: vil, atUs: atUs }; gateReqsOf(state).push(q); return q;
+    if (q) { q.atUs = atUs; q.whoRole = mc.id; q.village = vil; q.note = note; q.quiz = !!mode.quiz; return q; }
+    q = { id: newId('gq'), who: me, whoRole: mc.id, of: oc.id, village: vil, note: note, quiz: !!mode.quiz, atUs: atUs }; gateReqsOf(state).push(q); return q;
   }
   // 家規的主人回申請：通過或不要
   function answerGate(state, me, reqId, ok, atUs) {
@@ -644,41 +691,137 @@ var CORE = (function () {
     state.gateReqs = gateReqsOf(state).filter(function (r) { return r !== q; });
     if (!ok) return null;
     var x = charOf(state, q.of); var vil = x ? String(version(x.char, atUs).rules.village || '') : q.village;
-    passesOf(state).push({ who: q.who, whoRole: q.whoRole, of: q.of, village: vil, atUs: atUs }); return q;
+    passesOf(state).push({ who: q.who, whoRole: q.whoRole, of: q.of, village: vil, pver: x ? pageVer(x.char) : 0, atUs: atUs }); return q;
   }
   // 事件簿最上面：有人申請我的家規
-  function gateRequestsFor(state, me) { me = pk(me); return gateReqsOf(state).filter(function (q) { return serialOfChar(q.of) === me && roleOf(state, q.who); }).map(function (q) { return { id: q.id, who: q.who, whoRole: q.whoRole, of: q.of, name: nameWith(state, q.who, q.atUs, q.whoRole), atUs: q.atUs }; }); }
-  // 事件簿最上面：有人用驗證碼通過了我的家規（按知道了就不再列）
-  function codePassesFor(state, me) { me = pk(me); return passesOf(state).filter(function (p) { return p.via === 'code' && !p.seen && serialOfChar(p.of) === me && roleOf(state, p.who); }).map(function (p) { return { who: p.who, of: p.of, atUs: p.atUs, name: nameWith(state, p.who, p.atUs, p.whoRole) }; }); }
-  function seeCodePasses(state, me) { me = pk(me); passesOf(state).forEach(function (p) { if (p.via === 'code' && serialOfChar(p.of) === me) p.seen = true; }); }
+  function gateRequestsFor(state, me) { me = pk(me); return gateReqsOf(state).filter(function (q) { return serialOfChar(q.of) === me && roleOf(state, q.who); }).map(function (q) { return { id: q.id, who: q.who, whoRole: q.whoRole, of: q.of, name: nameWith(state, q.who, q.atUs, q.whoRole), atUs: q.atUs, note: q.note || '', quiz: !!q.quiz }; }); }
   // 公告欄：設了家規、找得到但還看不到資源表的角色（要先申請）
   function gateList(state, myChar, atUs) {
     atUs = atUs || nowUs(); var mc = chOf(state, myChar); if (!mc || !gateOn(state, mc, atUs)) return []; var me = serialOfChar(mc.id), out = [];
     state.roles.forEach(function (r) { if (r.serial === me || r.quit) return; charsOf(r).forEach(function (c) { if (!gateOn(state, c, atUs) || canSee(state, mc, c, atUs)) return; out.push({ role: r, char: c, name: nameWith(state, r.serial, atUs, c.id), village: String(version(c, atUs).rules.village || ''), requested: gateRequested(state, me, c.id) }); }); });
     return out;
   }
-  // 家規驗證碼（2026-12-13，草稿十五）：房主填一組碼，大家共用；打亂以後才存（連房主自己也看不回原本的碼），申請的人填對就自動通過
-  var GATE_CODE_MIN = 4, GATE_CODE_MAX = 40, DEMO_GATE_CODE = '來拿青菜';
-  function normCode(code) { return String(code == null ? '' : code).trim().toLowerCase(); }
-  function hashCode(salt, code) {   // cyrb53 兩次，不是密碼學等級；只為了存檔裡看不到原本的碼
-    var str = salt + '|' + normCode(code), out = '';
+  /* ---------- 家規頁（2026-12-14，草稿十七，取代家規驗證碼和外部家規網站）----------
+   * 家規頁只能是資料、不能是程式：積木是平台做好的幾種（標題 h、一段文字 p、圖片 img、分隔線 hr、問答題 q、請對方寫一段話 w），房主只填內容、排順序。
+   * 通過方式：有問答題的全答對才算過（答錯隔天才能再答）；有「寫一段話」或沒有問答題的，房主按通過。改家規頁馬上生效；勾「要大家重新通過」才換一版（ver）。 */
+  var PAGE_BLOCKS = 20, PAGE_IMGS = 6, PAGE_TEXT = 500, PAGE_HEAD = 40, PAGE_Q = 100, PAGE_OPTS = 6, PAGE_THEMES = 4, WRITE_MAX = 500, IMG_MAX = 120000;
+  function normAns(a) { return String(a == null ? '' : a).trim().toLowerCase().replace(/\s+/g, ' '); }
+  function hashCode(salt, code) {   // cyrb53 兩次，不是密碼學等級；只為了存檔裡看不到原本的答案
+    var str = salt + '|' + normAns(code), out = '';
     for (var k = 0; k < 2; k++) { var h1 = 0xdeadbeef ^ k, h2 = 0x41c6ce57 ^ k; for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); out += (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0'); }
     return out;
   }
-  function hasGateCode(state, c) { c = chOf(state, c); return !!(c && c.gateCode); }
-  // 設、換、清掉驗證碼：馬上生效；換碼只管之後的申請，已經通過的人照樣算通過
-  function setGateCode(state, me, charId, code) {
-    me = pk(me); var x = charOf(state, charId); if (!x || serialOfChar(x.char.id) !== me) bad('只能設自己角色的驗證碼');
-    var n = normCode(code); if (!n) { x.char.gateCode = null; return null; }
-    var len = Array.from(n).length; if (len < GATE_CODE_MIN || len > GATE_CODE_MAX) bad('驗證碼要 ' + GATE_CODE_MIN + '～' + GATE_CODE_MAX + ' 個字');
-    x.char.gateCode = hashCode(x.char.id, n); return true;
+  function cut(s, n) { return Array.from(String(s == null ? '' : s)).slice(0, n).join(''); }
+  // 檢查一頁家規頁。loose：讀存檔（超過的截掉、壞的丟掉）；salt：角色編號（打亂答案用）；old：原本那一頁（問答題沒給新答案就留原本的）
+  function cleanPage(pg, loose, salt, old) {
+    obj(pg, '家規頁'); var blocks = [], imgs = 0, oldQ = {};
+    ((old && old.blocks) || []).forEach(function (b) { if (b.t === 'q') oldQ[b.id] = b; });
+    (Array.isArray(pg.blocks) ? pg.blocks : []).forEach(function (b, i) {
+      if (!b || typeof b !== 'object') { if (loose) return; bad('家規頁的積木格式錯'); }
+      if (blocks.length >= PAGE_BLOCKS) { if (loose) return; bad('家規頁最多 ' + PAGE_BLOCKS + ' 塊'); }
+      var id = /^[A-Za-z0-9_-]{1,40}$/.test(String(b.id || '')) ? String(b.id) : 'b' + i + Math.floor(Math.random() * 1e6).toString(36), t = b.t, text = String(b.text == null ? '' : b.text);
+      var over = function (s, n, what) { if (Array.from(s).length > n) { if (loose) return cut(s, n); bad(what + '最多 ' + n + ' 字'); } return s; };
+      if (t === 'h') { text = over(text.trim(), PAGE_HEAD, '標題'); if (text) blocks.push({ id: id, t: 'h', text: text }); }
+      else if (t === 'p') { text = over(text.trim(), PAGE_TEXT, '一段文字'); if (text) blocks.push({ id: id, t: 'p', text: text }); }
+      else if (t === 'hr') blocks.push({ id: id, t: 'hr' });
+      else if (t === 'img') { if (imgs >= PAGE_IMGS) { if (loose) return; bad('圖片最多 ' + PAGE_IMGS + ' 張'); } try { var src = cleanImg(b.src, IMG_MAX); if (src) { blocks.push({ id: id, t: 'img', src: src }); imgs++; } } catch (e) { if (!loose) throw e; } }
+      else if (t === 'q') {
+        var q = over(String(b.q == null ? '' : b.q).trim(), PAGE_Q, '題目'); if (!q) { if (loose) return; bad('問答題要寫題目'); }
+        var opts = Array.isArray(b.opts) ? b.opts.map(function (o) { return over(String(o == null ? '' : o).trim(), 40, '選項'); }).filter(Boolean).slice(0, PAGE_OPTS) : [];
+        if (opts.length === 1) { if (loose) opts = []; else bad('選擇題至少兩個選項（填空題就不要寫選項）'); }
+        var ans = null;
+        if (b.answer != null && normAns(b.answer)) { if (opts.length && opts.map(normAns).indexOf(normAns(b.answer)) < 0) bad('正確答案要是其中一個選項'); ans = hashCode(salt || id, b.answer); }
+        else if (/^[0-9a-f]{32}$/.test(String(b.ans || ''))) ans = String(b.ans);
+        else if (oldQ[id]) ans = oldQ[id].ans;
+        if (!ans) { if (loose) return; bad('問答題「' + q + '」要寫正確答案'); }
+        blocks.push({ id: id, t: 'q', q: q, opts: opts, ans: ans });
+      }
+      else if (t === 'w') { var wq = over(String(b.q == null ? '' : b.q).trim(), PAGE_Q, '題目') || '說說你想換什麼、為什麼'; blocks.push({ id: id, t: 'w', q: wq }); }
+      else if (!loose) bad('家規頁沒有這種積木');
+    });
+    var theme = Math.floor(+pg.theme || 0); if (!(theme >= 0 && theme < PAGE_THEMES)) theme = 0;
+    return { blocks: blocks, theme: theme, ver: Math.max(0, Math.floor(+pg.ver || 0)) };
+  }
+  function pageOf(c) { return (c && c.page) || { blocks: [], theme: 0, ver: 0 }; }
+  function pageVer(c) { return pageOf(c).ver || 0; }
+  // 通過方式：quiz＝有問答題（全對才算）；write＝要寫一段話（房主看完按通過）；兩個都有就都要；都沒有就手動
+  function pageMode(c) { var bs = pageOf(c).blocks; return { quiz: bs.some(function (b) { return b.t === 'q'; }), write: bs.some(function (b) { return b.t === 'w'; }) }; }
+  // 改家規頁：馬上生效；repass＝要大家重新通過（換一版）
+  function setPage(state, me, roleId, pg, repass) {
+    var x = charOf(state, roleId); if (!x || serialOfChar(x.char.id) !== pk(me)) bad('只能改自己角色的家規頁');
+    var old = x.char.page || null, np = cleanPage(pg || {}, false, x.char.id, old);
+    np.ver = (old ? old.ver || 0 : 0) + (repass ? 1 : 0); x.char.page = np; return np;
+  }
+  // 別人看得到的家規頁：問答題的答案不給
+  function pageView(state, roleId) { var c = chOf(state, roleId); var pg = pageOf(c); return { theme: pg.theme, ver: pg.ver, blocks: pg.blocks.map(function (b) { if (b.t !== 'q') return b; return { id: b.id, t: 'q', q: b.q, opts: b.opts.slice() }; }), mode: pageMode(c) }; }
+  function gateFailsOf(state) { return state.gateFails || (state.gateFails = []); }
+  function failedToday(state, who, of, atUs) { var dn = dayNum(atUs); return gateFailsOf(state).some(function (f) { return f.who === who && f.of === of && f.day === dn; }); }
+  // 有人答題或用驗證碼自動通過了我的家規（按知道了就不再列）
+  function codePassesFor(state, me) { me = pk(me); return passesOf(state).filter(function (p) { return (p.via === 'code' || p.via === 'quiz') && !p.seen && serialOfChar(p.of) === me && roleOf(state, p.who); }).map(function (p) { return { who: p.who, of: p.of, atUs: p.atUs, via: p.via, name: nameWith(state, p.who, p.atUs, p.whoRole) }; }); }
+  function seeCodePasses(state, me) { me = pk(me); passesOf(state).forEach(function (p) { if ((p.via === 'code' || p.via === 'quiz') && serialOfChar(p.of) === me) p.seen = true; }); }
+  /* ---------- 滑卡片和交友簿（2026-12-14，草稿十七）----------
+   * 卡片＝別人的一個角色：找得到的（同一個生態系，或兩邊都設家規）才出現。往左滑翻頁（這一輪不再出現，整疊翻完從頭來），
+   * 往右滑撕下來存進交友簿（不通知對方、不配對）。先出現「東西在篩的地區」「他長期需要的我資源表有」的，其餘照每天一個亂數排；不照人氣排。 */
+  var BOOK_MAX = 100, CARD_ITEMS = 3;
+  function cardSeed(a, b) { var h = 2166136261; var t = a + '|' + b; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  // 一張卡片上有什麼：只展示的（看得到資源表）＝頭像、名字、地區、資源表前 3 樣、長期需要；只有家規的＝頭像、名字、地區、家規頁的開頭
+  function cardOf(state, myChar, of, atUs) {
+    atUs = atUs || nowUs(); var mc = chOf(state, myChar), oc = chOf(state, of); if (!oc) return null; var p = personOf(state, oc); if (!p) return null;
+    var v = version(oc, atUs), see = mc ? canSee(state, mc, oc, atUs) : false, items = [], needs = [];
+    if (see) {
+      items = v.resources.filter(function (x) { return !isEmptyItem(x) && !x.needsEnergy && stockOf(oc, x.id).avail > 0; }).slice(0, CARD_ITEMS).map(function (x) { return { id: x.id, name: x.name, kind: x.kind, area: areaText(itemArea(v, x)) }; });
+      needs = needsOfChar(state, oc.id, atUs).long.map(function (n) { return { text: n.notice.need, stale: n.stale }; });
+    }
+    var first = pageOf(oc).blocks.filter(function (b) { return b.t === 'h' || b.t === 'p'; }).slice(0, 2).map(function (b) { return b.text; });
+    return { of: oc.id, serial: p.serial, name: nameWith(state, p.serial, atUs, oc.id), avatar: oc.avatar || null, area: areaText(v.area), kind: see ? 'show' : 'gate', items: items, needs: needs, page: see ? [] : (first.length ? first : [String(v.rules.village || '')]), emode: !!v.emode, gone: !!p.quit };
+  }
+  // 篩選：areas [{city, dist}]、q（找東西，照公告欄的詞）、needMine（他長期需要的我有）、gender [m,f,o]、ages [20, 30…]、esrc（能量源）
+  function cardMatch(state, mc, oc, f, atUs) {
+    var p = personOf(state, oc), v = version(oc, atUs), see = canSee(state, mc, oc, atUs), res = see ? v.resources.filter(function (x) { return !isEmptyItem(x) && !x.needsEnergy; }) : [];
+    var areaHit = (f.areas || []).length ? (areaIn(v.area, f.areas) || res.some(function (x) { return areaIn(itemArea(v, x), f.areas); })) : false;
+    if ((f.areas || []).length && !areaHit) return null;
+    if ((f.gender || []).length && f.gender.indexOf(p.gender) < 0) return null;
+    if ((f.ages || []).length && (p.age == null || f.ages.indexOf(p.age) < 0)) return null;
+    if (f.esrc && !(v.emode && v.bg && matchText(f.esrc, v.bg))) return null;
+    if (f.q && String(f.q).trim()) { var qq = { kw: normText(String(f.q).trim()), raw: String(f.q).trim() }; if (!res.some(function (x) { return matchItem(qq, [x.name, x.def].concat(x.tags || []), x.cat); })) return null; }
+    var mine = version(mc, atUs).resources.filter(function (x) { return !isEmptyItem(x); }), needHit = see && needsOfChar(state, oc.id, atUs).long.some(function (n) { var t = n.notice.need; return mine.some(function (x) { return matchText(x.name, t) || matchText(t, x.name) || (n.notice.cat && x.cat === n.notice.cat); }); });
+    if (f.needMine && !needHit) return null;
+    return { areaHit: areaHit, needHit: needHit };
+  }
+  function deckAll(state, mc, f, atUs) {
+    var me = serialOfChar(mc.id), out = [];
+    state.roles.forEach(function (r) { if (r.serial === me || r.quit || r.serial === GUIDE) return; charsOf(r).forEach(function (c) { if (!findable(state, mc, c, atUs)) return; var m = cardMatch(state, mc, c, f || {}, atUs); if (m) out.push({ c: c, m: m }); }); });
+    return out;
+  }
+  // 這一疊：撕過的不出現；這一輪翻過的不出現，全部翻過了就從頭來（清掉翻過的）
+  function deck(state, me, myChar, f, atUs) {
+    atUs = atUs || nowUs(); me = pk(me); var r = need(state, me), mc = myChar ? pickChar(state, me, myChar) : curChar(r); if (!mc) return { cards: [], total: 0 };
+    var torn = (r.book || []).map(function (b) { return b.of; }), all = deckAll(state, mc, f, atUs).filter(function (x) { return torn.indexOf(x.c.id) < 0; });
+    var flipped = r.flipped || (r.flipped = []), left = all.filter(function (x) { return flipped.indexOf(x.c.id) < 0; }), round = false;
+    if (!left.length && all.length && flipped.length) { r.flipped = []; left = all; round = true; }
+    var dn = dayNum(atUs);
+    left.sort(function (a, b) { var pa = (a.m.areaHit || a.m.needHit) ? 0 : 1, pb = (b.m.areaHit || b.m.needHit) ? 0 : 1; return pa - pb || cardSeed(me + dn, a.c.id) - cardSeed(me + dn, b.c.id); });
+    return { cards: left.map(function (x) { var cd = cardOf(state, mc, x.c, atUs); cd.areaHit = x.m.areaHit; cd.needHit = x.m.needHit; return cd; }), total: all.length, restarted: round };
+  }
+  function flipCard(state, me, of) { var r = need(state, pk(me)); r.flipped = r.flipped || []; if (r.flipped.indexOf(of) < 0) r.flipped.push(of); if (r.flipped.length > 2000) r.flipped = r.flipped.slice(-2000); return r.flipped.length; }
+  function tearCard(state, me, of, atUs) {
+    var r = need(state, pk(me)); r.book = r.book || []; if (!charOf(state, of)) bad('沒有這個角色'); if (serialOfChar(of) === r.serial) bad('自己的卡片不用留');
+    if (r.book.some(function (b) { return b.of === of; })) return r.book.length;
+    if (r.book.length >= BOOK_MAX) bad('交友簿滿了（' + BOOK_MAX + ' 張），先丟掉幾張');
+    r.book.unshift({ of: of, atUs: atUs || nowUs() }); return r.book.length;
+  }
+  function dropCard(state, me, of) { var r = need(state, pk(me)); r.book = (r.book || []).filter(function (b) { return b.of !== of; }); return r.book.length; }
+  // 交友簿：每張寫撕下那天；他不展示了（看不到也找不到）、收掉角色、不玩了，寫已收起
+  function bookOf(state, me, myChar, atUs) {
+    atUs = atUs || nowUs(); me = pk(me); var r = need(state, me), mc = myChar ? pickChar(state, me, myChar) : curChar(r);
+    return (r.book || []).map(function (b) { var x = charOf(state, b.of), p = roleOf(state, serialOfChar(b.of)); var alive = !!(x && p && !p.quit && mc && findable(state, mc, x.char, atUs)); var cd = alive ? cardOf(state, mc, x.char, atUs) : null; return { of: b.of, atUs: b.atUs, alive: alive, card: cd, name: p ? p.name : abbrevChar(b.of) }; });
   }
   function gateRequested(state, me, of) { me = pk(me); return gateReqsOf(state).some(function (q) { return q.who === me && q.of === of; }); }
   // 看他的那張紙：我（現在用的角色）跟他那個角色是什麼關係
   function seeState(state, myChar, of, atUs) {
     atUs = atUs || nowUs(); var mc = chOf(state, myChar), oc = chOf(state, of); if (!mc || !oc) return { see: false, find: false };
     var see = canSee(state, mc, oc, atUs), find = see || (gateOn(state, mc, atUs) && gateOn(state, oc, atUs));
-    return { see: see, find: find, gate: gateOn(state, oc, atUs), village: String(version(oc, atUs).rules.village || ''), site: version(oc, atUs).rules.site || '', requested: gateRequested(state, serialOfChar(mc.id), oc.id), passed: passedGate(state, serialOfChar(mc.id), oc, atUs), myShow: showOn(state, mc, atUs), myGate: gateOn(state, mc, atUs), hasCode: !!oc.gateCode };
+    return { see: see, find: find, gate: gateOn(state, oc, atUs), village: String(version(oc, atUs).rules.village || ''), site: version(oc, atUs).rules.site || '', requested: gateRequested(state, serialOfChar(mc.id), oc.id), passed: passedGate(state, serialOfChar(mc.id), oc, atUs), myShow: showOn(state, mc, atUs), myGate: gateOn(state, mc, atUs), mode: pageMode(oc), failed: failedToday(state, serialOfChar(mc.id), oc.id, atUs) };
   }
 
   function book(state, visitorSerial, slotId, atUs, arrive, force, roleId) {
@@ -2396,7 +2539,7 @@ var CORE = (function () {
       resources: [{ id: 'r4e', name: '空的', def: '什麼都不給；教學用', price: 0, keepDays: null, avail: 99999 }], contact: '' }, ago(800));
     // 兩個角色的示範人物（第 13 輪）：阿澄多一個（瓦斯・鍋）、小樂多一個（後山・柴刀）；阿明多一個只有家規的（後山・菜園，2026-12-12）
     Object.keys(DEMO2).forEach(function (sr) { openChar(st, sr, JSON.parse(JSON.stringify(DEMO2[sr])), ago(DEMO2[sr].ago)); });
-    st.roles.forEach(function (r) { demoGateCode(r.serial, r.chars || []); });
+    st.roles.forEach(function (r) { demoPage(r.serial, r.chars || []); (r.chars || []).forEach(function (c) { if (DEMO_EMODE[c.id] !== undefined) c.versions.forEach(function (v) { v.emode = DEMO_EMODE[c.id]; }); }); });
     // 長期需要（2026-12-13）：小樂（自己・書櫃）一條最近確認的；阿澄（自己・紅筆）一條 45 天沒確認（可能過時）
     postLongNeed(st, '00000000003', { role: charId('00000000003', 1), need: '有人幫忙修腳踏車' }, ago(3));
     postLongNeed(st, '00000000002', { role: charId('00000000002', 1), need: '紙箱，搬家用' }, ago(45));   // 阿明（後山・菜園）的家規有示範驗證碼
@@ -2462,7 +2605,7 @@ var CORE = (function () {
     var res = [];
     if (f.firstItem && String(f.firstItem.name || '').trim()) res.push({ id: 'e' + Date.now().toString(36), name: f.firstItem.name, def: f.firstItem.def || '', kind: f.firstItem.kind || '', deliver: f.firstItem.deliver || '', eUse: f.firstItem.eUse, eBring: f.firstItem.eBring, price: f.firstItem.price == null || f.firstItem.price === '' ? 0 : f.firstItem.price, keepDays: f.firstItem.keepDays == null || f.firstItem.keepDays === '' ? null : f.firstItem.keepDays, avail: f.firstItem.qty == null ? 1 : f.firstItem.qty });
     var rules = Object.assign({}, f.rules || {}); if (!String(rules.problem || '').trim()) rules.problem = PROBLEM_DEFAULT;
-    var r = createRole(state, { name: f.name, dailyPoints: f.dailyPoints == null || f.dailyPoints === '' ? DEFAULT_DAILY : f.dailyPoints, bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: true, rules: rules, resources: res, contact: f.contact || '' }, atUs);
+    var r = createRole(state, { name: f.name, dailyPoints: f.dailyPoints == null || f.dailyPoints === '' ? DEFAULT_DAILY : f.dailyPoints, emode: f.emode, area: f.area, gender: f.gender, age: f.age, bg: f.bg, tool: f.tool, show: f.show, gate: f.gate, requireBg: true, rules: rules, resources: res, contact: f.contact || '' }, atUs);
     state.roles.splice(state.roles.indexOf(r), 1); state.roles.unshift(r); state.me = 0;
     return r;
   }
@@ -2489,11 +2632,12 @@ var CORE = (function () {
   function cleanCharVersion(v, scale) {
     obj(v, '版本'); var ru = obj(v.rules || {}, '規則表');
     var cut = function (x) { return Array.from(String(x == null ? '' : x).trim()).slice(0, BG_MAX).join(''); }, bg = cut(v.bg), tool = cut(v.tool);   // 舊存檔的「自然」勾讀進來就丟掉（2026-12-04）
-    return { id: ident(v.id, '版本'), fromDay: num(v.fromDay, '版本'), bg: bg, tool: tool, show: v.show === undefined ? true : !!v.show, gate: !!v.gate,   // 舊存檔沒有這兩個：照舊展示、沒設家規（2026-12-12）
+    var em = v.emode === undefined ? null : !!v.emode;   // null＝舊存檔，讀完照角色補（cleanRole）
+    return { id: ident(v.id, '版本'), fromDay: num(v.fromDay, '版本'), emode: em, bg: bg, tool: tool, area: (function () { var a = cleanArea(v.area, true); return a === 'any' ? null : a; })(), show: v.show === undefined ? true : !!v.show, gate: !!v.gate,   // 舊存檔沒有這兩個：照舊展示、沒設家規（2026-12-12）
       rules: cleanRules({ uses: list(ru.uses || [], LIMITS.rules, '用途').map(function (t) { return str(t, LIMITS.text, '用途'); }),
                conditions: list(ru.conditions || [], LIMITS.rules, '條件').map(function (c) { obj(c, '條件'); if (!COND_FIELDS[c.field]) bad('條件格式錯'); if (COND_FIELDS[c.field].kinds) { if (!GIVE_KINDS[c.value]) bad('條件格式錯'); return { field: c.field, op: '=', value: c.value }; } if (!OPS[c.op]) bad('條件格式錯'); var val = num(c.value, '條件'); return { field: c.field, op: c.op, value: COND_FIELDS[c.field].points ? scaled(val, scale) : val }; }),
                problem: ru.problem == null ? '' : str(ru.problem, LIMITS.text, '出問題怎麼辦'), village: str(ru.village || '', LIMITS.text, '家規'), site: (function () { try { return cleanSite(ru.site); } catch (e) { return ''; } })(), maxGiveDefault: ru.maxGiveDefault == null ? null : scaled(num(ru.maxGiveDefault, '每人最多給'), scale) }, true),
-      resources: list(v.resources || [], LIMITS.rules, '資源').map(function (x) { obj(x, '資源'); return cleanRes({ id: ident(x.id, '資源'), name: str(x.name, LIMITS.name, '資源'), kind: KINDS[x.kind] ? x.kind : '', cat: x.cat === undefined ? 'auto' : (SUBS[x.cat] ? x.cat : ''), tags: cleanTags(x.tags != null ? list(x.tags, 10, '標籤') : []).slice(0, TAG_MAX), def: str(x.def || '', LIMITS.text, '定義'), deliver: x.deliver == null ? '' : str(x.deliver, 200, '交'), eUse: x.eUse == null ? null : num(x.eUse, '能量'), eBring: x.eBring == null ? null : num(x.eBring, '能量'), price: scaled(num(x.price, '價格'), scale), keepDays: x.keepDays == null ? null : num(x.keepDays, '保留天數') }, true); }) };
+      resources: list(v.resources || [], LIMITS.rules, '資源').map(function (x) { obj(x, '資源'); return cleanRes({ id: ident(x.id, '資源'), name: str(x.name, LIMITS.name, '資源'), kind: KINDS[x.kind] ? x.kind : '', cat: x.cat === undefined ? 'auto' : (SUBS[x.cat] ? x.cat : ''), tags: cleanTags(x.tags != null ? list(x.tags, 10, '標籤') : []).slice(0, TAG_MAX), def: str(x.def || '', LIMITS.text, '定義'), deliver: x.deliver == null ? '' : str(x.deliver, 200, '交'), eUse: x.eUse == null ? null : num(x.eUse, '能量'), eBring: x.eBring == null ? null : num(x.eBring, '能量'), price: scaled(num(x.price, '價格'), scale), keepDays: x.keepDays == null ? null : num(x.keepDays, '保留天數'), empty: x.empty === true ? true : undefined, area: x.area }, true, false, em !== false); }) };
   }
   // 補（二十一）的括弧字（舊存檔搬過來當生產背景用）：挑得到的（價錢大於 0、可換至少 1 份）裡自動選可換最多的，或挑的那樣；顯示小類或名字，最多 6 個字、不加「…」
   function legacyBg(v, stock) {
@@ -2507,8 +2651,11 @@ var CORE = (function () {
   function cleanStock(raw) { var stock = {}; obj(raw || {}, '數量'); Object.keys(raw || {}).forEach(function (k) { var s = obj(raw[k], '數量'); stock[ident(k, '資源')] = { avail: num(s.avail, '可換'), reserved: num(s.reserved, '已保留') }; }); return stock; }
   function cleanChar(c, serial, scale) {
     obj(c, '角色'); var n = num(c.n, '角色'); if (!(n >= 1) || c.id !== charId(serial, n)) bad('角色編號格式錯');
-    var gc = c.gateCode === undefined ? undefined : (c.gateCode === null ? null : (/^[0-9a-f]{32}$/.test(String(c.gateCode)) ? String(c.gateCode) : null));   // 沒有這一欄＝舊存檔；null＝清掉了
-    var out = { id: c.id, n: n, closed: !!c.closed, closedAt: c.closedAt == null ? null : num(c.closedAt, '角色'), stock: cleanStock(c.stock), versions: list(c.versions, LIMITS.versions, '版本').map(function (v) { return cleanCharVersion(v, scale); }) }; if (gc !== undefined) out.gateCode = gc; return out;
+    var out = { id: c.id, n: n, closed: !!c.closed, closedAt: c.closedAt == null ? null : num(c.closedAt, '角色'), stock: cleanStock(c.stock), versions: list(c.versions, LIMITS.versions, '版本').map(function (v) { return cleanCharVersion(v, scale); }) };
+    try { if (c.avatar) out.avatar = cleanImg(c.avatar); } catch (e) { /* 壞掉的圖不要 */ }
+    if (c.page) { try { out.page = cleanPage(c.page, true); } catch (e) { /* 壞掉的家規頁不要 */ } }
+    if (c.gateCode) out.oldCode = true;   // 2026-12-13 的家規驗證碼（12-14 拿掉）：只記有過，示範阿明讀檔時改成問答題
+    return out;
   }
   // 舊存檔裡的示範角色（序號和名字都對得上的）：照新的示範資料補上生產背景、出問題怎麼辦、每樣東西的種類和交（第 12 輪）。
   // 阿澄原本 0 點的「試聽 5 分鐘」變成綁了實體的試用品，另外補一行真的「空的」（接成一圈時給的人要選它）。這裡的字要跟 fresh() 裡的示範資料一樣（core 測試會比）
@@ -2526,8 +2673,11 @@ var CORE = (function () {
     var d = DEMO2[serial], stock = {}; d.resources.forEach(function (x) { stock[x.id] = { avail: x.avail, reserved: 0 }; });
     return { id: charId(serial, n), n: n, closed: false, closedAt: null, stock: stock, versions: [cleanCharVersion({ id: 'v13demo' + serial.slice(-2), fromDay: dayNum(atUs), bg: d.bg, tool: d.tool, show: d.show, gate: d.gate, rules: d.rules, resources: d.resources.map(function (x) { var y = Object.assign({}, x); delete y.avail; return y; }) }, 1)] };
   }
-  // 示範的阿明（後山・菜園）家規有驗證碼（2026-12-13）；舊存檔沒有這一欄的補上，房主清掉過的（null）不補
-  function demoGateCode(serial, chars) { chars.forEach(function (c) { if (c.id === charId('00000000005', 2) && c.gateCode === undefined && c.versions.some(function (v) { return v.gate; })) c.gateCode = hashCode(c.id, DEMO_GATE_CODE); }); }
+  // 示範的阿明（後山・菜園）的家規頁有一題問答題（2026-12-14，取代 12-13 的示範驗證碼「來拿青菜」）；舊存檔還沒有家規頁的補上
+  var DEMO_PAGE = { theme: 1, blocks: [{ t: 'h', text: '阿明的菜園' }, { t: 'p', text: '菜是後山自己種的，不灑農藥。來拿菜請帶自己的袋子。' }, { t: 'hr' }, { t: 'q', q: '我的菜種在哪裡？', answer: '後山' }] };
+  // 能量模式（2026-12-14）：示範的第一個角色關著（一般人不寫能量源和大卡），第二個角色（廚房、後山）打開
+  var DEMO_EMODE = { '00000000002-1': false, '00000000003-1': false, '00000000005-1': false, '00000000004-1': false, '00000000002-2': true, '00000000003-2': true, '00000000005-2': true };
+  function demoPage(serial, chars) { chars.forEach(function (c) { if (c.id === charId('00000000005', 2) && !c.page && c.versions.some(function (v) { return v.gate; })) c.page = cleanPage(JSON.parse(JSON.stringify(DEMO_PAGE)), false, c.id); }); }
   var DEMO_FIX = {
     '00000000002': { name: '阿澄', bg: '自己', tool: '紅筆', problem: '改好的那一份用 LINE 傳過去；傳不到或檔案壞了，隔天重傳一次', res: { r2a: ['info', '改好的那一份列印稿'], r2b: ['act', '一張手寫重點卡'], r2c: ['act', '一張試聽卡'] }, empty: { id: 'r2e', name: '空的', def: '什麼都不給', price: 0, keepDays: null, avail: 10 } },
     '00000000003': { name: '小樂', bg: '自己', tool: '書櫃', problem: '書當面交；弄丟或弄壞了，照原價賠一本一樣的', res: { r3a: ['thing', ''], r3b: ['act', '一張搬完的簽收紙'] } },
@@ -2559,11 +2709,13 @@ var CORE = (function () {
       }) }];
     } else chars = list(r.chars, 50, '角色').map(function (c) { return cleanChar(c, r.serial, scale); });
     if (demoFixOf(r) && DEMO2[r.serial] && !chars.some(function (c) { return c.n >= 2; }) && !(r.nextChar > 2)) chars.push(demoSecond(r.serial, 2, nowUs()));   // 舊存檔的阿澄、小樂：補第二個角色（第 13 輪；開過、收掉過的不補）
-    if (demoFixOf(r)) { demoEnergy(chars); demoBg(chars); demoGateCode(r.serial, chars); }
+    if (demoFixOf(r)) { demoEnergy(chars); demoBg(chars); demoPage(r.serial, chars); }
+    chars.forEach(function (c) { c.versions.forEach(function (v) { if (v.emode == null) v.emode = DEMO_EMODE[c.id] !== undefined && demoFixOf(r) ? DEMO_EMODE[c.id] : !!v.bg; }); });   // 舊存檔沒有能量模式：示範角色照新的示範資料，玩家自己的有寫能量源就算打開（2026-12-14）
     var maxN = chars.reduce(function (m, c) { return Math.max(m, c.n); }, 0), nextChar = Math.max(maxN + 1, r.nextChar == null ? 1 : num(r.nextChar, '角色'));
     var roleIdOk = function (id, fallback) { return isCharId(id) && serialOfChar(id) === r.serial ? id : fallback; };
     var out = {
-      serial: r.serial, name: str(r.name, LIMITS.name, '名字'), contact: str(r.contact || '', LIMITS.text, '聯絡方式'),
+      serial: r.serial, name: str(r.name, LIMITS.name, '名字'), contact: str(r.contact || '', LIMITS.text, '聯絡方式'), gender: cleanGender(r.gender), age: cleanAge(r.age),
+      book: list(r.book || [], BOOK_MAX, '交友簿').map(function (b) { obj(b, '交友簿'); return { of: str(b.of, 20, '交友簿'), atUs: num(b.atUs, '交友簿') }; }).filter(function (b) { return isCharId(b.of); }), flipped: list(r.flipped || [], 2000, '翻過').map(function (x) { return str(x, 20, '翻過'); }),
       versions: list(r.versions, LIMITS.versions, '版本').map(function (v) { return cleanPersonVersion(v, scale); }), chars: chars, nextChar: nextChar, cur: (function () { var id = roleIdOk(r.cur, null); return id && chars.some(function (c) { return c.id === id && !c.closed; }) ? id : null; })(), born: r.born == null ? null : num(r.born, '生日'), house: null,
       slots: list(r.slots || [], LIMITS.slots, '時段').map(function (s) { obj(s, '時段'); var wants = {}; Object.keys(s.wants || {}).forEach(function (a) { wants[partyKey(a, '選')] = {}; Object.keys(s.wants[a]).forEach(function (b) { wants[a][partyKey(b, '選')] = list(s.wants[a][b], 200, '選').map(function (id) { return ident(id, '選'); }); }); }); var mg = {}; Object.keys(s.maxGive || {}).forEach(function (a) { mg[partyKey(a, '最多給')] = scaled(num(s.maxGive[a], '最多給'), scale); });
         var ba = {}; Object.keys(s.bookedAt || {}).forEach(function (k) { ba[partyKey(k, '預約時間')] = num(s.bookedAt[k], '預約時間'); });
@@ -2699,8 +2851,9 @@ var CORE = (function () {
           // 接受過的規則：舊的「接受家規」記的是人，搬到他的第一個角色；內容只有家規、沒有出問題怎麼辦，跟現在不一樣就算舊版
           var acceptances = list(j.acceptances || [], LIMITS.rows, '接受').map(function (a) { obj(a, '接受'); var of = isCharId(a.of) ? a.of : charId(str(a.of, 11, '接受'), 1); return { who: str(a.who, 11, '接受'), of: of, problem: a.problem == null ? '' : str(a.problem, LIMITS.text, '接受'), village: a.village == null ? '' : str(a.village, LIMITS.text, '接受'), atUs: num(a.atUs, '接受'), ver: a.ver == null ? null : str(a.ver, 60, '接受') }; });
           var out = { v: 9, model: 2, me: me, roles: roles, issued: issued, holds: holds, dockings: list(j.dockings || [], LIMITS.rows, '對接').map(function (d) { return cleanDocking(d, scale); }), redeems: copy('redeems').map(function (x) { if (x.cost != null) x.cost = scaled(+x.cost || 0, scale); return x; }), acceptances: acceptances, records: copy('records'), notices: (function (dn) { return list(j.notices || [], 20000, '公告').map(function (n) { return cleanNotice(n, dn); }); })(dayNum(nowUs())), tutorial: tutorial, standings: list(j.standings || [], 20000, '固定約').map(cleanStanding), greets: list(j.greets || [], 20000, '密鑰').map(cleanGreet), greetWaits: {}, villages: [], circles: [], hints: cleanHints(j.hints),
-            passes: list(j.passes || [], LIMITS.rows, '家規通過').map(function (x) { obj(x, '家規通過'); var o = { who: str(x.who, 11, '家規通過'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規通過'), of: str(x.of, 20, '家規通過'), village: str(x.village || '', LIMITS.text, '家規通過'), atUs: num(x.atUs, '家規通過') }; if (x.via === 'code') { o.via = 'code'; o.seen = !!x.seen; } return o; }),
-            gateReqs: list(j.gateReqs || [], LIMITS.rows, '家規申請').map(function (x) { obj(x, '家規申請'); return { id: str(x.id, 60, '家規申請'), who: str(x.who, 11, '家規申請'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規申請'), of: str(x.of, 20, '家規申請'), village: str(x.village || '', LIMITS.text, '家規申請'), atUs: num(x.atUs, '家規申請') }; }) };
+            passes: list(j.passes || [], LIMITS.rows, '家規通過').map(function (x) { obj(x, '家規通過'); var o = { who: str(x.who, 11, '家規通過'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規通過'), of: str(x.of, 20, '家規通過'), village: str(x.village || '', LIMITS.text, '家規通過'), atUs: num(x.atUs, '家規通過'), pver: x.pver == null ? 0 : num(x.pver, '家規通過') }; if (x.via === 'code' || x.via === 'quiz') { o.via = x.via; o.seen = !!x.seen; } return o; }),
+            gateFails: list(j.gateFails || [], LIMITS.rows, '答錯').map(function (x) { obj(x, '答錯'); return { who: str(x.who, 11, '答錯'), of: str(x.of, 20, '答錯'), day: num(x.day, '答錯') }; }),
+            gateReqs: list(j.gateReqs || [], LIMITS.rows, '家規申請').map(function (x) { obj(x, '家規申請'); return { id: str(x.id, 60, '家規申請'), who: str(x.who, 11, '家規申請'), whoRole: x.whoRole == null ? null : str(x.whoRole, 20, '家規申請'), of: str(x.of, 20, '家規申請'), village: str(x.village || '', LIMITS.text, '家規申請'), note: str(x.note || '', WRITE_MAX * 4, '家規申請'), quiz: !!x.quiz, atUs: num(x.atUs, '家規申請') }; }) };
           out.notices.forEach(function (n) { if (n.parent && !out.notices.some(function (p) { return p.id === n.parent.notice; })) n.parent = null; });   // 接在不在了的公告下面：線拿掉
           cleanVillages(out, j.villages);
           out.circles = list(j.circles || [], 20000, '一圈').map(function (c) { return cleanCircle(out, c); });
@@ -2772,7 +2925,7 @@ var CORE = (function () {
     cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, cleanSite: cleanSite, setSite: setSite, setContact: setContact, randomRole: randomRole, postNotice: postNotice, removeNotice: removeNotice, expireNotices: expireNotices, giveNames: giveNames, canBook: canBook, search: search, KEY: KEY, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY,
     version: version, pending: pending, tomorrow: tomorrow, tomorrowOf: tomorrowOf, dropPending: dropPending, resourceOf: resourceOf, resourceName: resourceName, setDailyPoints: setDailyPoints, setRules: setRules, setProblem: setProblem, addResource: addResource, setResource: setResource, removeResource: removeResource, cleanRules: cleanRules, cleanRes: cleanRes,
     dailyPoints: dailyPoints, givenToday: givenToday, remainingToday: remainingToday, stockOf: stockOf, restock: restock, availTotal: availTotal,
-    makeOffer: makeOffer, answerOffer: answerOffer, offerOf: offerOf, offerView: offerView, priceIn: priceIn, offerReminders: offerReminders, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, offerAllowed: offerAllowed, applyGate: applyGate, answerGate: answerGate, setGateCode: setGateCode, hasGateCode: hasGateCode, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, GATE_CODE_MIN: GATE_CODE_MIN, GATE_CODE_MAX: GATE_CODE_MAX, DEMO_GATE_CODE: DEMO_GATE_CODE, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState, ITEM_DEFAULT: ITEM_DEFAULT,
+    makeOffer: makeOffer, answerOffer: answerOffer, offerOf: offerOf, offerView: offerView, priceIn: priceIn, offerReminders: offerReminders, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, offerAllowed: offerAllowed, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState, ITEM_DEFAULT: ITEM_DEFAULT,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, accept: accept, acceptedFor: acceptedFor, acceptState: acceptState, ruleChanges: ruleChanges, myAcceptances: myAcceptances, acceptReminders: acceptReminders, ruleKey: ruleKey, ruleTime: ruleTime, pairLead: pairLead, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, maxGiveSet: maxGiveSet, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount, ratio: ratio,
