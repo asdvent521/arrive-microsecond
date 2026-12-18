@@ -58,7 +58,7 @@ async function open(pagePath, opts) {
       await H.nav('res'); await H.setIn('resNewName', name);
       if (use != null) await H.setIn('resNewUse', use); if (bring != null) await H.setIn('resNewBring', bring);
       await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="' + (kind || 'thing') + '"]');
-      return pg.evaluate(function (n) { var c = CORE.curChar(APP.me()), r = c && c.resources.filter(function (x) { return x.name === n; }); return r && r.length ? r[r.length - 1].id : null; }, name);
+      return pg.evaluate(function (n) { var c = CORE.curChar(APP.me()), v = c && (CORE.pending(c, APP.now()) || CORE.version(c, APP.now())), r = v ? v.resources.filter(function (x) { return x.name === n; }) : []; return r.length ? r[r.length - 1].id : null; }, name);
     },
     main: function () { return pg.textContent('#tmain'); },
     msg: function () { return pg.evaluate("(function(){var m=document.getElementById('tmsg');return m&&!m.hidden?m.textContent:'';})()"); },
