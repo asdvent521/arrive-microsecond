@@ -360,6 +360,7 @@ var CORE = (function () {
     var keep = x.keepDays == null || x.keepDays === '' ? null : Math.floor(+x.keepDays);
     if (!x.name || !String(x.name).trim()) bad('資源要有名稱'); if (keep != null && !(keep >= 1)) bad('保留天數要是正整數，或空白＝一直保留');
     var name = String(x.name).trim(), def = String(x.def || ''), kind = cleanKind(x.kind), deliver = String(x.deliver == null ? '' : x.deliver).trim();
+    if (name === EMPTY_NAME && !loose) bad('「空的」是固定那一行的名字，這一樣換個名字');
     if (Array.from(deliver).length > DELIVER_MAX) deliver = Array.from(deliver).slice(0, DELIVER_MAX).join('');
     if (kind === 'thing') deliver = '';   // 物質本來就是「本身」
     if (!kind && !noKind) bad('勾一下種類（訊息、行為、物質）');
@@ -422,7 +423,7 @@ var CORE = (function () {
   function remainingToday(state, role, atUs) { return Math.max(0, dailyMax(role, atUs) - givenToday(state, role.serial, atUs)); }   // 所有角色給出去的都算（跟自然換也是跟角色換，一樣算）
 
   /* ---------- 規則 3：貨跟著角色，分「可換」與「已保留」。可換隨時加減；已保留不能手動減 ---------- */
-  function stockOf(c, id) { if (c && c.chars) c = firstChar(c) || { stock: {} }; return c.stock[id] || (c.stock[id] = { avail: 0, reserved: 0 }); }
+  function stockOf(c, id) { if (c && c.chars) c = firstChar(c) || { stock: {} }; if (id === EMPTY_ID) return { avail: 0, reserved: 0 }; return c.stock[id] || (c.stock[id] = { avail: 0, reserved: 0 }); }   // 「空的」沒有份數，不記
   function restock(state, roleId, resourceId, delta) {
     if (resourceId === EMPTY_ID) bad('「空的」沒有份數，不用補');
     var c = roleChar(state, roleId), st = stockOf(c, resourceId), d = Math.floor(+delta);
