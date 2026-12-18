@@ -602,7 +602,7 @@ ok('需要（2026-12-18，公告和長期需要併成一種）：寫一句話就
   var s = base(), today = C.dayNum(T0);
   throws(function () { C.postNotice(s, J1, { need: '' }, T0); }, /寫一句你需要什麼/);
   throws(function () { C.postNotice(s, J1, { need: '修腳踏車', cap: 1 }, T0); }, /至少 2/);
-  var n = C.postNotice(s, J1, { need: '修腳踏車', kind: '修理', give: ['y', 'x'], cap: 3, untilDay: today + 2 }, T0);
+  var n = C.postNotice(s, J1, { need: '修腳踏車', kind: '修理', cap: 3, untilDay: today + 2 }, T0);
   assert.deepStrictEqual([n.need, n.tags, n.cat, n.cap, n.owner, n.role, n.confirmedDay, n.once, n.pinned], ['修腳踏車', ['修理'], 'bike', 3, J1, C.charId(J1, 1), today, true, false], '舊的「種類」變第一個標籤；類別照字自動選；新寫的預設勾「做到了就拿掉」');
   assert.strictEqual(n.give, undefined, '沒有「可以給」：他那個角色整張資源表就是'); assert.strictEqual(n.untilDay, undefined, '沒有期限'); assert.strictEqual(n.longTerm, undefined);
   assert.deepStrictEqual([n.parent, n.noReport], [null, false], '沒接在誰下面、不用回報預設關');
@@ -1295,71 +1295,73 @@ ok('鄰居：看得到彼此「只給鄰居看」的屋和那幾筆；非鄰居�
   assert.strictEqual(C.viewVillage(s, J1, J3, T0).houses.length, 2, '鄰居從哪一間看都看得到全村');
   C.leaveVillage(s, J3); assert.ok(C.viewHouse(s, J1, J3, T0 + 61e6).closed, '搬走就不是鄰居了');
 });
-ok('接上去：接到需要下面（我給他）、接到可以給下面（他給我）、岔路照順序；接成一圈的偵測；上限；圈主開時段、大家預約、平台先選好、那一微秒全部成交；需要拿掉、其他岔路提醒「已經有人做到了」', function () {
+ok('接上去：接到需要下面（我給他一樣）、要他資源表上的一樣（他給我）、岔路照順序；接成一圈的偵測；上限；圈主開時段、大家預約、平台先選好（樣數一樣多）、那一微秒全部成交；勾著「做到了就拿掉」的拿掉、沒勾的只更新上次確認；其他岔路提醒「已經有人做到了」', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyMax: 100, rules: {}, resources: [{ id: 'd', name: '一束花', kind: 'thing', eUse: 10, avail: 5 }] }, T0);
-  var nA = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0);
-  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1); assert.ok(lB.notice.parent.side === 'need' && lB.circle === null && lB.notice.cap === 4, '乙接到甲的需要下面：給一首歌，寫自己的需要借書；上限照上面那張');
-  throws(function () { C.linkNotice(s, J2, nA.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1); }, /已經接在這張公告上了/);
-  throws(function () { C.linkNotice(s, J2, lB.notice.id, { side: 'need', give: ['p'], need: 'x' }, T0 + 1); }, /不能接自己的公告/);
-  var lC = C.linkNotice(s, J3, lB.notice.id, { side: 'need', give: ['q'], need: '一束花' }, T0 + 2); assert.strictEqual(lC.circle, null);
-  var lD2 = C.linkNotice(s, J4, lB.notice.id, { side: 'need', give: ['d'], need: '畫一張圖' }, T0 + 3); assert.deepStrictEqual(C.linksUnder(s, lB.notice.id).map(function (n) { return n.owner; }), [J3, J4], '同一個需要兩個人接：岔路照接上去的順序');
+  var nA = C.postNotice(s, J1, { need: '一首歌', cap: 4 }, T0);
+  throws(function () { C.linkNotice(s, J2, nA.id, { side: 'need', need: '借書' }, T0 + 1); }, /接到他的需要下面，要選一樣你給他的東西/); throws(function () { C.linkNotice(s, J2, nA.id, { side: 'need', item: E, need: '借書' }, T0 + 1); }, /要選一樣你給他的東西/);
+  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1); assert.ok(lB.notice.parent.side === 'need' && lB.notice.parent.item === 'p' && lB.circle === null && lB.notice.cap === 4, '乙接到甲的需要下面：給一首歌，寫自己的需要借書；上限照上面那一條');
+  throws(function () { C.linkNotice(s, J2, nA.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1); }, /你已經接在這條需要上了/);
+  throws(function () { C.linkNotice(s, J2, lB.notice.id, { side: 'need', item: 'p', need: 'x' }, T0 + 1); }, /不能接自己的需要/);
+  var lC = C.linkNotice(s, J3, lB.notice.id, { side: 'need', item: 'q', need: '一束花' }, T0 + 2); assert.strictEqual(lC.circle, null);
+  var lD2 = C.linkNotice(s, J4, lB.notice.id, { side: 'need', item: 'd', need: '畫一張圖' }, T0 + 3); assert.deepStrictEqual(C.linksUnder(s, lB.notice.id).map(function (n) { return n.owner; }), [J3, J4], '同一個需要兩個人接：岔路照接上去的順序');
   assert.deepStrictEqual(C.chainOf(s, lC.notice.id).map(function (n) { return n.owner; }), [J1, J2, J3], '整條鏈：甲 ← 乙 ← 丙');
-  // 丁想要甲可以給的（畫一張圖）：接到甲的可以給下面 → 甲→丁；丁已經給乙（丁→乙），乙→甲：接成一圈 甲→丁→乙→甲（3 人）
-  var r = C.linkNotice(s, J4, nA.id, { side: 'give', item: 'x', give: ['d'], need: '畫一張圖' }, T0 + 4);
+  // 丁想要甲資源表上的畫：接到甲那一條的「要他的東西」→ 甲→丁；丁已經給乙（丁→乙），乙→甲：接成一圈 甲→丁→乙→甲（3 人）
+  throws(function () { C.linkNotice(s, J4, nA.id, { side: 'give', item: E, need: '畫一張圖' }, T0 + 4); }, /要選他資源表上的哪一樣/);
+  var r = C.linkNotice(s, J4, nA.id, { side: 'give', item: 'x', need: '畫一張圖' }, T0 + 4);
   assert.ok(r.circle && r.circle.status === 'open' && r.circle.leader === J4 && r.circle.members.length === 3, '線接回起點：一圈（丁當圈主）' + JSON.stringify(r.circle && r.circle.members));
   var c = r.circle; assert.deepStrictEqual(c.edges.map(function (e) { return e.from + '>' + e.to + ':' + e.item; }), [J1 + '>' + J4 + ':x', J4 + '>' + J2 + ':d', J2 + '>' + J1 + ':p'], '這一圈每個人給誰什麼');
   assert.ok(C.myCircles(s, J2).length === 1 && C.myCircles(s, J3).length === 0, '圈裡的每個人都看得到提醒，丙不在圈裡');
-  // 接成一圈時就提醒（2026-12-03 改）：沒人出價時每一對來約的人主動。還沒開時段：甲、乙不是圈主，要等約了才知道
-  s.acceptances = s.acceptances.filter(function (x) { return !(x.who === J2 && x.of === J1 + '-1'); });   // 乙還沒接受過甲
-  assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept, [], '還沒約：甲不是圈主，不用先接受誰');
-  assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept, [], '乙也還不知道');
+  assert.strictEqual(C.myCircles(s, J1, T0)[0].needAccept, undefined, '沒有「先接受誰的規則」了');
   throws(function () { C.openCircleSlot(s, J1, c.id, T0 + 600e6, T0); }, /只有圈主/);
   var slot = C.openCircleSlot(s, J4, c.id, T0 + 600e6, T0); assert.ok(slot.together && slot.capacity === 2 && c.status === 'slotted');
-  // 甲多一樣 0 點的試用品、排在「空的」前面：平台先選的還是真的空物件（不是隨便一樣 0 點的）
-  var tr0 = C.addResource(s, J1, { name: '試聽', kind: 'act', deliver: '一張試聽卡', eUse: 10 }, T0 - DAY); C.restock(s, J1, tr0.id, 3); var rsA = C.version(ch(s, J1), T0).resources; rsA.unshift(rsA.splice(rsA.indexOf(rsA.find(function (x) { return x.id === tr0.id; })), 1)[0]);
-  assert.strictEqual(C.version(ch(s, J1), T0).resources[0].id, tr0.id, '試用品排第一個'); assert.ok(!C.isEmptyItem(rsA[0])); assert.strictEqual(C.emptyOf(ch(s, J1), T0).id, E);
   C.bookCircle(s, J1, c.id, T0 + 10); C.bookCircle(s, J2, c.id, T0 + 11);
-  assert.ok(C.isPresent(s, J1, slot.id) && C.isPresent(s, J2, slot.id), '預約時就確認到達');
-  assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept.map(function (x) { return [x.serial, x.role, x.name]; }), [[J1, J1 + '-1', '甲']], '甲、乙都是來約的，甲比較早約，甲主動：乙先接受甲的規則');
-  assert.deepStrictEqual(C.myCircles(s, J1, T0)[0].needAccept, [], '甲跟圈主丁那一對甲是來約的，甲主動');
-  C.accept(s, J2, J1, T0); assert.deepStrictEqual(C.myCircles(s, J2, T0)[0].needAccept, [], '接受了就不再提醒');
-  assert.deepStrictEqual([C.wantsOf(slot, J4, J1), C.wantsOf(slot, J1, J4), C.wantsOf(slot, J2, J4), C.wantsOf(slot, J4, J2), C.wantsOf(slot, J1, J2), C.wantsOf(slot, J2, J1)], [['x'], ['e4'], ['d'], [E], ['p'], [E]], '平台先選好：拿的人選那樣東西，給的人選對方的空的（真的空物件，不是排在前面的 0 點試用品）');
+  assert.deepStrictEqual([C.wantsOf(slot, J4, J1), C.wantsOf(slot, J1, J4), C.wantsOf(slot, J2, J4), C.wantsOf(slot, J4, J2), C.wantsOf(slot, J1, J2), C.wantsOf(slot, J2, J1)], [['x'], [E], ['d'], [E], ['p'], [E]], '平台先選好：拿的人選那樣東西，給的人選對方的「空的」，每一對樣數一樣多');
+  assert.deepStrictEqual(C.togetherMissing(s, slot), []);
   C.setWants(s, slot.id, J4, J2, [E]);   // 各人還能改
-  var before = JSON.stringify([s.holds.length, C.remainingToday(s, C.roleOf(s, J1), T0)]);
-  assert.strictEqual(before, JSON.stringify([0, pts(1000)]), '排隊不扣點、不留貨');
+  assert.strictEqual(JSON.stringify([s.holds.length, C.remainingToday(s, C.roleOf(s, J1), T0)]), JSON.stringify([0, 1000]), '排隊不算樣數、不留貨');
   C.judge(s, T0 + 600e6);
   assert.ok(c.status === 'done' && s.dockings.filter(function (d) { return d.slot === slot.id && d.traded; }).length === 3, '那一微秒照一起成交：全部成');
-  assert.ok(!C.noticeOf(s, nA.id) && !C.noticeOf(s, lB.notice.id) && !C.noticeOf(s, r.notice.id), '成交以後圈裡的需要都拿掉');
-  var left = C.noticeOf(s, lC.notice.id); assert.ok(left && left.parent === null && left.doneBy && left.doneBy.need === '借書', '丙那條岔路：公告留著、沒接在誰下面，提醒「已經有人做到了」');
+  assert.ok(!C.noticeOf(s, nA.id) && !C.noticeOf(s, lB.notice.id) && !C.noticeOf(s, r.notice.id), '成交以後圈裡勾著「做到了就拿掉」的需要都拿掉');
+  var left = C.noticeOf(s, lC.notice.id); assert.ok(left && left.parent === null && left.doneBy && left.doneBy.need === '借書', '丙那條岔路：需要留著、沒接在誰下面，提醒「已經有人做到了」');
   assert.strictEqual(C.doneByOf(s, J3).length, 1); C.ackDoneBy(s, J3, left.id); assert.strictEqual(C.doneByOf(s, J3).length, 0);
-  assert.ok(!C.noticeOf(s, lD2.notice.id), '丁接在乙下面的那張在圈裡（丁給乙花），也拿掉了');
+  assert.ok(!C.noticeOf(s, lD2.notice.id), '丁接在乙下面的那一條在圈裡（丁給乙花），也拿掉了');
+  // 沒勾「做到了就拿掉」的：成交以後照樣掛著，只更新上次確認
+  var s2 = base(); var a2 = C.postNotice(s2, J1, { need: '一首歌', once: false }, T0 - 40 * DAY); assert.ok(C.staleNeed(a2, T0), '40 天沒確認：可能過時');
+  var b2 = C.linkNotice(s2, J2, a2.id, { side: 'need', item: 'p', need: '畫一張圖' }, T0 + 1), k2 = C.linkNotice(s2, J1, b2.notice.id, { side: 'need', item: 'x', need: '還是想聽歌', once: false }, T0 + 2), c2 = k2.circle;
+  assert.ok(c2 && c2.members.length === 2 && c2.leader === J1);
+  C.openCircleSlot(s2, J1, c2.id, T0 + 60e6, T0 + 3); C.bookCircle(s2, J2, c2.id, T0 + 4); C.judge(s2, T0 + 60e6);
+  assert.strictEqual(c2.status, 'done'); var kept = C.noticeOf(s2, a2.id); assert.ok(kept && kept.confirmedDay === C.dayNum(T0 + 60e6) && !C.staleNeed(kept, T0 + 60e6), '沒勾的：照樣掛著，上次確認更新成成交那天');
+  assert.ok(!C.noticeOf(s2, b2.notice.id), '勾著的（乙那一條）拿掉'); assert.ok(C.noticeOf(s2, k2.notice.id) && C.noticeOf(s2, k2.notice.id).parent === null, '甲接上去的那一條沒勾：留著，不再接在誰下面');
 });
-ok('一圈：人數超過圈裡任何一張公告的上限就不算接成；沒成交線留著、圈主可以再開；到期或撤掉線一起拿掉、圈散掉；不用回報的送禮鏈', function () {
+ok('一圈：人數超過圈裡任何一條需要的上限就不算接成；沒成交線留著、圈主可以再開；圈主取消時段線留著；刪掉需要線一起拿掉、還沒開時段的圈散掉；不用回報的送禮鏈', function () {
   var s = base();
-  var nA = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 2 }, T0);
-  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', give: ['p'], need: '借書', cap: 5 }, T0 + 1);
-  var lC = C.linkNotice(s, J3, lB.notice.id, { side: 'need', give: ['q'], need: '畫一張圖', cap: 5 }, T0 + 2);
-  var r = C.linkNotice(s, J1, lC.notice.id, { side: 'need', give: ['x'], need: '一首歌', cap: 5 }, T0 + 3);
-  assert.ok(r.circle && r.circle.tooMany && r.circle.cap === 2 && C.circlesOf(s).length === 0, '三個人超過甲那張的上限 2：不算接成，線留著');
-  C.removeNotice(s, J1, r.notice.id); nA.cap = 3; var r2 = C.linkNotice(s, J1, lC.notice.id, { side: 'need', give: ['x'], need: '一首歌', cap: 5 }, T0 + 4);
+  var nA = C.postNotice(s, J1, { need: '一首歌', cap: 2 }, T0);
+  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', item: 'p', need: '借書', cap: 5 }, T0 + 1);
+  var lC = C.linkNotice(s, J3, lB.notice.id, { side: 'need', item: 'q', need: '畫一張圖', cap: 5 }, T0 + 2);
+  var r = C.linkNotice(s, J1, lC.notice.id, { side: 'need', item: 'x', need: '一首歌', cap: 5 }, T0 + 3);
+  assert.ok(r.circle && r.circle.tooMany && r.circle.cap === 2 && C.circlesOf(s).length === 0, '三個人超過甲那一條的上限 2：不算接成，線留著');
+  C.removeNotice(s, J1, r.notice.id); nA.cap = 3; var r2 = C.linkNotice(s, J1, lC.notice.id, { side: 'need', item: 'x', need: '一首歌', cap: 5 }, T0 + 4);
   assert.ok(r2.circle && !r2.circle.tooMany && r2.circle.members.length === 3, '上限夠就接成');
   var c = r2.circle, slot = C.openCircleSlot(s, J1, c.id, T0 + 300e6, T0); C.bookCircle(s, J2, c.id, T0); C.bookCircle(s, J3, c.id, T0);
   C.restock(s, J3, 'q', -C.stockOf(C.roleOf(s, J3), 'q').avail);   // 丙的書在那一微秒前被換光
   C.judge(s, T0 + 300e6);
   assert.ok(c.status === 'open' && c.slot === null && C.noticeOf(s, nA.id) && C.noticeOf(s, lB.notice.id), '中間貨被換走：那一圈不成交，線留著，圈主可以再開');
-  C.restock(s, J3, 'q', 5); var slot2 = C.openCircleSlot(s, J1, c.id, T0 + 400e6, T0); assert.strictEqual(c.status, 'slotted');
+  // 圈主取消時段：回到還沒開時段，線留著，約了的人看到提醒
+  C.restock(s, J3, 'q', 5); var slotX = C.openCircleSlot(s, J1, c.id, T0 + 350e6, T0 + 301e6); C.bookCircle(s, J2, c.id, T0 + 302e6);
+  C.deleteSlot(s, J1, slotX.id, T0 + 303e6); assert.ok(c.status === 'open' && c.slot === null && /時段取消了/.test(c.why), '圈主取消時段：線留著，可以再開'); assert.strictEqual(C.cancelNotices(s, J2, T0 + 304e6).length, 1);
+  var slot2 = C.openCircleSlot(s, J1, c.id, T0 + 400e6, T0 + 305e6); assert.strictEqual(c.status, 'slotted');
   C.removeNotice(s, J2, lB.notice.id);
-  assert.ok(C.noticeOf(s, lC.notice.id).parent === null && c.status === 'slotted', '撤掉乙那張：接在上面的線拿掉；已經開了時段的圈留到判完');
+  assert.ok(C.noticeOf(s, lC.notice.id).parent === null && c.status === 'slotted', '刪掉乙那一條：接在上面的線拿掉；已經開了時段的圈留到判完');
   C.judge(s, T0 + 400e6); assert.strictEqual(c.status, 'open');
-  // 到期：線一起拿掉、還沒開時段的圈散掉
-  var s2 = base(); var a2 = C.postNotice(s2, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: C.dayNum(T0) }, T0);
-  var far = C.dayNum(T0) + 30, b2 = C.linkNotice(s2, J2, a2.id, { side: 'need', give: ['p'], need: '借書', untilDay: far }, T0 + 1); var c2 = C.linkNotice(s2, J3, b2.notice.id, { side: 'need', give: ['q'], need: '畫一張圖', untilDay: far }, T0 + 2);
-  assert.strictEqual(b2.notice.untilDay, far); var g = C.linkNotice(s2, J1, c2.notice.id, { side: 'need', give: ['x'], need: '一首歌', untilDay: far }, T0 + 3); assert.ok(g.circle && g.circle.status === 'open');
-  C.expire(s2, T0 + DAY); assert.ok(C.noticeOf(s2, a2.id) && g.circle.status === 'open', '到期但在一圈裡（還沒成交）：先留著（補二十）');
-  g.circle.status = 'void'; C.expire(s2, T0 + DAY); assert.ok(!C.noticeOf(s2, a2.id) && C.noticeOf(s2, b2.notice.id).parent === null, '那一圈作廢以後：過期的公告拿掉、線拿掉');
+  // 需要沒有期限；刪掉：線一起拿掉、還沒開時段的圈散掉
+  var s2 = base(); var a2 = C.postNotice(s2, J1, { need: '一首歌', cap: 3 }, T0);
+  var b2 = C.linkNotice(s2, J2, a2.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1); var c2 = C.linkNotice(s2, J3, b2.notice.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 2);
+  var g = C.linkNotice(s2, J1, c2.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 3); assert.ok(g.circle && g.circle.status === 'open');
+  C.expire(s2, T0 + 400 * DAY); assert.ok(C.noticeOf(s2, a2.id) && g.circle.status === 'open', '需要沒有期限：過多久都還在');
+  C.removeNotice(s2, J1, a2.id); assert.ok(g.circle.status === 'void' && /需要刪掉了，這一圈散了/.test(g.circle.why) && C.noticeOf(s2, b2.notice.id).parent === null, '刪掉：線拿掉、還沒開時段的圈散掉');
   // 不用回報：鏈的起頭當送禮，由他開時段，照一起成交先換
-  var s3 = base(); var a3 = C.postNotice(s3, J1, { need: '一首歌', give: ['x'], cap: 3 }, T0);
-  var b3 = C.linkNotice(s3, J2, a3.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1); var c3 = C.linkNotice(s3, J3, b3.notice.id, { side: 'need', give: ['q'], need: '畫一張圖' }, T0 + 2);
+  var s3 = base(); var a3 = C.postNotice(s3, J1, { need: '一首歌', cap: 3 }, T0);
+  var b3 = C.linkNotice(s3, J2, a3.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1); var c3 = C.linkNotice(s3, J3, b3.notice.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 2);
   throws(function () { C.giftChain(s3, J2, b3.notice.id, T0); }, /不是鏈的起頭/);
   var gc = C.giftChain(s3, J3, c3.notice.id, T0); assert.ok(gc.gift && gc.leader === J3 && gc.members.length === 3 && c3.notice.noReport, '丙（只給不收的那一端）選不用回報：送禮鏈，丙當圈主');
   var gs = C.openCircleSlot(s3, J3, gc.id, T0 + 300e6, T0); C.bookCircle(s3, J2, gc.id, T0); C.bookCircle(s3, J1, gc.id, T0);
@@ -1368,20 +1370,20 @@ ok('一圈：人數超過圈裡任何一張公告的上限就不算接成；沒�
 });
 ok('一圈：同一張公告好幾條岔路都接成一圈，掛公告的人選一條，其他排隊', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyMax: 100, rules: {}, resources: [{ id: 'd', name: '一束花', kind: 'thing', eUse: 10, avail: 5 }] }, T0);
-  var nA = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0);
-  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', give: ['p'], need: '畫一張圖' }, T0 + 1);
-  var c1 = C.linkNotice(s, J1, lB.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 2).circle; assert.ok(c1 && c1.status === 'open', '甲 ↔ 乙 接成一圈');
-  var lC = C.linkNotice(s, J3, nA.id, { side: 'need', give: ['q'], need: '畫一張圖' }, T0 + 3);
-  var c2 = C.linkNotice(s, J1, lC.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 4).circle;
+  var nA = C.postNotice(s, J1, { need: '一首歌', cap: 4 }, T0);
+  var lB = C.linkNotice(s, J2, nA.id, { side: 'need', item: 'p', need: '畫一張圖' }, T0 + 1);
+  var c1 = C.linkNotice(s, J1, lB.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 2).circle; assert.ok(c1 && c1.status === 'open', '甲 ↔ 乙 接成一圈');
+  var lC = C.linkNotice(s, J3, nA.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 3);
+  var c2 = C.linkNotice(s, J1, lC.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 4).circle;
   assert.ok(c2 && c2.status === 'queued' && C.myCircles(s, J1).some(function (x) { return x.id === c2.id && x.chooser; }), '同一張公告的另一條岔路也接成一圈：排隊，掛公告的人（甲）選');
   throws(function () { C.openCircleSlot(s, J1, c2.id, T0 + 300e6, T0); }, /還在排隊/);
-  throws(function () { C.chooseCircle(s, J2, c2.id); }, /只有掛公告的人能選/);
+  throws(function () { C.chooseCircle(s, J2, c2.id); }, /只有寫需要的人能選/);
   C.chooseCircle(s, J1, c2.id); assert.ok(c2.status === 'open' && c1.status === 'queued', '甲選了丙那一圈，乙那一圈排隊');
   C.openCircleSlot(s, J1, c2.id, T0 + 300e6, T0); throws(function () { C.chooseCircle(s, J1, c1.id); }, /已經開了時段/);
 });
 ok('村子、一圈存檔讀得進來；舊存檔沒有村子和線也行', function () {
   var s = base(); var inv = C.inviteNeighbor(s, J1, J2, T0); C.joinVillage(s, J2, C.villageOf(s, J1).id, inv.id, [1, 0], 90, T0);
-  var nA = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0); var lB = C.linkNotice(s, J2, nA.id, { side: 'need', give: ['p'], need: '畫一張圖' }, T0 + 1); var c = C.linkNotice(s, J1, lB.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 2).circle;
+  var nA = C.postNotice(s, J1, { need: '一首歌', cap: 4 }, T0); var lB = C.linkNotice(s, J2, nA.id, { side: 'need', item: 'p', need: '畫一張圖' }, T0 + 1); var c = C.linkNotice(s, J1, lB.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 2).circle;
   var raw = JSON.parse(JSON.stringify(s)); raw.v = 9;
   var out = { roles: raw.roles.map(C.cleanRole), notices: [] }; C.cleanVillages(out, raw.villages);
   assert.deepStrictEqual(out.villages, raw.villages, '村子洗過還是同一份');
@@ -1402,8 +1404,8 @@ ok('示範資料：阿澄和小樂住同一個村子（照規則做出來）、�
   assert.ok(C.isNeighbor(s, '00000000002', '00000000003') && !C.villageOf(s, '00000000004') && !C.villageOf(s, '00000000005'), '阿澄、小樂是鄰居；引路人、阿明不在村子');
   var chain = s.notices.filter(function (n) { return n.parent; }); assert.strictEqual(chain.length, 2); assert.strictEqual(C.circlesOf(s).length, 0);
   var root = s.notices.find(function (n) { return n.owner === '00000000002' && n.need === '想學手機拍照'; }); assert.deepStrictEqual(C.chainOf(s, chain[1].id).map(function (n) { return n.owner; }), ['00000000002', '00000000005', '00000000003']);
-  C.demoMe(s, T0); var r1 = C.linkNotice(s, J1, chain[1].id, { side: 'need', give: ['r1b'], need: '一小時諮詢' }, T0); assert.strictEqual(r1.circle, null);
-  var r2 = C.linkNotice(s, J1, root.id, { side: 'give', item: 'r2b', give: ['r1b'], need: '一小時諮詢' }, T0 + 1);
+  C.demoMe(s, T0); var r1 = C.linkNotice(s, J1, chain[1].id, { side: 'need', item: 'r1b', need: '一小時諮詢' }, T0); assert.strictEqual(r1.circle, null);
+  var r2 = C.linkNotice(s, J1, root.id, { side: 'give', item: 'r2b', need: '一小時諮詢' }, T0 + 1);
   assert.ok(r2.circle && r2.circle.members.length === 4 && r2.circle.leader === J1, '新手接上去就成一圈（4 人）');
 });
 ok('分類（補十九）：12 大類、76 小類、沒有「其他」；需要和東西照字自動選小類，判斷不出來不掛；可以改；名字改了沒改過類別的重選', function () {
@@ -1412,7 +1414,7 @@ ok('分類（補十九）：12 大類、76 小類、沒有「其他」；需要�
   C.CATS.forEach(function (c) { assert.ok(c.subs.reduce(function (k, x) { return k + x.words.length; }, 0) >= 20, c.name + ' 的詞表至少 20 個詞'); });
   assert.strictEqual(C.catOf(C.classify('幫忙修水龍頭')).path, '修理／水電'); assert.strictEqual(C.catOf(C.classify('借一本書')).path, '用品借用／書');
   assert.strictEqual(C.classify('空的'), ''); assert.strictEqual(C.classify('一件很特別的事'), '', '判斷不出來就不掛');
-  var s = base(), nt = C.postNotice(s, J1, { need: '幫忙修水龍頭', give: ['y'], cap: 2 }, T0);
+  var s = base(), nt = C.postNotice(s, J1, { need: '幫忙修水龍頭', cap: 2 }, T0);
   assert.strictEqual(nt.cat, 'plumb', '掛公告自動選'); C.setNotice(s, J1, nt.id, { cat: 'appliance' }); assert.strictEqual(nt.cat, 'appliance', '可以改');
   C.setNotice(s, J1, nt.id, { cat: '' }); assert.strictEqual(nt.cat, ''); throws(function () { C.setNotice(s, J1, nt.id, { cat: 'nope' }); }, /沒有這個類別/); throws(function () { C.setNotice(s, J2, nt.id, { cat: 'plumb' }); }, /掛的人/);
   var x = C.addResource(s, J1, { name: '手工餅乾', def: '', kind: 'thing', eUse: 10, keepDays: 3 }, T0); assert.strictEqual(x.cat, 'bake', '資源表加一樣自動選');
@@ -1423,8 +1425,8 @@ ok('分類（補十九）：12 大類、76 小類、沒有「其他」；需要�
 });
 ok('標籤（補十九）：最多 3 個、# 拿掉、空白逗點頓號分、找得到；舊存檔的「種類」變第一個標籤', function () {
   var s = base();
-  var nt = C.postNotice(s, J1, { need: '修腳踏車', tags: '#素食, 早上 、週末', give: ['y'], cap: 2 }, T0); assert.deepStrictEqual(nt.tags, ['素食', '早上', '週末']);
-  throws(function () { C.postNotice(s, J1, { need: '修腳踏車', tags: ['a', 'b', 'c', 'd'], give: ['y'], cap: 2 }, T0); }, /標籤最多 3 個/);
+  var nt = C.postNotice(s, J1, { need: '修腳踏車', tags: '#素食, 早上 、週末', cap: 2 }, T0); assert.deepStrictEqual(nt.tags, ['素食', '早上', '週末']);
+  throws(function () { C.postNotice(s, J1, { need: '修腳踏車', tags: ['a', 'b', 'c', 'd'], cap: 2 }, T0); }, /標籤最多 3 個/);
   throws(function () { C.setNotice(s, J1, nt.id, { tags: 'a b c d' }); }, /標籤最多 3 個/); throws(function () { C.setNotice(s, J1, nt.id, { tags: '一二三四五六七八九十一二三四五六七八九十一' }); }, /標籤最多 20 字/);
   C.setNotice(s, J1, nt.id, { tags: '素食 素食' }); assert.deepStrictEqual(nt.tags, ['素食'], '重複的併掉');
   var x = C.addResource(s, J2, { name: '一首歌', kind: 'thing', eUse: 10, tags: ['#週末'] }, T0); assert.deepStrictEqual(x.tags, ['週末']);
@@ -1457,14 +1459,14 @@ ok('排序（補十九）：完全對上 → 近似詞 → 同類；同一級裡
   var t = T0 + DAY, r = C.search(s, J1, '便當', t).resources.map(function (x) { return x.role.name + x.resource.name + ':' + x.match.level; });
   assert.deepStrictEqual(r, ['乙便當:1', '戊便當:1', '丁便當:1', '戊炒飯:2', '戊蛋糕:3'], '完全對上（通的、有貨的先，再通的沒貨，再不通的）→ 近似（炒飯）→ 同類（蛋糕掛在便當熟食）：' + r.join('，'));
   assert.strictEqual(C.search(s, J1, '便當', t).resources[4].match.how, '同類：食物／便當熟食');
-  var nA = C.postNotice(s, J2, { need: '想吃便當', give: ['p'], cap: 2 }, t), nB = C.postNotice(s, J3, { need: '修水管', give: ['q'], cap: 2 }, t);
+  var nA = C.postNotice(s, J2, { need: '想吃便當', cap: 2 }, t), nB = C.postNotice(s, J3, { need: '修水管', cap: 2 }, t);
   var want = C.search(s, J1, '便當', t), give = C.search(s, J1, { kw: '便當', mode: 'give' }, t);
   assert.deepStrictEqual(want.notices.map(function (x) { return x.notice.id; }), [], '「我在找」只比別人公告裡可以給的（一首歌、借書都不是便當）');
   assert.deepStrictEqual(give.notices.map(function (x) { return x.notice.id; }), [nA.id], '「我能給」列別人的需要'); assert.strictEqual(give.resources.length, 0);
   var byCat = C.search(s, J1, { kw: '', cat: 'fix' }, t); assert.deepStrictEqual(byCat.notices.map(function (x) { return x.notice.id; }), [], '「我在找」照大類篩：修理類的可以給 沒有');
   var byCat2 = C.search(s, J1, { kw: '', cat: 'fix', mode: 'give' }, t); assert.deepStrictEqual(byCat2.notices.map(function (x) { return x.notice.id + '|' + x.match.how; }), [nB.id + '|類別：修理'], '「我能給」照大類篩：修水管掛在修理／水電');
   var sub = C.search(s, J1, { kw: '', cat: 'bento' }, t); assert.deepStrictEqual(sub.resources.map(function (x) { return x.role.name + x.resource.name; }), ['乙便當', '戊炒飯', '戊蛋糕', '戊便當', '丁便當'], '照小類篩（沒打詞）：通的、有貨的先');
-  var mine = C.postNotice(s, J1, { need: '想吃便當', give: ['y'], cap: 2 }, t); assert.ok(C.search(s, J1, '便當', t).notices.some(function (x) { return x.notice.id === mine.id; }), '自己的公告照需要也列得出來');
+  var mine = C.postNotice(s, J1, { need: '想吃便當', cap: 2 }, t); assert.ok(C.search(s, J1, '便當', t).notices.some(function (x) { return x.notice.id === mine.id; }), '自己的公告照需要也列得出來');
 });
 ok('空出來的地有上限（補十九）：塞 600 筆讀得回來、筆數不超過上限、不靠著任何一間屋的那筆會被清掉；搬走以後不靠屋的也當場清掉', function () {
   var s = base(); var inv = C.inviteNeighbor(s, J1, J2, T0); var v = C.villageOf(s, J1); C.joinVillage(s, J2, v.id, inv.id, [2, 0], 0, T0);
@@ -1503,29 +1505,29 @@ ok('簡繁對照（第 10 輪）：找「脚踏车」對到腳踏車機車、「
   var s = base(); C.addResource(s, J2, { name: '幫你剪頭髮', kind: 'thing', eUse: 10, keepDays: 1 }, T0); C.addResource(s, J3, { name: '修腳踏車', kind: 'thing', eUse: 10, keepDays: 1 }, T0);
   var t = T0 + DAY; assert.ok(C.search(s, J1, '头发', t).resources.some(function (x) { return x.resource.name === '幫你剪頭髮' && x.match.level === 1; }), '「头发」找得到「頭髮」');
   var r = C.search(s, J1, '脚踏车', t); assert.ok(r.resources.some(function (x) { return x.resource.name === '修腳踏車' && x.match.how === '完全對上「脚踏车」'; }), '「脚踏车」找得到腳踏車，寫的是自己打的字');
-  assert.strictEqual(C.search(s, J1, '简历', t).notices.length, 0); C.postNotice(s, J2, { need: '幫我看履歷', give: ['p'], cap: 2 }, t); assert.strictEqual(C.search(s, J1, { kw: '简历', mode: 'give' }, t).notices[0].match.how, '近似：简历 → 履歷', '简历 → 履歷（近似詞）');
+  assert.strictEqual(C.search(s, J1, '简历', t).notices.length, 0); C.postNotice(s, J2, { need: '幫我看履歷', cap: 2 }, t); assert.strictEqual(C.search(s, J1, { kw: '简历', mode: 'give' }, t).notices[0].match.how, '近似：简历 → 履歷', '简历 → 履歷（近似詞）');
   var pairs = '便當熟食:便当熟食,便當:便当,飯:饭,炒飯:炒饭,炒麵:炒面,麵條:面条,滷味:卤味,煮飯:煮饭,做飯:做饭,下廚:下厨,煮給:煮给,生鮮食材:生鲜食材,生鮮:生鲜,魚:鱼,雞蛋:鸡蛋,海鮮:海鲜,豬肉:猪肉,雞肉:鸡肉,農產自種:农产自种,自種:自种,農產:农产,自己種:自己种,菜園:菜园,採收:采收,有機:有机,自家種:自家种,田裡:田里,烘焙點心:烘焙点心,點心:点心,麵包:面包,餅乾:饼干,甜點:甜点,手工餅:手工饼,飲料:饮料,豆漿:豆浆,手搖:手摇,食譜做法:食谱做法,食譜:食谱,怎麼煮:怎么煮,菜單:菜单,水電:水电,水龍頭:水龙头,馬桶:马桶,電燈:电灯,燈泡:灯泡,電線:电线,開關:开关,熱水器:热水器,電路:电路,跳電:跳电,家電:家电,洗衣機:洗衣机,冷氣:冷气,電風扇:电风扇,電鍋:电锅,微波爐:微波炉,電視:电视,吹風機:吹风机,吸塵器:吸尘器,除濕機:除湿机,不轉:不转,電腦手機:电脑手机,修電腦:修电脑,修手機:修手机,電腦壞:电脑坏,手機壞:手机坏,螢幕:萤幕,換電池:换电池,當機:当机,鍵盤:键盘,網路不通:网路不通,腳踏車機車:脚踏车机车,腳踏車:脚踏车,機車:机车,單車:单车,補胎:补胎,煞車:煞车,鏈條:链条,打氣:打气,輪胎:轮胎,自行車:自行车,衣服縫補:衣服缝补,縫補:缝补,縫衣:缝衣,改褲:改裤,補衣:补衣,拉鍊:拉链,鈕扣:钮扣,縫紉:缝纫,褲腳:裤脚,修櫃:修柜,抽屜:抽屉,木頭:木头,釘子:钉子,門板:门板,鉸鏈:铰链,背帶:背带,補鞋:补鞋,搬運力氣:搬运力气,搬東西:搬东西,搬運:搬运,搬貨:搬货,搬上樓:搬上楼,搬過去:搬过去,搬沙發:搬沙发,幫忙搬:帮忙搬,打掃:打扫,掃地:扫地,大掃除:大扫除,清潔:清洁,整理收納:整理收纳,收納:收纳,歸位:归位,斷捨離:断舍离,整理房間:整理房间,整理衣櫃:整理衣柜,園藝除草:园艺除草,園藝:园艺,種花:种花,澆花:浇花,組裝家具:组装家具,組裝:组装,組家具:组家具,裝櫃子:装柜子,拼裝:拼装,安裝:安装,鎖螺絲:锁螺丝,裝架子:装架子,搬磚:搬砖,力氣活:力气活,載人:载人,載我:载我,順路:顺路,開車載:开车载,騎車載:骑车载,接機:接机,送機:送机,載一程:载一程,載去:载去,載到:载到,搭便車:搭便车,代買:代买,幫買:帮买,代購:代购,幫我買:帮我买,順便買:顺便买,採買:采买,買菜:买菜,買東西:买东西,送東西:送东西,送貨:送货,遞送:递送,送過去:送过去,排隊代辦:排队代办,排隊:排队,代辦:代办,代領:代领,幫我排:帮我排,代繳:代缴,代辦事:代办事,領包裹:领包裹,掛號:挂号,教學:教学,課業:课业,功課:功课,數學:数学,作業:作业,補習:补习,國文:国文,英文作業:英文作业,語言:语言,韓文:韩文,台語:台语,會話:会话,外語:外语,英語:英语,日語:日语,口說:口说,學英文:学英文,練英文:练英文,練日文:练日文,樂器音樂:乐器音乐,樂器:乐器,鋼琴:钢琴,烏克麗麗:乌克丽丽,學琴:学琴,樂理:乐理,音樂課:音乐课,電腦手機怎麼用:电脑手机怎么用,教電腦:教电脑,教手機:教手机,怎麼用:怎么用,上網:上网,用電腦:用电脑,用手機:用手机,設定:设定,軟體:软体,試算表:试算表,簡報:简报,不會用:不会用,視訊:视讯,傳照片:传照片,烹飪:烹饪,學做菜:学做菜,教做飯:教做饭,廚藝:厨艺,學烘焙:学烘焙,料理課:料理课,學煮:学煮,手作課:手作课,教編織:教编织,學編織:学编织,學陶:学陶,教縫:教缝,教摺紙:教折纸,運動技巧:运动技巧,學游泳:学游泳,教騎車:教骑车,動作技巧:动作技巧,考試證照:考试证照,考試:考试,證照:证照,檢定:检定,駕照:驾照,公職:公职,考古題:考古题,準備考:准备考,諮詢文書:咨询文书,填表申請:填表申请,申請:申请,申辦:申办,補助:补助,表單:表单,報名:报名,登記:登记,履歷求職:履历求职,履歷:履历,簡歷:简历,求職:求职,面試:面试,自傳:自传,職涯:职涯,轉職:转职,工作機會:工作机会,應徵:应征,求職信:求职信,模擬面試:模拟面试,合約:合约,契約:契约,律師:律师,租約:租约,法條:法条,權益:权益,訴訟:诉讼,稅務記帳:税务记帐,稅:税,報稅:报税,記帳:记帐,會計:会计,帳目:帐目,發票:发票,扣繳:扣缴,節稅:节税,帳務:帐务,翻譯:翻译,譯:译,口譯:口译,筆譯:笔译,幫我翻:帮我翻,寫作修改:写作修改,潤稿:润稿,校對:校对,幫我改:帮我改,潤飾:润饰,聊天傾聽:聊天倾听,傾聽:倾听,聽你講:听你讲,談心:谈心,說話:说话,講話:讲话,諮詢:咨询,聽我說:听我说,傾訴:倾诉,公園走:公园走,看醫生:看医生,陪診:陪诊,掛號陪:挂号陪,醫院:医院,回診:回诊,陪就醫:陪就医,陪運動:陪运动,一起運動:一起运动,運動夥伴:运动伙伴,陪練:陪练,陪讀:陪读,一起讀:一起读,讀書會:读书会,陪念書:陪念书,自習:自习,陪寫作業:陪写作业,讀書:读书,念書:念书,寫功課:写功课,複習:复习,陪買:陪买,陪採買:陪采买,逛市場:逛市场,照顧:照顾,帶小孩:带小孩,托嬰:托婴,顧小孩:顾小孩,幼兒:幼儿,寶寶:宝宝,臨托:临托,顧一下小孩:顾一下小孩,安親:安亲,長輩:长辈,顧老人:顾老人,爸媽:爸妈,阿嬤:阿嬷,年長:年长,長者:长者,陪長輩:陪长辈,寵物:宠物,貓:猫,餵貓:喂猫,顧狗:顾狗,顧貓:顾猫,寵物住宿:宠物住宿,照顧病人:照顾病人,看護:看护,術後:术后,臥床:卧床,照護:照护,澆水:浇水,顧花:顾花,顧植物:顾植物,盆栽照顧:盆栽照顾,代澆:代浇,顧菜園:顾菜园,顧家:顾家,顧房子:顾房子,健康運動:健康运动,肩頸:肩颈,腳底:脚底,放鬆:放松,紓壓:纾压,指壓:指压,柔軟:柔软,健身指導:健身指导,重訓:重训,教練:教练,體能:体能,球類:球类,籃球:篮球,網球:网球,壘球:垒球,國標:国标,韻律:韵律,借西裝:借西装,借禮服:借礼服,借洋裝:借洋装,借電鑽:借电钻,借螺絲:借螺丝,借鋸:借锯,電鑽:电钻,螺絲起子:螺丝起子,書:书,借書:借书,小說:小说,漫畫:漫画,繪本:绘本,課本:课本,雜誌:杂志,圖書:图书,家具家電:家具家电,借電扇:借电扇,借家電:借家电,嬰幼兒用品:婴幼儿用品,嬰兒車:婴儿车,推車:推车,嬰兒床:婴儿床,學步:学步,嬰幼兒:婴幼儿,嬰兒用品:婴儿用品,露營戶外:露营户外,露營:露营,帳篷:帐篷,戶外:户外,營燈:营灯,爐具:炉具,釣具:钓具,借車:借车,借腳踏車:借脚踏车,借機車:借机车,借單車:借单车,借滑板車:借滑板车,借汽車:借汽车,借車子:借车子,手作創作:手作创作,畫圖設計:画图设计,畫圖:画图,設計:设计,插畫:插画,畫畫:画画,海報:海报,畫一張:画一张,圖案:图案,寫歌:写歌,作詞:作词,編曲:编曲,寫一首:写一首,譜曲:谱曲,配樂:配乐,攝影:摄影,拍攝:拍摄,相機:相机,拍一組:拍一组,修圖:修图,證件照:证件照,拍產品:拍产品,影片剪輯:影片剪辑,剪輯:剪辑,寫文章:写文章,寫文:写文,寫稿:写稿,寫信:写信,寫一篇:写一篇,寫作:写作,手工藝:手工艺,編織:编织,陶藝:陶艺,刺繡:刺绣,織:织,鉤針:钩针,娛樂:娱乐,桌遊牌卡:桌游牌卡,桌遊:桌游,撲克:扑克,麻將:麻将,圍棋:围棋,狼人殺:狼人杀,一起玩桌遊:一起玩桌游,電玩:电玩,遊戲:游戏,打電動:打电动,連線:连线,手遊:手游,電動:电动,玩遊戲:玩游戏,戲劇:戏剧,魔術:魔术,相聲:相声,演戲:演戏,脫口秀:脱口秀,看電影展覽:看电影展览,電影:电影,展覽:展览,看戲:看戏,演唱會:演唱会,博物館:博物馆,美術館:美术馆,出遊旅行:出游旅行,出遊:出游,旅遊:旅游,郊遊:郊游,一日遊:一日游,聚會派對:聚会派对,聚會:聚会,派對:派对,慶生:庆生,辦趴:办趴,一起吃飯:一起吃饭,同樂:同乐,掃:扫,載:载,顧:顾,縫:缝,畫:画,寫:写'.split(',');
   assert.ok(pairs.length >= 400); pairs.forEach(function (p) { var a = p.split(':'); assert.strictEqual(C.normText(a[0]), C.normText(a[1]), a[0] + ' 的簡體 ' + a[1] + ' 對不到'); });
 });
 ok('公告期限（補二十）：一定要寫、預設今天起 30 天、不能超過；續掛不疊加；接上去的照上面那張但不超過 30 天；在一圈裡的等判完再到期；只成鏈的照常到期', function () {
   var s = base(), dn = C.dayNum(T0);
-  var a = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3 }, T0); assert.strictEqual(a.untilDay, dn + 30, '沒給就是預設 30 天');
-  throws(function () { C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: '' }, T0); }, /要寫掛到哪一天/); throws(function () { C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: null }, T0); }, /要寫掛到哪一天/);
-  throws(function () { C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: dn + 31 }, T0); }, /最多掛到今天起 30 天/);
-  var b = C.postNotice(s, J1, { need: '第二張', give: ['x'], cap: 3, untilDay: dn + 10 }, T0); assert.strictEqual(b.untilDay, dn + 10, '可以改短');
+  var a = C.postNotice(s, J1, { need: '一首歌', cap: 3 }, T0); assert.strictEqual(a.untilDay, dn + 30, '沒給就是預設 30 天');
+  throws(function () { C.postNotice(s, J1, { need: '一首歌', cap: 3, untilDay: '' }, T0); }, /要寫掛到哪一天/); throws(function () { C.postNotice(s, J1, { need: '一首歌', cap: 3, untilDay: null }, T0); }, /要寫掛到哪一天/);
+  throws(function () { C.postNotice(s, J1, { need: '一首歌', cap: 3, untilDay: dn + 31 }, T0); }, /最多掛到今天起 30 天/);
+  var b = C.postNotice(s, J1, { need: '第二張', cap: 3, untilDay: dn + 10 }, T0); assert.strictEqual(b.untilDay, dn + 10, '可以改短');
   C.renewNotice(s, J1, b.id, T0 + 2 * DAY); assert.strictEqual(b.untilDay, dn + 32, '續掛：今天起 30 天'); C.renewNotice(s, J1, b.id, T0 + 2 * DAY); assert.strictEqual(b.untilDay, dn + 32, '再續不疊加');
   throws(function () { C.renewNotice(s, J2, b.id, T0); }, /掛的人/);
-  var l = C.linkNotice(s, J2, b.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 3 * DAY); assert.strictEqual(l.notice.untilDay, dn + 32, '接上去的預設照上面那張');
-  var l2 = C.linkNotice(s, J3, a.id, { side: 'need', give: ['q'], need: '畫圖' }, T0 + 5 * DAY); assert.strictEqual(l2.notice.untilDay, dn + 30, '上面那張到期日在 30 天內：照它');
-  C.renewNotice(s, J1, a.id, T0 + 5 * DAY); var l3 = C.linkNotice(s, J2, a.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 5 * DAY); assert.strictEqual(l3.notice.untilDay, dn + 35, '上面那張剛續到 35 天後，接上去的也是 35（等於今天起 30）');
-  throws(function () { C.linkNotice(s, J3, a.id, { side: 'give', item: 'x', give: ['q'], need: '畫圖', untilDay: dn + 60 }, T0 + 5 * DAY); }, /最多掛到今天起 30 天/);
+  var l = C.linkNotice(s, J2, b.id, { side: 'need', item: 'p', need: '借書' }, T0 + 3 * DAY); assert.strictEqual(l.notice.untilDay, dn + 32, '接上去的預設照上面那張');
+  var l2 = C.linkNotice(s, J3, a.id, { side: 'need', item: 'q', need: '畫圖' }, T0 + 5 * DAY); assert.strictEqual(l2.notice.untilDay, dn + 30, '上面那張到期日在 30 天內：照它');
+  C.renewNotice(s, J1, a.id, T0 + 5 * DAY); var l3 = C.linkNotice(s, J2, a.id, { side: 'need', item: 'p', need: '借書' }, T0 + 5 * DAY); assert.strictEqual(l3.notice.untilDay, dn + 35, '上面那張剛續到 35 天後，接上去的也是 35（等於今天起 30）');
+  throws(function () { C.linkNotice(s, J3, a.id, { side: 'give', item: 'x', need: '畫圖', untilDay: dn + 60 }, T0 + 5 * DAY); }, /最多掛到今天起 30 天/);
   assert.deepStrictEqual(C.expiringNotices(s, J1, T0 + 28 * DAY).map(function (x) { return [x.notice.id, x.daysLeft]; }), [[b.id, 4]].filter(function () { return false; }).concat([[b.id, 4]]).filter(function (x) { return x[1] <= 3; }), '剩 4 天還不提醒');
   assert.deepStrictEqual(C.expiringNotices(s, J1, T0 + 29 * DAY).map(function (x) { return [x.notice.id, x.daysLeft]; }), [[b.id, 3]], '到期前 3 天提醒');
   // 只接成鏈、沒成一圈的照常到期；在一圈裡的等判完
-  var s2 = base(), d2 = C.dayNum(T0); var a2 = C.postNotice(s2, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: d2 }, T0);
-  var b2 = C.linkNotice(s2, J2, a2.id, { side: 'need', give: ['p'], need: '借書', untilDay: d2 + 5 }, T0 + 1); C.expire(s2, T0 + DAY); assert.ok(!C.noticeOf(s2, a2.id) && C.noticeOf(s2, b2.notice.id).parent === null, '只成鏈：照常到期、線拿掉');
-  var s3 = base(); var a3 = C.postNotice(s3, J1, { need: '一首歌', give: ['x'], cap: 3, untilDay: d2 }, T0);
-  var b3 = C.linkNotice(s3, J2, a3.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1), c3 = C.linkNotice(s3, J1, b3.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 2);
+  var s2 = base(), d2 = C.dayNum(T0); var a2 = C.postNotice(s2, J1, { need: '一首歌', cap: 3, untilDay: d2 }, T0);
+  var b2 = C.linkNotice(s2, J2, a2.id, { side: 'need', item: 'p', need: '借書', untilDay: d2 + 5 }, T0 + 1); C.expire(s2, T0 + DAY); assert.ok(!C.noticeOf(s2, a2.id) && C.noticeOf(s2, b2.notice.id).parent === null, '只成鏈：照常到期、線拿掉');
+  var s3 = base(); var a3 = C.postNotice(s3, J1, { need: '一首歌', cap: 3, untilDay: d2 }, T0);
+  var b3 = C.linkNotice(s3, J2, a3.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1), c3 = C.linkNotice(s3, J1, b3.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 2);
   assert.ok(c3.circle && c3.circle.status === 'open' && C.inActiveCircle(s3, a3.id)); C.expire(s3, T0 + DAY); assert.ok(C.noticeOf(s3, a3.id), '在一圈裡（open）：到期先留著');
   var slot = C.openCircleSlot(s3, J1, c3.circle.id, T0 + DAY + 3600e6, T0 + DAY); C.expire(s3, T0 + DAY + 10); assert.ok(C.noticeOf(s3, a3.id), '開了時段（slotted）也留著');
   C.judge(s3, T0 + DAY + 3600e6 + 400e6); assert.ok(c3.circle.status === 'open', '沒人到：那一微秒沒成，圈回到 open'); c3.circle.status = 'void';
@@ -1533,38 +1535,38 @@ ok('公告期限（補二十）：一定要寫、預設今天起 30 天、不能
 });
 ok('每人最多 5 張（補二十）：只算自己起頭的；接上去的、教學的不算；掛滿說原因；舊存檔超過 5 張照樣讀得回來、沒寫期限的補 30 天、超過的改成 30 天', function () {
   var s = base(), dn = C.dayNum(T0), ids = [];
-  for (var i = 0; i < 5; i++) ids.push(C.postNotice(s, J1, { need: '第 ' + i + ' 張', give: ['x'], cap: 2 }, T0).id);
-  throws(function () { C.postNotice(s, J1, { need: '第 6 張', give: ['x'], cap: 2 }, T0); }, /你已經掛了 5 張，先撤掉一張或等它到期/);
-  var o = C.postNotice(s, J2, { need: '乙的', give: ['p'], cap: 2 }, T0); C.linkNotice(s, J1, o.id, { side: 'need', give: ['x'], need: '接的' }, T0); assert.strictEqual(s.notices.filter(function (n) { return n.owner === J1; }).length, 6, '接上去的不算');
-  C.removeNotice(s, J1, ids[0]); C.postNotice(s, J1, { need: '補一張', give: ['x'], cap: 2 }, T0);
+  for (var i = 0; i < 5; i++) ids.push(C.postNotice(s, J1, { need: '第 ' + i + ' 張', cap: 2 }, T0).id);
+  throws(function () { C.postNotice(s, J1, { need: '第 6 張', cap: 2 }, T0); }, /你已經掛了 5 張，先撤掉一張或等它到期/);
+  var o = C.postNotice(s, J2, { need: '乙的', cap: 2 }, T0); C.linkNotice(s, J1, o.id, { side: 'need', item: 'x', need: '接的' }, T0); assert.strictEqual(s.notices.filter(function (n) { return n.owner === J1; }).length, 6, '接上去的不算');
+  C.removeNotice(s, J1, ids[0]); C.postNotice(s, J1, { need: '補一張', cap: 2 }, T0);
   var raw = JSON.parse(JSON.stringify(s)); for (var k = 0; k < 3; k++) raw.notices.push({ id: 'old' + k, owner: J1, need: '舊的 ' + k, give: ['x'], cap: 2, untilDay: k === 0 ? null : k === 1 ? dn + 90 : dn + 5, atUs: T0, parent: null });
   raw.v = 9; raw.tutorial = { step: 'done' };
   var store = {}; global.localStorage = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
   store['arrive-v9'] = JSON.stringify(raw); var st = C.load(); delete global.localStorage;
   var mine = st.notices.filter(function (n) { return n.owner === J1 && !n.parent; }); assert.strictEqual(mine.length, 8, '舊存檔 8 張照樣留著');
   var today = C.dayNum(C.nowUs()); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old0'; }).untilDay, today + 30, '沒寫期限：讀檔那天起 30 天'); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old1'; }).untilDay, today + 30, '超過 30 天：改成 30 天'); assert.strictEqual(st.notices.find(function (n) { return n.id === 'old2'; }).untilDay, dn + 5, '30 天內的不動');
-  throws(function () { C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs()); }, /已經掛了 5 張/); [0, 1, 2].forEach(function (k) { C.removeNotice(st, J1, 'old' + k); }); throws(function () { C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs()); }, /已經掛了 5 張/, '還有 5 張');
-  C.removeNotice(st, J1, mine[0].id); C.postNotice(st, J1, { need: '再一張', give: ['x'], cap: 2 }, C.nowUs());
+  throws(function () { C.postNotice(st, J1, { need: '再一張', cap: 2 }, C.nowUs()); }, /已經掛了 5 張/); [0, 1, 2].forEach(function (k) { C.removeNotice(st, J1, 'old' + k); }); throws(function () { C.postNotice(st, J1, { need: '再一張', cap: 2 }, C.nowUs()); }, /已經掛了 5 張/, '還有 5 張');
+  C.removeNotice(st, J1, mine[0].id); C.postNotice(st, J1, { need: '再一張', cap: 2 }, C.nowUs());
   assert.ok(C.fresh({ history: false }).notices.every(function (n) { return n.pinned || n.longTerm || (n.untilDay != null && n.untilDay <= today + 30); }), '示範角色的公告都有 30 天內的期限（教學公告、長期需要例外）');
 });
 ok('分支樹（補二十）：起頭在最上面、接上來的往下、岔路照順序；線上寫誰給誰什麼；狀態；接成一圈的、尾巴', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyMax: 100, rules: {}, resources: [{ id: 'd', name: '一杯茶', kind: 'thing', eUse: 10, keepDays: 1, avail: 2 }] }, T0);
-  var a = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0);
-  var b = C.linkNotice(s, J2, a.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1), b2 = C.linkNotice(s, J4, a.id, { side: 'give', item: 'x', give: ['d'], need: '想喝茶' }, T0 + 2);
-  var c = C.linkNotice(s, J3, b.notice.id, { side: 'need', give: ['q'], need: '畫一張圖' }, T0 + 3); C.setBg(s, J3, { bg: '書' }, T0 - DAY);
+  var a = C.postNotice(s, J1, { need: '一首歌', cap: 4 }, T0);
+  var b = C.linkNotice(s, J2, a.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1), b2 = C.linkNotice(s, J4, a.id, { side: 'give', item: 'x', need: '想喝茶' }, T0 + 2);
+  var c = C.linkNotice(s, J3, b.notice.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 3); C.setBg(s, J3, { bg: '書' }, T0 - DAY);
   var tr = C.chainTree(s, c.notice.id, J3, T0);
   assert.strictEqual(tr.root.id, a.id, '從鏈中間打開也是起頭在最上面'); assert.deepStrictEqual(tr.root.children.map(function (k) { return [k.id, k.index, k.edge.text]; }), [[b.notice.id, 0, '乙 給 甲：一首歌'], [b2.notice.id, 1, '甲 給 丁：畫一張圖']], '岔路照接上去的順序；線上寫誰給誰什麼');
   assert.deepStrictEqual(tr.root.children[0].children.map(function (k) { return [k.id, k.depth, k.edge.text, k.mine, k.name]; }), [[c.notice.id, 2, '丙 給 乙：借書', true, '丙（書）']]);
   assert.deepStrictEqual([tr.focus, tr.tails.sort(), tr.circles], [c.notice.id, [b2.notice.id, c.notice.id].sort(), []], '自己那張是焦點；兩條尾巴都還沒接回起點；還沒有圈');
   assert.ok(tr.root.status === '' && tr.root.statusText === '' && tr.nodes[c.notice.id].daysLeft === 30, '還沒到期、沒在圈裡：沒狀態');
-  var g = C.linkNotice(s, J1, c.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 4); assert.ok(g.circle && g.circle.status === 'open');
+  var g = C.linkNotice(s, J1, c.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 4); assert.ok(g.circle && g.circle.status === 'open');
   tr = C.chainTree(s, a.id, J1, T0);
   assert.strictEqual(tr.circles.length, 1); var ci = tr.circles[0];
   assert.deepStrictEqual([ci.top, ci.last, ci.n, ci.mine, ci.member, ci.status, ci.nodes.length], [a.id, g.notice.id, 3, true, true, 'open', 4], '一圈：起點是起頭那張、最後一張是接回起點的那張、3 人、我是圈主');
   assert.deepStrictEqual([tr.nodes[a.id].status, tr.nodes[g.notice.id].statusText, tr.nodes[b2.notice.id].status], ['circle', '在一圈裡', ''], '圈裡的標「在一圈裡」，岔路丁那張沒有');
   assert.deepStrictEqual(tr.tails, [b2.notice.id], '圈裡的尾巴不再留「接在這裡」，丁那條還有');
   C.openCircleSlot(s, J1, g.circle.id, T0 + 3600e6, T0); tr = C.chainTree(s, a.id, J2, T0); assert.strictEqual(tr.nodes[a.id].statusText, '已開時段'); assert.ok(tr.circles[0].slot && !tr.circles[0].slot.booked && !tr.circles[0].mine, '乙看：已開時段、還沒約、不是圈主');
-  var e = C.postNotice(s, J2, { need: '快到期的', give: ['p'], cap: 2, untilDay: C.dayNum(T0) + 2 }, T0); assert.strictEqual(C.chainTree(s, e.id, J1, T0).root.statusText, '快到期');
+  var e = C.postNotice(s, J2, { need: '快到期的', cap: 2, untilDay: C.dayNum(T0) + 2 }, T0); assert.strictEqual(C.chainTree(s, e.id, J1, T0).root.statusText, '快到期');
   throws(function () { C.chainTree(s, 'nope', J1, T0); }, /沒有這張公告/);
 });
 ok('對方可換的食物（補二十一）：只算掛在食物大類的、只算可換（已保留不算）、0 點也算；那一微秒換光了就不通；預約時不通，原因「對方沒有可換的食物」加「他只跟有食物可換的人換」；預設沒有這個條件', function () {
@@ -1588,15 +1590,15 @@ ok('食物的供需（補二十一）：需要＝掛在食物大類的公告（�
   var s = C.fresh({ history: false }); C.demoMe(s, T0);
   assert.deepStrictEqual(C.foodSupply(s, T0), { need: 0, give: 3, short: false }, '示範資料：我的早餐一頓、阿澄（廚房）的便當（第 13 輪）、阿明（菜園）的青菜（2026-12-12）算食物，照人算');
   C.charOf(s, C.charId(J2, 2)).char.stock.r2k.avail = 0; C.charOf(s, C.charId('00000000005', 2)).char.stock.r5k.avail = 0; assert.strictEqual(C.foodSupply(s, T0).give, 1, '阿澄（廚房）的便當、阿明的青菜換光了就不算；下面照原本的算');
-  var a = C.postNotice(s, J1, { need: '想吃便當', give: ['r1a'], cap: 3 }, T0); C.linkNotice(s, J2, a.id, { side: 'need', give: ['r2a'], need: '想要一袋水果' }, T0 + 1);
-  C.postNotice(s, J3, { need: '修水管', give: ['r3a'], cap: 2 }, T0);
+  var a = C.postNotice(s, J1, { need: '想吃便當', cap: 3 }, T0); C.linkNotice(s, J2, a.id, { side: 'need', item: 'r2a', need: '想要一袋水果' }, T0 + 1);
+  C.postNotice(s, J3, { need: '修水管', cap: 2 }, T0);
   var fs = C.foodSupply(s, T0); assert.deepStrictEqual([fs.need, fs.give, fs.short], [2, 1, true], '需要 2 張（起頭＋接上去的）、可以給 1 人 → 缺');
   var g = C.roleOf(s, C.GUIDE); cv(g, T0).resources.push({ id: 'gf', name: '一碗飯', cat: 'bento', tags: [], keepDays: 1 }); C.firstChar(g).stock.gf = { avail: 5, reserved: 0 };
   assert.strictEqual(C.foodSupply(s, T0).give, 1, '引路人不算');
   cv(s.roles[0], T0).resources.push({ id: 'mf', name: '炒麵', cat: 'bento', tags: [], kind: 'thing', eUse: 10, keepDays: 1 }); C.firstChar(s.roles[0]).stock.mf = { avail: 1, reserved: 0 };
   cv(C.roleOf(s, J3), T0).resources.push({ id: 'lf', name: '青菜', cat: 'fresh', tags: [], kind: 'thing', eUse: 10, keepDays: 1 }); C.firstChar(C.roleOf(s, J3)).stock.lf = { avail: 0, reserved: 2 };
   fs = C.foodSupply(s, T0); assert.deepStrictEqual([fs.need, fs.give, fs.short], [2, 1, true], '我多一樣炒麵還是 1 人；小樂的青菜全保留了不算');
-  C.firstChar(C.roleOf(s, J3)).stock.lf.avail = 1; assert.deepStrictEqual(C.foodSupply(s, T0).give, 2); C.postNotice(s, C.GUIDE, { need: '一碗飯', give: ['r4e'], cap: 2, pinned: true }, T0); assert.strictEqual(C.foodSupply(s, T0).need, 2, '教學公告不算');
+  C.firstChar(C.roleOf(s, J3)).stock.lf.avail = 1; assert.deepStrictEqual(C.foodSupply(s, T0).give, 2); C.postNotice(s, C.GUIDE, { need: '一碗飯', cap: 2, pinned: true }, T0); assert.strictEqual(C.foodSupply(s, T0).need, 2, '教學公告不算');
 });
 ok('括弧＝生產背景（第 12 輪）：名字後面寫那個角色的生產背景，沒寫就只寫名字；必填、最多 6 個字；改了隔天才算；補（二十一）那套自動括弧沒有了', function () {
   var s = base();
@@ -1618,21 +1620,21 @@ ok('括弧＝生產背景（第 12 輪）：名字後面寫那個角色的生產
 });
 ok('分支樹（第 11 輪小修正）：接在起點「可以給」下面、把圈接回來的那張不另外畫成岔路，併進彎回起點的線；「第幾條」只數接在同一個需要下面的；卡片名字有括弧', function () {
   var s = base(), J4 = '00000000004'; C.createRole(s, { serial: J4, name: '丁', dailyMax: 100, rules: {}, resources: [{ id: 'd', name: '一杯茶', kind: 'thing', eUse: 10, keepDays: 1, avail: 2 }] }, T0);
-  var a = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0);
-  var b = C.linkNotice(s, J2, a.id, { side: 'need', give: ['p'], need: '借書' }, T0 + 1), b2 = C.linkNotice(s, J4, a.id, { side: 'give', item: 'x', give: ['d'], need: '想喝茶' }, T0 + 2), b3 = C.linkNotice(s, J3, a.id, { side: 'need', give: ['q'], need: '畫一張圖' }, T0 + 3);
+  var a = C.postNotice(s, J1, { need: '一首歌', cap: 4 }, T0);
+  var b = C.linkNotice(s, J2, a.id, { side: 'need', item: 'p', need: '借書' }, T0 + 1), b2 = C.linkNotice(s, J4, a.id, { side: 'give', item: 'x', need: '想喝茶' }, T0 + 2), b3 = C.linkNotice(s, J3, a.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 3);
   C.setBg(s, J1, { bg: '飲料' }, T0 - DAY);
   var tr = C.chainTree(s, a.id, J1, T0);
   assert.deepStrictEqual(tr.root.children.map(function (k) { return [k.side, k.branchNo, k.branchOf]; }), [['need', 1, 2], ['give', null, 0], ['need', 2, 2]], '第幾條只數接在需要下面的：乙第 1 條、丙第 2 條，丁（接在可以給下面）不算');
   assert.strictEqual(tr.root.name, '甲（飲料）', '卡片名字有括弧（生產背景）');
   // 乙接到起點「可以給」下面把圈接回來（甲給乙 x；乙給甲 p）→ 那張不另外畫，併進彎回去的線
-  var g = C.linkNotice(s, J2, a.id, { side: 'give', item: 'x', give: ['p'], need: '借書' }, T0 + 4); assert.ok(g.circle && g.circle.status === 'open');
+  var g = C.linkNotice(s, J2, a.id, { side: 'give', item: 'x', need: '借書' }, T0 + 4); assert.ok(g.circle && g.circle.status === 'open');
   tr = C.chainTree(s, a.id, J2, T0);
   assert.ok(!tr.nodes[g.notice.id] && tr.root.children.every(function (k) { return k.id !== g.notice.id; }), '接回起點的那張不在樹上');
   var c = tr.circles[0]; assert.deepStrictEqual([c.top, c.last, c.closing, c.loopText, c.nodes.length], [a.id, b.notice.id, g.notice.id, '甲 給 乙：畫一張圖', 2], '彎回起點的線上寫誰給誰什麼；圈裡兩張卡片');
   assert.strictEqual(Object.keys(tr.nodes).filter(function (id) { return tr.nodes[id].owner === J2; }).length, 1, '乙只有一張卡片'); assert.strictEqual(tr.focus, b.notice.id);
   assert.deepStrictEqual(tr.tails.sort(), [b2.notice.id, b3.notice.id].sort(), '丁、丙那兩條還是尾巴');
   // 接在需要下面接回起點的（甲接到丙的需要下面）照舊畫出來，線上沒有字
-  var s2 = base(); var a2 = C.postNotice(s2, J1, { need: '一首歌', give: ['x'], cap: 4 }, T0), c2 = C.linkNotice(s2, J3, a2.id, { side: 'need', give: ['q'], need: '畫一張圖' }, T0 + 1), g2 = C.linkNotice(s2, J1, c2.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, T0 + 2);
+  var s2 = base(); var a2 = C.postNotice(s2, J1, { need: '一首歌', cap: 4 }, T0), c2 = C.linkNotice(s2, J3, a2.id, { side: 'need', item: 'q', need: '畫一張圖' }, T0 + 1), g2 = C.linkNotice(s2, J1, c2.notice.id, { side: 'need', item: 'x', need: '一首歌' }, T0 + 2);
   var tr2 = C.chainTree(s2, a2.id, J1, T0); assert.ok(tr2.nodes[g2.notice.id] && tr2.circles[0].last === g2.notice.id && tr2.circles[0].loopText === '', '接在需要下面的照舊畫，彎回去的線沒有字');
 });
 ok('前情提要拿掉（2026-11-20）：沒有寫前情提要的功能；今天還剩只扣給出去的；磚不分亮暗（只看成交幾次）；那天的明細沒有前情提要；舊存檔裡的前情提要讀進來就不用了；示範沒有前情提要', function () {
@@ -1679,7 +1681,7 @@ ok('交換關係（補二十二）：固定約、已約、在一圈裡、以前�
   var dk = s.dockings.find(function (d) { return d.slot === sl2.id && d.traded; }); C.wantDaily(s, J1, dk.id, true, now); C.wantDaily(s, J2, dk.id, true, now);
   var slB = C.addSlot(s, J3, now + 2 * C.DAY_US, 1, now); C.book(s, J1, slB.id, now);
   var slC = C.addSlot(s, J2, now + 3 * C.DAY_US, 1, now); C.book(s, J1, slC.id, now);
-  var nt = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3 }, now); var l5 = C.linkNotice(s, J5, nt.id, { side: 'need', give: ['w1'], need: '畫一張圖' }, now + 1); var g = C.linkNotice(s, J1, l5.notice.id, { side: 'need', give: ['x'], need: '一首歌' }, now + 2); assert.ok(g.circle);
+  var nt = C.postNotice(s, J1, { need: '一首歌', cap: 3 }, now); var l5 = C.linkNotice(s, J5, nt.id, { side: 'need', item: 'w1', need: '畫一張圖' }, now + 1); var g = C.linkNotice(s, J1, l5.notice.id, { side: 'need', item: 'x', need: '一首歌' }, now + 2); assert.ok(g.circle);
   rel = C.relations(s, J1, now + 3); by = {}; rel.forEach(function (x) { by[x.serial] = x; });
   assert.strictEqual(by[J2].rels.length, 2); assert.strictEqual(by[J2].next.kind, 'standing'); assert.ok(/^固定約・每天 \d+:\d\d$/.test(by[J2].next.text), '乙：固定約最近要發生：' + by[J2].next.text); assert.strictEqual(by[J2].tier, 'standing'); assert.strictEqual(by[J2].rels[1].kind, 'booked');
   assert.ok(by[J3].next && by[J3].next.kind === 'booked' && by[J3].next.text.indexOf('已約・') === 0 && by[J3].tier === 'active', '丙：已約・哪天：' + by[J3].next.text);
@@ -1737,12 +1739,12 @@ ok('角色之間（第 12 輪）：每天的點照人算（兩個角色給出去
   assert.strictEqual(C.slotRoleId(s, sb, J1), J1 + '-1'); assert.strictEqual(C.slotRoleId(s, sb, J2), J2 + '-1', '主人用開時段的那個角色'); assert.strictEqual(C.slotChar(s, sb, J1).id, J1 + '-1');
   var sc = C.addSlot(s, J2, T0 + 400e6, 5, T0); C.book(s, J1, sc.id, T0, false, c2.id); assert.strictEqual(C.slotRoleId(s, sc, J1), c2.id, '約的時候選用哪個角色去'); assert.strictEqual(s.entries.find(function (e) { return e.slot === sc.id; }).roles[J1], c2.id, '每一筆記角色');
   throws(function () { C.proposeGreet(s, J1, J1, { key: '早安', myRole: J1 + '-1', otherRole: c2.id, give: [E], get: [ph.id] }, T0); }, /不能跟自己的角色配密鑰/);
-  var nt = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3 }, T0); assert.strictEqual(nt.role, J1 + '-1', '公告記角色');
-  throws(function () { C.linkNotice(s, J1, nt.id, { side: 'need', give: [ph.id], need: '借書', role: c2.id }, T0); }, /不能接自己的公告/);
-  throws(function () { C.postNotice(s, J1, { need: '要', give: [ph.id], cap: 3 }, T0); }, /資源表選/, '可以給的要從那個角色的資源表選'); assert.strictEqual(C.postNotice(s, J1, { need: '要', give: [ph.id], cap: 3, role: c2.id }, T0).role, c2.id);
+  var nt = C.postNotice(s, J1, { need: '一首歌', cap: 3 }, T0); assert.strictEqual(nt.role, J1 + '-1', '公告記角色');
+  throws(function () { C.linkNotice(s, J1, nt.id, { side: 'need', give: [ph.id], need: '借書', role: c2.id }, T0); }, /不能接自己的需要/);
+  throws(function () { C.postNotice(s, J1, { need: '要', cap: 3 }, T0); }, /資源表選/, '可以給的要從那個角色的資源表選'); assert.strictEqual(C.postNotice(s, J1, { need: '要', cap: 3, role: c2.id }, T0).role, c2.id);
   // 每人最多掛 5 張：兩個角色加起來（上面第一個角色 1 張、第二個角色 1 張）
-  C.postNotice(s, J1, { need: '借傘', give: ['y'], cap: 3 }, T0); C.postNotice(s, J1, { need: '借筆', give: ['y'], cap: 3 }, T0); C.postNotice(s, J1, { need: '借椅子', give: [ph.id], cap: 3, role: c2.id }, T0);
-  throws(function () { C.postNotice(s, J1, { need: '第六張', give: [ph.id], cap: 3, role: c2.id }, T0); }, /你已經掛了 5 張/); throws(function () { C.postNotice(s, J1, { need: '第六張', give: ['y'], cap: 3 }, T0); }, /你已經掛了 5 張/);
+  C.postNotice(s, J1, { need: '借傘', cap: 3 }, T0); C.postNotice(s, J1, { need: '借筆', cap: 3 }, T0); C.postNotice(s, J1, { need: '借椅子', cap: 3, role: c2.id }, T0);
+  throws(function () { C.postNotice(s, J1, { need: '第六張', cap: 3, role: c2.id }, T0); }, /你已經掛了 5 張/); throws(function () { C.postNotice(s, J1, { need: '第六張', cap: 3 }, T0); }, /你已經掛了 5 張/);
 });
 ok('收掉角色（第 12 輪）：收著它東西的人要先兌現完或同意；收掉後它開的時段、約的、公告、密鑰、固定約都拿掉；舊紀錄留著（名字後面照紀錄裡那個角色的背景）', function () {
   var s = base(), c2 = C.openChar(s, J1, { bg: '相機' }, T0 - DAY), ph = C.addResource(s, c2.id, { name: '一張照片', kind: 'thing', eUse: 10 }, T0 - DAY); C.restock(s, c2.id, ph.id, 3);
@@ -1751,7 +1753,7 @@ ok('收掉角色（第 12 輪）：收著它東西的人要先兌現完或同意
   throws(function () { C.closeChar(s, J1, c2.id, T0 + 61e6); }, /還有 1 筆這個角色的東西沒換/); assert.strictEqual(C.charBlockers(s, c2.id, T0 + 61e6).length, 1); assert.ok(C.charOf(s, c2.id), '擋下來就沒收');
   var f = C.addSlot(s, J1, T0 + DAY, 5, T0 + 61e6, false, c2.id); C.book(s, J2, f.id, T0 + 61e6);
   var g = C.addSlot(s, J2, T0 + 2 * DAY, 5, T0 + 61e6); C.book(s, J1, g.id, T0 + 61e6, false, c2.id);
-  var nt = C.postNotice(s, J1, { need: '一首歌', give: [ph.id], cap: 3, role: c2.id }, T0 + 61e6);
+  var nt = C.postNotice(s, J1, { need: '一首歌', cap: 3, role: c2.id }, T0 + 61e6);
   var gr = C.proposeGreet(s, J1, J2, { key: '早安', myRole: c2.id, give: [ph.id], get: [E] }, T0 + 61e6); C.agreeGreet(s, J2, gr.id); assert.strictEqual(gr.ra, c2.id);
   C.redeem(s, J2, h.id, T0 + 62e6);
   assert.deepStrictEqual(C.closeChar(s, J1, c2.id, T0 + 63e6), { quit: false, n: 0 });
@@ -2027,8 +2029,8 @@ ok('現在用的角色（第 13 輪）：約他、開時段、掛公告、接上
   C.judge(s, t + 60e6 + 1); var d = s.dockings.find(function (x) { return x.slot === sl.id; }); assert.ok(d && d.traded && d.lead === J1 && d.leadRole === J1 + '-2', '甲（廚房）給得多、主動，照廚房的規則（沒有條件）成交：' + (d && d.reason));
   assert.strictEqual(d.a === J1 ? d.ra : d.rb, J1 + '-2', '紀錄記甲用的角色'); assert.strictEqual(C.remainingToday(s, r1, t + 61e6), pts(1000) - pts(80), '點照人扣');
   var my = C.addSlot(s, J1, t + 120e6, 1, t, false, c2.id); assert.strictEqual(my.role, J1 + '-2', '開時段用廚房');
-  var n2 = C.postNotice(s, J1, { role: c2.id, need: '想要一把傘', give: ['k1'], cap: 3 }, t); assert.strictEqual(n2.role, J1 + '-2', '掛在廚房底下'); throws(function () { C.postNotice(s, J1, { role: J1 + '-1', need: '傘', give: ['k1'], cap: 3 }, t); }, /這個角色的資源表/);
-  var n3 = C.postNotice(s, J2, { need: '想吃便當', give: ['p'], cap: 3 }, t); var lk = C.linkNotice(s, J1, n3.id, { role: c2.id, side: 'need', give: ['k1'], need: '想學唱歌' }, t); assert.strictEqual(lk.notice.role, J1 + '-2', '接上去也用廚房');
+  var n2 = C.postNotice(s, J1, { role: c2.id, need: '想要一把傘', cap: 3 }, t); assert.strictEqual(n2.role, J1 + '-2', '掛在廚房底下'); throws(function () { C.postNotice(s, J1, { role: J1 + '-1', need: '傘', cap: 3 }, t); }, /這個角色的資源表/);
+  var n3 = C.postNotice(s, J2, { need: '想吃便當', cap: 3 }, t); var lk = C.linkNotice(s, J1, n3.id, { role: c2.id, side: 'need', item: 'k1', need: '想學唱歌' }, t); assert.strictEqual(lk.notice.role, J1 + '-2', '接上去也用廚房');
   var g = C.proposeGreet(s, J1, J2, { key: '早安', myRole: c2.id, give: ['k1'], get: ['p'] }, t); assert.deepStrictEqual(g.a === J1 ? [g.pending.ra, g.pending.rb] : [g.pending.rb, g.pending.ra], [J1 + '-2', J2 + '-1'], '密鑰記雙方用的角色');
   assert.strictEqual(C.dockCount(s, J1), 1, '對接次數照人算');
 });
@@ -2307,8 +2309,8 @@ ok('滑卡片和交友簿（2026-12-14）：找得到的才出現（不出現自
 });
 ok('長期需要（2026-12-13，草稿十六）：寫在角色上、不算 5 張、沒有期限、一個角色最多 10 條；按還需要更新確認、超過 30 天可能過時；查得到、排在公告後面；資源表那一塊列公告和長期需要；接到可以給下面從整張資源表選；接成一圈成交了不拿掉只更新確認；存檔讀得回來', function () {
   var s = base();
-  for (var i = 0; i < 5; i++) C.postNotice(s, J1, { need: '公告' + i, give: ['x'], cap: 3 }, T0);
-  throws(function () { C.postNotice(s, J1, { need: '第六張', give: ['x'], cap: 3 }, T0); }, /已經掛了 5 張/);
+  for (var i = 0; i < 5; i++) C.postNotice(s, J1, { need: '公告' + i, cap: 3 }, T0);
+  throws(function () { C.postNotice(s, J1, { need: '第六張', cap: 3 }, T0); }, /已經掛了 5 張/);
   var L = C.postLongNeed(s, J1, { need: '修水龍頭' }, T0);
   assert.ok(L.longTerm && L.untilDay == null && L.confirmedDay === C.dayNum(T0) && L.give.length === 0 && L.cap >= 2, '公告掛滿 5 張還能寫長期需要：沒有期限、確認是今天');
   for (var k = 1; k < 10; k++) C.postLongNeed(s, J1, { need: '長期' + k }, T0);
@@ -2320,7 +2322,7 @@ ok('長期需要（2026-12-13，草稿十六）：寫在角色上、不算 5 張
   throws(function () { C.confirmNeed(s, J2, L.id, T0); }, /只有寫的人能確認/);
   C.confirmNeed(s, J1, L.id, T0 + 40 * DAY); assert.ok(!C.staleNeed(L, T0 + 41 * DAY), '按還需要：不過時了');
   C.setNotice(s, J1, L.id, { need: '修水龍頭和馬桶' }); assert.strictEqual(L.need, '修水龍頭和馬桶');
-  var pn = C.postNotice(s, J1, { need: '一首歌', give: ['x'], cap: 3 }, T0 + 40 * DAY);
+  var pn = C.postNotice(s, J1, { need: '一首歌', cap: 3 }, T0 + 40 * DAY);
   throws(function () { C.setNotice(s, J1, pn.id, { need: 'x' }); }, /撤掉重掛/);
   var nd = C.needsOfChar(s, J1 + '-1', T0 + 41 * DAY); assert.deepStrictEqual([nd.notices.map(function (n) { return n.need; }), nd.long.map(function (x) { return x.notice.need; })], [['一首歌'], ['修水龍頭和馬桶']], '資源表那一塊：公告的需要、長期需要');
   var sr = C.search(s, J2, { kw: '水龍頭', mode: 'give' }, T0 + 41 * DAY); assert.ok(sr.notices.some(function (x) { return x.notice.id === L.id && x.long; }), '我能給：查得到長期需要');
@@ -2328,8 +2330,8 @@ ok('長期需要（2026-12-13，草稿十六）：寫在角色上、不算 5 張
   // 接到長期需要的可以給下面：從甲整張資源表選（空的不算）
   assert.ok(C.giveChoices(s, L, T0).map(function (x) { return x.id; }).indexOf('x') >= 0 && C.giveChoices(s, L, T0).every(function (x) { return x.id !== E; }), '可以給：整張資源表（空的不算）');
   // 接成一圈：乙接到甲的長期需要下面（乙給甲 p），甲接到乙的需要下面（甲給乙 x）
-  var lb = C.linkNotice(s, J2, L.id, { side: 'need', give: ['p'], need: '一首歌' }, T0 + 41 * DAY);
-  var la = C.linkNotice(s, J1, lb.notice.id, { side: 'need', give: ['x'], need: '謝謝' }, T0 + 41 * DAY + 1);
+  var lb = C.linkNotice(s, J2, L.id, { side: 'need', item: 'p', need: '一首歌' }, T0 + 41 * DAY);
+  var la = C.linkNotice(s, J1, lb.notice.id, { side: 'need', item: 'x', need: '謝謝' }, T0 + 41 * DAY + 1);
   var c = la.circle; assert.ok(c && c.status === 'open' && c.members.length === 2, '接成一圈');
   var slot = C.openCircleSlot(s, J1, c.id, T0 + 41 * DAY + 600e6, T0 + 41 * DAY); C.bookCircle(s, J2, c.id, T0 + 41 * DAY + 10);
   C.judge(s, T0 + 41 * DAY + 600e6);
