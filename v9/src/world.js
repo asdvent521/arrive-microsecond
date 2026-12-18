@@ -157,6 +157,10 @@ var WORLD = (function () {
     put(fut, new T.MeshBasicMaterial({ map: dashed(), transparent: true, opacity: 0.95, depthWrite: false }), 'future');
     var mk = inst(new T.BoxGeometry(BS * 0.36, BS * 0.36, 0.02), new T.MeshBasicMaterial({ color: '#2B2520' }), mark.length, 'mark');
     mark.forEach(function (b, i) { var p = brickPos(b._p, b.g); setM(mk, i, { x: p.x, y: p.y, z: p.z + BD / 2 + 0.011 }); }); mk.instanceMatrix.needsUpdate = true; counts.mark = mark.length;
+    // 人情鏈收下那天（送的、收的兩邊都算）：磚的右上角另一個小記號，不改顏色（2026-12-16）；蓋著的、還沒到的不畫
+    var fav = view.bricks.filter(function (b) { return b._p && !closed && b.favor && !b.future && !b.cover; });
+    var fk = inst(new T.BoxGeometry(BS * 0.24, BS * 0.24, 0.02), new T.MeshBasicMaterial({ color: '#9C4450' }), fav.length, 'favor');
+    fav.forEach(function (b, i) { var p = brickPos(b._p, b.g); setM(fk, i, { x: p.x + BS * 0.3, y: p.y + BS * 0.3, z: p.z + BD / 2 + 0.012 }); }); fk.instanceMatrix.needsUpdate = true; counts.favor = fav.length;
     view.bricks.forEach(function (b) { delete b._p; });
     counts.cal = bodies.length;
   }
