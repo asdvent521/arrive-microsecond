@@ -597,7 +597,7 @@ var SHEETS = (function () {
 
   /* ---------- 更多 ---------- */
   function morePage() {
-    var trs = MORE.map(function (x) { return '<tr data-row data-id="' + x[0] + '"' + rowH(12) + '><td class="k"><b>' + esc(x[1]) + '</b></td><td>' + esc(x[2]) + '</td><td>' + btn('open', '打開', ' data-s="' + x[0] + '"', 'o') + '</td></tr>'; }).join('');
+    var trs = MORE.map(function (x) { return '<tr data-row data-id="' + x[0] + '"' + rowH(10.4) + '><td class="k"><b>' + esc(x[1]) + '</b></td><td>' + esc(x[2]) + '</td><td>' + btn('open', '打開', ' data-s="' + x[0] + '"', 'o') + '</td></tr>'; }).join('');
     return page('more', '更多', '進階的都收在這裡；每一項打開也是一張同樣樣子的紙', '', '<table>' + cols([22, 60, 18]) + th([['功能'], ['做什麼'], ['']]) + '<tbody>' + trs + '</tbody></table>', '每天最多給幾樣、能量模式、條件、家規、一起成交、打招呼密鑰不在新手教學裡，不設也能換；第一次打開那一張，上面會有一行說明。');
   }
   function back() { return btn('open', '‹ 更多', ' data-s="more"', 'o') + '　'; }

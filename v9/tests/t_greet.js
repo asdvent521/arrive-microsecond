@@ -55,7 +55,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var gn = await H.ev("APP.state().dockings.filter(function(x){return x.greet&&x.traded;}).length"); assert(gn === 3, '密鑰換了三次（' + gn + '）');
   // 6. 固定約：成交結果裡兩邊都勾
   await H.becomeMe(J1);
-  var sid = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+1.5e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
+  var sid = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+1.5e6,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
   await pg.waitForFunction("!document.getElementById('pop').hidden && document.querySelector('#popBody [data-daily]')", null, { timeout: 15000 });
   await H.click('#popBody [data-daily]');
   var did = await H.ev("document.querySelector('#popBody [data-daily]').dataset.daily");

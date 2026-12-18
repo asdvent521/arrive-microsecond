@@ -15,7 +15,7 @@ var J1 = '00000000001', J2 = '00000000002', J5 = '00000000005';
   await H.ev("(function(){var S=APP.state();S.acceptances=S.acceptances.filter(function(a){return a.who!=='" + J1 + "'&&!(a.who==='" + J2 + "'&&a.of.indexOf('" + J1 + "')===0);});APP.changed();})()");
   assert((await H.ev("CORE.acceptState(APP.state(),'" + J1 + "','" + J2 + "-1',APP.now())")) === 'none' && (await H.ev("CORE.acceptState(APP.state(),'" + J2 + "','" + J1 + "-1',APP.now())")) === 'none', '我還沒接受阿澄的規則，阿澄也還沒接受我的');
   // 1. 他主動（2026-12-03：沒人出價，來約的人主動）：我開時段、阿澄來約、我選他的改履歷、他選我的陪跑 → 阿澄是主動方
-  var mk = async function (sec) { return H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J1 + "',t+" + sec + "e6,1,null,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2a']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1a']);APP.changed();return s.id;})()"); };
+  var mk = async function (sec) { return H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J1 + "',t+" + sec + "e6,1,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2a']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1a']);APP.changed();return s.id;})()"); };
   var s1 = await mk(180); await H.nav('log');
   assert((await leadOn(s1, J2)) === '他' && (await rowText(s1, J2)).indexOf('看規則・接受') >= 0 && (await H.ev("(function(){var tr=" + H.entryRow(s1, J2) + ";return getComputedStyle(tr.querySelector('[data-act=seeRules]')).color;})()")) === 'rgb(162, 57, 43)', '他主動：主動那一格圈「他」，紅字「看規則・接受」');
   assert((await H.ev("document.querySelector('#tmain .remind').textContent")).indexOf('有一筆要你先接受 阿澄 的規則') >= 0, '事件簿最上面提醒：有一筆要你先接受阿澄的規則');
@@ -56,14 +56,14 @@ var J1 = '00000000001', J2 = '00000000002', J5 = '00000000005';
   await H.finger("function(){ return [...document.querySelectorAll('#tmain table')][1].querySelector('[data-act=\"problem\"]'); }", '背包的出問題'); await H.popOk('清掉');
   assert((await H.ev("APP.state().holds.find(function(h){return h.id==='" + hid + "';}).problem")) === '', '清掉了');
   // 4. 我主動：阿澄開時段、我來約、他選我的早餐、我選他的試聽 → 沒人出價，來約的我主動；阿澄還沒接受我的 → 「照我的規則・等他接受」→ 不成交；換人替他接受 → 成交
-  var mk2 = async function (sec) { return H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+" + sec + "e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2c']);APP.changed();return s.id;})()"); };
+  var mk2 = async function (sec) { return H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+" + sec + "e6,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2c']);APP.changed();return s.id;})()"); };
   var s3 = await mk2(180); await H.nav('log');
   assert((await leadOn(s3, J2)) === '我' && (await rowText(s3, J2)).indexOf('照我的規則・等他接受') >= 0 && !(await H.ev("!!document.querySelector('#tmain .remind')")), '我主動：圈「我」、照我的規則・等他接受；不用提醒我接受');
   await H.soon(s3, 3); await waitTraded(s3); await pg.waitForTimeout(400);
   assert((await H.popOpen()) && (await H.popBody()).indexOf('和 阿澄 不成立：他還沒接受你的規則') >= 0, '他沒接受：不成交，原因「他還沒接受你的規則」'); await H.popOk();
   await H.becomeMe(J2); await H.nav('log');
   assert((await rowText(s3, J1)).indexOf('你還沒接受') >= 0 && (await leadOn(s3, J1)) === '他', '阿澄那邊：你還沒接受 我（瓦斯・鍋） 的規則、主動圈「他」');
-  var s4 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+180e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2c']);APP.changed();return s.id;})()"); await H.nav('log');
+  var s4 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+180e6,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2c']);APP.changed();return s.id;})()"); await H.nav('log');
   assert((await H.ev("document.querySelector('#tmain .remind').textContent")).indexOf('有一筆要你先接受 我（瓦斯・鍋） 的規則') >= 0, '阿澄的事件簿最上面：有一筆要你先接受我的規則');
   await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"goLog\"]'); }", '去看'); assert((await H.ev("(function(){var tr=" + H.entryRow(s4, J1) + ";return tr&&tr.classList.contains('flash');})()")), '點了捲到那一行');
   await H.finger("function(){ var tr=" + H.entryRow(s4, J1) + "; return tr.querySelector('[data-act=\"seeRules\"]'); }", '看規則・接受'); assert((await H.popBody()).indexOf('東西當面交；送不到或壞了，改天補一次') >= 0, '看得到我的出問題怎麼辦'); await H.popOk('接受');
@@ -75,13 +75,13 @@ var J1 = '00000000001', J2 = '00000000002', J5 = '00000000005';
   assert((await rowText(s4, J2)).indexOf('成交') >= 0 && (await leadOn(s4, J2)) === '我', '那一行成交、主動圈「我」');
   // 5. 空的不用交、不進背包：約阿明，我選他的空的、他選我的早餐（陪跑只有一份，第 1 段換走了）
   var h0 = await H.ev("APP.state().holds.filter(function(h){return h.holder==='" + J1 + "';}).length");
-  var s5 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J5 + "',t+3e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J5 + "',['r5b']);CORE.setWants(S,s.id,'" + J5 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
+  var s5 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J5 + "',t+3e6,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J5 + "',['r5b']);CORE.setWants(S,s.id,'" + J5 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
   await waitTraded(s5); await pg.waitForTimeout(400);
   assert((await H.popOpen()) && (await H.popBody()).indexOf('我收到：阿明的空的（不用交）') >= 0 && (await H.popBody()).indexOf('空的不用交、不用兌現') >= 0, '收到空的：寫不用交、不用兌現'); await H.popOk();
   var c5 = await H.ev("Array.from(" + H.entryRow(s5, J5) + ".querySelectorAll('td')).map(function(td){return td.textContent.trim();})");
   assert(c5[3].indexOf('不用交') >= 0 && c5[8] === '不用交' && (await H.ev("APP.state().holds.filter(function(h){return h.holder==='" + J1 + "';}).length")) === h0, '那一行我收到寫不用交、兌現那格寫不用交；背包沒多一筆');
   // 6. 出價到小數點後 6 位（2026-12-03 起資源表不寫價錢）：50.5、199.999999 顯示對，7 位擋下來；格子不擠出去
-  var s6 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J1 + "',t+600e6,1,null,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);APP.changed();return s.id;})()");
+  var s6 = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J1 + "',t+600e6,1,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);APP.changed();return s.id;})()");
   await H.nav('log'); await pg.waitForTimeout(200);
   var ofp = function (side) { return "#popBody input.ofp[data-side=\"" + side + "\"][data-id=\"" + (side === 'g' ? 'r1b' : 'r2b') + "\"]"; };
   var typeIn = async function (sel, v) { await pg.evaluate(function (a) { var el = document.querySelector(a[0]); el.value = a[1]; el.dispatchEvent(new Event('input', { bubbles: true })); }, [sel, v]); };

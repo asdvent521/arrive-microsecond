@@ -1,5 +1,5 @@
 // 能量之家：一打開這個月那塊日曆在畫面中間附近（轉橫、直放）；轉到背面、拉遠以後按「看日曆」鏡頭轉回來、資料沒變；日曆上的磚數對；拖著轉、兩指縮放、滾輪縮放真的有變；
-// 點日曆上的磚跳出那天；點預告框上的虛線磚跳出那天；點門、「進門」到他的表格世界；序號框和隨機（不會跳到自己）；3D 用不了時顯示日曆；
+// 點日曆上的磚跳出那天；點預告框上的虛線磚跳出那天；點門、「進門」到他的表格世界；序號框（沒有骰子）；3D 用不了時顯示日曆；
 // 滿滿一面日曆加地皮塞滿一個畫面的繪製次數不超過 50；成交那一刻開著能量之家：白光，今天那塊磚亮起來。
 // node v9/tests/t_house.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path'), fs = require('fs');
@@ -62,7 +62,7 @@ var FIND = "(function(kind){var v=HOUSE.data(),list=v.bricks.filter(function(b){
   if (cday != null) { await H.tap3d({ day: cday }, '蓋布的磚'); assert((await H.popBody()).indexOf('筆蓋著') >= 0, '點蓋布的磚：寫還有幾筆蓋著'); await H.popOk(); }
   // 4b. 預告框：下個月約好的那天是框上的虛線磚，點得開
   var nextMonth = await H.ev("(function(){var v=HOUSE.data();return CORE.monthFirstDay(v.born,v.cal.blocks.length);})()");
-  await H.ev("(function(){var S=APP.state(),t=APP.now(),at=" + nextMonth + "*86400000*1000+40e9;var s=CORE.addSlot(S,'" + J2 + "',at,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);APP.changed();})()"); await pg.waitForTimeout(300);
+  await H.ev("(function(){var S=APP.state(),t=APP.now(),at=" + nextMonth + "*86400000*1000+40e9;var s=CORE.addSlot(S,'" + J2 + "',at,1,t);CORE.book(S,'" + J1 + "',s.id,t);APP.changed();})()"); await pg.waitForTimeout(300);
   assert((await H.ev("WORLD.info().future")) === 1 && (await H.ev("HOUSE.data().cal.preview")) !== null, '下個月約好了：預告框上一塊虛線磚');
   await H.ev("WORLD.setCamera({target:(function(){var p=HOUSE.data().cal.preview.pos;return [p[0]+1,p[1]+1,1];})(),theta:0,phi:1.4,dist:5});WORLD.renderNow()"); await pg.waitForTimeout(200);
   await H.tap3d({ day: nextMonth }, '預告框上的虛線磚');
@@ -76,14 +76,15 @@ var FIND = "(function(kind){var v=HOUSE.data(),list=v.bricks.filter(function(b){
   // 他的那張紙下面有「看他的能量之家」
   await H.clickText('看他的能量之家', '#tmain'); await pg.waitForTimeout(400);
   assert(!(await H.ev("document.getElementById('view-house').hidden")) && (await H.ev("WORLD.info().serial")) === J2, '他的那張紙下面「看他的能量之家」');
-  // 6. 骰子＋去：到一間還在玩、不是自己的能量之家；回我的表格世界
-  var ok6 = true; for (var i = 0; i < 10; i++) { await H.hclick('#hDice'); await pg.waitForTimeout(100); await H.hclick('#hSerialGo'); await pg.waitForTimeout(150); var w = await H.ev("WORLD.info().serial"); if (!w || w === J1) ok6 = false; }
-  assert(ok6, '骰子再按「去」10 次，都到不是自己的能量之家');
+  // 6. 那一列沒有骰子（2026-12-18 拿掉）；序號框打別人的序號按「去」：到他的能量之家；回我的表格世界
+  assert((await H.ev("!document.getElementById('hDice') && !document.getElementById('diceBtn')")), '序號框旁邊沒有骰子（找陌生人改用滑卡片）');
+  var ok6 = true; for (var code of ['J3', 'J5', 'J2']) { await H.houseSerial(code); var w = await H.ev("WORLD.info().serial"); if (w !== '0000000000' + code.slice(1)) ok6 = false; }
+  assert(ok6, '序號框打 J3、J5、J2 再按「去」，都到他的能量之家');
   await H.hclick('#hBack'); assert((await H.ev("document.getElementById('view-house').hidden")) && (await H.ev("SHEETS.ui.other")) === null, '「回我的表格世界」');
   // 7. 成交那一刻開著自己的能量之家：白光一閃，今天那塊磚亮起來
   await H.nav('house'); await H.clickText('去我的能量之家', '#tmain'); await pg.waitForTimeout(400);
   var litBefore = await H.ev("WORLD.info().colored");
-  var sid = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+3e6,1,null,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
+  var sid = await H.ev("(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+3e6,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);APP.changed();return s.id;})()");
   assert((await H.ev("WORLD.info().future + WORLD.info().bricks")) >= 1, '約好了：今天有一筆預約');
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
   await pg.waitForFunction("CORE.slotOf(APP.state(),'" + sid + "').slot.judged", null, { timeout: 15000 }); await pg.waitForTimeout(500);

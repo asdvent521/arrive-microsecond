@@ -3,7 +3,7 @@
 // node v9/tests/t_present.js <test9.html>
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002';
-var SLOT = function (sec) { return "(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+" + sec + "e6,1,null,t);APP.changed();return s.id;})()"; };
+var SLOT = function (sec) { return "(function(){var S=APP.state(),t=APP.now();var s=CORE.addSlot(S,'" + J2 + "',t+" + sec + "e6,1,t);APP.changed();return s.id;})()"; };
 var WANTS = function (id) { return "(function(){var S=APP.state();CORE.setWants(S,'" + id + "','" + J1 + "','" + J2 + "',['r2b']);CORE.setWants(S,'" + id + "','" + J2 + "','" + J1 + "',['r1b']);APP.changed();})()"; };
 (async function () {
   var H = await lib.open(process.argv[2]), pg = H.pg;

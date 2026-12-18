@@ -10,12 +10,12 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   // 還沒換過：空的
   await H.ev("APP.goTable(null,'more')"); await H.nav('map');
   assert((await H.sheetName()) === 'map' && (await H.main()).indexOf('還沒跟人換過') >= 0 && (await H.ev("document.querySelectorAll('#map .mnode[data-i]').length")) === 0, '更多 → 交換關係：還沒換過就寫還沒跟人換過');
-  // 關係：跟阿澄換過兩次（早餐換改履歷、陪跑換諮詢）加固定約、三天後也約了；跟小樂換過一次、兩天後約了；跟阿明在一圈裡；跟引路人的教學不算
-  await H.ev("(function(){var S=APP.state(),t=APP.now(),dn=CORE.dayNum(t);function dock(o,a,b,gA,gB,daysAgo){S.dockings.push({id:'dk'+Math.random().toString(36).slice(2),slot:'x',atUs:t-daysAgo*CORE.DAY_US,a:'" + J1 + "',b:o,tutorial:o==='" + J4 + "',how:'',ok:true,traded:true,reason:null,gaveA:a,gaveB:b,itemsA:gA.map(function(n){return {id:n,name:n,price:a};}),itemsB:gB.map(function(n){return {id:n,name:n,price:b};}),failA:null,failB:null,noteA:null,noteB:null});}" +
-    "dock('" + J2 + "',100,100,['早餐一頓'],['改履歷'],5);dock('" + J2 + "',60,90,['陪跑一小時'],['一小時諮詢'],2);dock('" + J3 + "',100,10,['早餐一頓'],['借一本書'],9);dock('" + J4 + "',0,0,['空的'],['空的'],1);" +
+  // 關係：跟阿澄換過兩次（早餐換改履歷、陪跑換諮詢）加固定約、三天後也約了；跟小樂換過一次、兩天後約了（約了就是會到，不用先接受誰的規則）；跟阿明在一圈裡；跟引路人的教學不算
+  await H.ev("(function(){var S=APP.state(),t=APP.now(),dn=CORE.dayNum(t);function dock(o,gA,gB,daysAgo){S.dockings.push({id:'dk'+Math.random().toString(36).slice(2),slot:'x',atUs:t-daysAgo*CORE.DAY_US,a:'" + J1 + "',b:o,tutorial:o==='" + J4 + "',how:'',traded:true,reason:null,itemsA:gA.map(function(n){return {id:n,name:n,empty:n==='空的'};}),itemsB:gB.map(function(n){return {id:n,name:n,empty:n==='空的'};}),noteA:null,noteB:null});}" +
+    "dock('" + J2 + "',['早餐一頓'],['改履歷'],5);dock('" + J2 + "',['陪跑一小時'],['一小時諮詢'],2);dock('" + J3 + "',['早餐一頓'],['借一本書'],9);dock('" + J4 + "',['空的'],['空的'],1);" +
     "S.standings.push({id:'sd1',a:'" + J1 + "',b:'" + J2 + "',tod:19*3600e6,itemsA:['r1a'],itemsB:['r2b'],fromDay:dn,lastDay:dn,active:true});" +
-    "CORE.accept(S,'" + J1 + "','" + J3 + "',t);var sB=CORE.addSlot(S,'" + J3 + "',t+2*CORE.DAY_US,1,null,t);CORE.book(S,'" + J1 + "',sB.id,t);var sC=CORE.addSlot(S,'" + J2 + "',t+3*CORE.DAY_US,1,null,t);CORE.book(S,'" + J1 + "',sC.id,t);" +
-    "var nt=CORE.postNotice(S,'" + J1 + "',{need:'想要有人陪跑',give:['r1b'],cap:3},t);var l5=CORE.linkNotice(S,'" + J5 + "',nt.id,{side:'need',give:['r5a'],need:'想吃早餐'},t+1);CORE.linkNotice(S,'" + J1 + "',l5.notice.id,{side:'need',give:['r1b'],need:'想要有人陪跑'},t+2);APP.changed();})()");
+    "var sB=CORE.addSlot(S,'" + J3 + "',t+2*CORE.DAY_US,1,t);CORE.book(S,'" + J1 + "',sB.id,t);var sC=CORE.addSlot(S,'" + J2 + "',t+3*CORE.DAY_US,1,t);CORE.book(S,'" + J1 + "',sC.id,t);" +
+    "var nt=CORE.postNotice(S,'" + J1 + "',{need:'想要有人陪跑',cap:3},t);var l5=CORE.linkNotice(S,'" + J5 + "',nt.id,{side:'need',item:'r5a',need:'想吃早餐'},t+1);CORE.linkNotice(S,'" + J1 + "',l5.notice.id,{side:'need',item:'r1b',need:'想要有人陪跑'},t+2);APP.changed();})()");
   await H.ev("APP.goTable(null,'more')"); await H.nav('map');
   var n = await H.ev("document.querySelectorAll('#map .mnode[data-i]').length"), lines = await H.ev("Array.from(document.querySelectorAll('#mapSvg line')).map(function(l){return l.getAttribute('class');})");
   assert(n === 3 && (await pg.textContent('#mapMe')) === '你' && lines.length === 3, '中間是你，線連到三個人（引路人的教學不算）：' + n + ' 個、' + lines.length + ' 條線');
@@ -40,7 +40,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   await H.ev("APP.goTable(null,'more')"); await H.nav('map'); await H.finger("function(){ return " + nodeOf(J2) + "; }", '阿澄'); await H.finger("function(){ return document.querySelector('#mapCard [data-act=\"visit\"]'); }", '到他的資源表');
   assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('阿澄') >= 0, '到他的資源表'); await H.clickText('回我自己', '#tother');
   // 表：有關係的在上面、只換過的在下面灰色
-  await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=6;i<=22;i++){var sr='0000000000'+(i<10?'0'+i:i);sr=('00000000000'+i).slice(-11);CORE.createRole(S,{serial:sr,name:'人'+i,dailyPoints:100,rules:{},resources:[{id:'e'+i,name:'空的',price:0,avail:3}]},t-10*CORE.DAY_US);S.dockings.push({id:'dkp'+i,slot:'x',atUs:t-(i+5)*CORE.DAY_US,a:'" + J1 + "',b:sr,tutorial:false,how:'',ok:true,traded:true,reason:null,gaveA:0,gaveB:0,itemsA:[{id:'e1',name:'空的',price:0}],itemsB:[{id:'e'+i,name:'空的',price:0}],failA:null,failB:null,noteA:null,noteB:null});}APP.changed();})()");
+  await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=6;i<=22;i++){var sr='0000000000'+(i<10?'0'+i:i);sr=('00000000000'+i).slice(-11);CORE.createRole(S,{serial:sr,name:'人'+i,rules:{},resources:[]},t-10*CORE.DAY_US);S.dockings.push({id:'dkp'+i,slot:'x',atUs:t-(i+5)*CORE.DAY_US,a:'" + J1 + "',b:sr,tutorial:false,how:'',traded:true,reason:null,itemsA:[{id:'empty',name:'空的',empty:true}],itemsB:[{id:'empty',name:'空的',empty:true}],noteA:null,noteB:null});}APP.changed();})()");
   await H.ev("APP.goTable(null,'more')"); await H.nav('map');
   var total = await H.ev("CORE.relations(APP.state(),APP.me().serial,APP.now()).length");
   assert(total === 20 && (await H.ev("document.querySelectorAll('#map .mnode[data-i]').length")) === 12 && (await pg.textContent('#map .mmore')) === '還有 8 人', '20 個人：圖上畫 12 個（有關係的 3 個全畫，再補最近換過的），其他收在「還有 8 人」');

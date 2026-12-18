@@ -34,7 +34,7 @@ var J1 = '00000000001', J5 = '00000000005';
   // 5. 阿明 J5-2 的規則表：家規頁那一行、沒有家規網站和驗證碼；打開編輯
   await H.ev("APP.useChar('" + J5 + "-2')"); await H.nav('rules'); await pg.waitForTimeout(200);
   m = await H.main();
-  assert(m.indexOf('家規頁') >= 0 && m.indexOf('有問答題') >= 0 && m.indexOf('家規網站') < 0 && m.indexOf('驗證碼') < 0 && m.indexOf('能量模式') >= 0, '規則表：家規頁、能量模式；沒有家規網站和驗證碼');
+  assert(m.indexOf('家規頁') >= 0 && m.indexOf('有問答題') >= 0 && m.indexOf('家規網站') < 0 && m.indexOf('驗證碼') < 0 && (await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).map(function(t){return t.dataset.id;}).join()")) === 'problem,village,gpage', '規則表只有三行：出問題怎麼辦、家規、家規頁（有問答題）；沒有家規網站和驗證碼，能量模式和條件搬到更多、條件關著就沒有對接條件那幾格');
   await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"gpage\"] [data-act=\"open\"]'); }", '改家規頁');
   m = await H.main();
   assert(await H.sheetName() === 'gpage' && m.indexOf('別人看到的樣子') >= 0 && await H.ev("document.querySelectorAll('#tmain [data-act=\"gDel\"]').length") === 4, '家規頁編輯：4 塊、看得到別人看到的樣子');
