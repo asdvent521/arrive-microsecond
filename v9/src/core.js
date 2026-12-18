@@ -352,6 +352,8 @@ var CORE = (function () {
   // 畫面上那一樣東西交什麼：空的＝不用交；寫了能量＝約 X 大卡；舊的只寫了交＝交：…
   function deliverText(x) { return isEmptyItem(x) ? '不用交' : hasEnergy(x) ? '約 ' + fmtKcal(kcalOf(x)) + ' 大卡' : x.deliver ? '交：' + x.deliver : '（還沒寫能量）'; }
   function energyDetail(x) { return hasEnergy(x) ? '用上 ' + fmtKcal(x.eUse || 0) + '＋拿過來 ' + fmtKcal(x.eBring || 0) : ''; }
+  // 畫面和紀錄上一樣東西旁邊那一小行：「空的」寫不用交；能量模式打開的寫大卡；舊存檔留著的「交：…」照寫；能量模式關著的什麼都不寫（2026-12-14：關著不寫大卡）
+  function energyNote(v, x) { return isEmptyItem(x) ? '不用交' : v && v.emode && hasEnergy(x) ? deliverText(x) : x.deliver ? '交：' + x.deliver : ''; }
   // loose：讀舊存檔，沒寫能量的留著標 needsEnergy（那一行標「要寫能量」，補好以前別人選不到）
   // noKind：舊存檔沒勾種類的那一行照留（改別的欄位也不擋）；新加的、改種類的一定要勾
   function cleanRes(x, loose, noKind, emode) {
@@ -882,7 +884,7 @@ var CORE = (function () {
     if (!ids.length) return { ok: false, selected: true, count: 0, given: 0, items: [], reason: note, note: note };
     var given = 0, count = {};
     ids.forEach(function (id) { if (isEmptyItem(resourceOf(v, id))) return; given += 1; count[id] = (count[id] || 0) + 1; });
-    var out = { ok: false, selected: true, count: ids.length, given: given, items: ids.map(function (id) { var x = resourceOf(v, id), e = isEmptyItem(x); return { id: id, name: x.name, kind: x.kind || '', keepDays: x.keepDays, deliver: x.deliver || '', energy: e ? '' : deliverText(x), kcal: kcalOf(x), empty: e }; }), reason: null, note: note };
+    var out = { ok: false, selected: true, count: ids.length, given: given, items: ids.map(function (id) { var x = resourceOf(v, id), e = isEmptyItem(x); return { id: id, name: x.name, kind: x.kind || '', keepDays: x.keepDays, deliver: x.deliver || '', energy: e || !v.emode || !hasEnergy(x) ? '' : deliverText(x), kcal: v.emode ? kcalOf(x) : null, empty: e }; }), reason: null, note: note };
     var left = remainingToday(state, g, atUs);
     if (given > left) { out.full = true; out.reason = g.name + ' 今天已經給滿了（每天最多給 ' + dailyMax(g, atUs) + ' 樣，還能給 ' + left + ' 樣，這一筆要給 ' + given + ' 樣）'; return out; }
     var short = Object.keys(count).filter(function (id) { return stockOf(gc, id).avail < count[id]; });
@@ -1753,13 +1755,13 @@ var CORE = (function () {
     var d = dockingOf(state, v.docking), fx = charOf(state, v.fromRole), giver = roleOf(state, v.from), why = null;
     if (!d || !giver || !fx) why = '他那個角色已經收掉了';
     else {
-      var x = resourceOf(version(fx.char, atUs), v.item);
+      var fv = version(fx.char, atUs), x = resourceOf(fv, v.item);
       if (!x || x.needsEnergy || isEmptyItem(x)) why = '「' + v.name + '」已經不在他的資源表上了';
       else if (remainingToday(state, giver, atUs) < 1) why = giver.name + ' 今天已經給滿了，改天再收';
       else if (stockOf(fx.char, v.item).avail < 1) why = '「' + x.name + '」現在沒貨，等他補了再收';
     }
     if (why) { v.fail = why; return { ok: false, reason: why, favor: v, hold: null }; }
-    var it = { id: x.id, name: x.name, kind: x.kind || '', keepDays: x.keepDays, deliver: x.deliver || '', energy: deliverText(x), kcal: kcalOf(x), empty: false };
+    var it = { id: x.id, name: x.name, kind: x.kind || '', keepDays: x.keepDays, deliver: x.deliver || '', energy: fv.emode && hasEnergy(x) ? deliverText(x) : '', kcal: fv.emode ? kcalOf(x) : null, empty: false };
     var h = hold(state, v.from, v.to, it, d, atUs, { favor: v.id, because: v.because || null });
     v.status = 'accepted'; v.doneAt = atUs; v.hold = h.id; v.name = x.name; v.fail = null;
     state.records.push({ kind: 'favor', at: atUs, text: abbrev(v.from) + ' 送 ' + abbrev(v.to) + '「' + x.name + '」' + (v.because ? '（因為「' + v.because + '」）' : '（回送）') + '，' + abbrev(v.to) + ' 收下了' });
@@ -2391,7 +2393,7 @@ var CORE = (function () {
       return out;
     });
     return { closed: false, day: day, label: dayLabel(day), owner: { serial: r.serial, name: r.name }, mine: viewer === ownerSerial, entries: rows, covered: es.length - vis.length,
-      rules: v ? { cond: !!v.cond, conditions: v.cond ? v.rules.conditions.map(condText) : [], problem: v.rules.problem || '', village: v.rules.village, site: v.rules.site || '' } : { cond: false, conditions: [], problem: '', village: '', site: '' }, resources: v ? v.resources.map(function (x) { return { name: x.name, keepDays: x.keepDays, def: x.def, deliver: deliverText(x), energy: energyDetail(x), empty: isEmptyItem(x) }; }) : [] };
+      rules: v ? { cond: !!v.cond, conditions: v.cond ? v.rules.conditions.map(condText) : [], problem: v.rules.problem || '', village: v.rules.village, site: v.rules.site || '' } : { cond: false, conditions: [], problem: '', village: '', site: '' }, resources: v ? v.resources.map(function (x) { return { name: x.name, keepDays: x.keepDays, def: x.def, deliver: energyNote(v, x), energy: v.emode ? energyDetail(x) : '', empty: isEmptyItem(x) }; }) : [] };
   }
   // 從舊存檔（第 1 輪）的對接紀錄、時段補出每一筆（每一筆公開，引路人的教學那一邊全藏）
   function buildEntries(state) {
@@ -2918,7 +2920,7 @@ var CORE = (function () {
     VILLAGE_CELL: VILLAGE_CELL, villagesOf: villagesOf, villageOf: villageOf, neighborsOf: neighborsOf, freeSpots: freeSpots, suggestedSpot: suggestedSpot, spotProblem: spotProblem, inviteNeighbor: inviteNeighbor, applyVillage: applyVillage, approveVillage: approveVillage, rejectVillage: rejectVillage, joinVillage: joinVillage, moveHouse: moveHouse, leaveVillage: leaveVillage, askLeave: askLeave, villageInfo: villageInfo, myInvites: myInvites, viewVillage: viewVillage, cleanVillages: cleanVillages, connected: connected,
     freshTutorial: freshTutorial, cleanTutorial: cleanTutorial, relations: relations,
     foodAvail: foodAvail, foodSupply: foodSupply, FOOD_FAIL: FOOD_FAIL, nameWith: nameWith, nameOf: nameOf,
-    CHAR_MAX: CHAR_MAX, BG_MAX: BG_MAX, charId: charId, isCharId: isCharId, partyOf: pk, selfPair: selfPair, serialOfChar: serialOfChar, abbrevChar: abbrevChar, expandChar: expandChar, charsOf: charsOf, firstChar: firstChar, curChar: curChar, setCur: setCur, charOf: charOf, pickChar: pickChar, cleanBg: cleanBg, cleanTool: cleanTool, bgText: bgText, bgOf: bgOf, setBg: setBg, openChar: openChar, closeChar: closeChar, charBlockers: charBlockers, isEmptyItem: isEmptyItem, EMPTY_ID: EMPTY_ID, EMPTY_NAME: EMPTY_NAME, EMPTY_DEF: EMPTY_DEF, emptyRow: emptyRow, deliverText: deliverText, hasEnergy: hasEnergy, kcalOf: kcalOf, fmtKcal: fmtKcal, energyDetail: energyDetail, ENERGY_MAX: ENERGY_MAX, emptyOf: emptyOf, DELIVER_MAX: DELIVER_MAX, PROBLEM_MAX: PROBLEM_MAX, PROBLEM_DEFAULT: PROBLEM_DEFAULT, noticeChar: noticeChar, findChar: findChar,
+    CHAR_MAX: CHAR_MAX, BG_MAX: BG_MAX, charId: charId, isCharId: isCharId, partyOf: pk, selfPair: selfPair, serialOfChar: serialOfChar, abbrevChar: abbrevChar, expandChar: expandChar, charsOf: charsOf, firstChar: firstChar, curChar: curChar, setCur: setCur, charOf: charOf, pickChar: pickChar, cleanBg: cleanBg, cleanTool: cleanTool, bgText: bgText, bgOf: bgOf, setBg: setBg, openChar: openChar, closeChar: closeChar, charBlockers: charBlockers, isEmptyItem: isEmptyItem, EMPTY_ID: EMPTY_ID, EMPTY_NAME: EMPTY_NAME, EMPTY_DEF: EMPTY_DEF, emptyRow: emptyRow, deliverText: deliverText, energyNote: energyNote, hasEnergy: hasEnergy, kcalOf: kcalOf, fmtKcal: fmtKcal, energyDetail: energyDetail, ENERGY_MAX: ENERGY_MAX, emptyOf: emptyOf, DELIVER_MAX: DELIVER_MAX, PROBLEM_MAX: PROBLEM_MAX, PROBLEM_DEFAULT: PROBLEM_DEFAULT, noticeChar: noticeChar, findChar: findChar,
     confirmNeed: confirmNeed, staleNeed: staleNeed, needsOfChar: needsOfChar, giveChoices: giveChoices, NEED_MAX: NEED_MAX, NEED_STALE: NEED_STALE, NEED_CAP: NEED_CAP, CATS: CATS, SUBS: SUBS, BIGS: BIGS, VERBS: VERBS, TAG_MAX: TAG_MAX, inActiveCircle: inActiveCircle, chainTree: chainTree, NODE_STATUS: NODE_STATUS, catOf: catOf, classify: classify, cleanTags: cleanTags, normText: normText, matchText: matchText, matchItem: matchItem, setNotice: setNotice, VACATED_MAX: VACATED_MAX,
     circlesOf: circlesOf, noticeOf: noticeOf, edgesOf: edgesOf, linkNotice: linkNotice, chooseCircle: chooseCircle, openCircleSlot: openCircleSlot, bookCircle: bookCircle, presetCircle: presetCircle, giftChain: giftChain, linksUnder: linksUnder, chainOf: chainOf, myCircles: myCircles, doneByOf: doneByOf, ackDoneBy: ackDoneBy, dropNotice: dropNotice,
     favorsOf: favorsOf, favorChain: favorChain, favorOpen: favorOpen, favorState: favorState, favorView: favorView, sendFavor: sendFavor, withdrawFavor: withdrawFavor, answerFavor: answerFavor, favorReminders: favorReminders, favorDays: favorDays,

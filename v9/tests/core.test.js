@@ -1931,7 +1931,7 @@ ok('示範角色（第 12、13 輪）：阿澄、小樂、阿明兩個角色，�
   var tr = s.dockings.filter(function (d) { return d.traded; }); assert.ok(tr.length > 20 && tr.every(function (d) { return d.verA && d.verB && d.pickA === d.pickB && d.pickA >= 1 && (d.by === d.a || d.by === d.b) && !('lead' in d) && !('how' in d); }), '過去的紀錄都是一樣換一樣（兩邊樣數一樣多）、記照哪一版、誰約的');
   assert.ok(s.dockings.every(function (d) { return d.traded || d.fail; }) && s.entries.every(function (e) { return e.status === 'traded' || e.status === 'nodock' || e.status === 'booked'; }), '結果只有成交、沒成（沒有「錯過」）');
   assert.deepStrictEqual(s.favors.map(function (v) { return [C.nameOf(s, v.from), C.nameOf(s, v.to), v.status, !!v.hold]; }), [['小樂', '阿澄', 'accepted', true]], '過去的紀錄裡有一份收下了的人情（小樂送阿澄）');
-  assert.ok(s.holds.every(function (h) { return h.energy && h.issuerRole; }), '背包每一筆都寫能量和角色');
+  assert.ok(s.holds.length > 0 && s.holds.every(function (h) { return h.issuerRole && !!h.energy === C.emodeOn(s, h.issuerRole, h.atUs); }), '背包每一筆都記角色；能量模式打開的角色給的才寫大卡，關著的不寫（2026-12-14；示範的紀錄都是第一個角色換的，能量模式關著）');
   assert.ok(s.entries.every(function (e) { return e.roles && e.roles[e.a] && e.roles[e.b]; }), '每一筆都記兩邊的角色');
   var c = C.fresh({ history: false }); C.demoMe(c, T0); assert.strictEqual(C.bgText(cv(ch(c, J1), T0)), '瓦斯・鍋'); assert.ok(cv(ch(c, J1), T0).resources.every(function (x) { return C.isEmptyItem(x) || C.hasEnergy(x); })); assert.ok(s.roles.every(function (r) { return C.dailyMax(r, now) === 2000 && C.charsOf(r).every(function (ch1) { return cv(ch1, now).resources[0].id === E; }); }), '每個人都是預設的每天最多給 2000 樣；每張資源表第一行都是「空的」');
 });
@@ -2208,6 +2208,14 @@ ok('能量模式（2026-12-14）：照角色、明天起、預設關；關著不
   assert.strictEqual(C.nameWith(g, J1, T0 + DAY), '小明（自己・球鞋）'); var tv = C.pending(C.charOf(g, c).char, T0); assert.ok(C.resourceOf(tv, x.id).needsEnergy && !C.resourceOf(tv, e.id).needsEnergy, '打開：沒寫能量的標要寫能量，空的不用');
   throws(function () { C.addResource(g, J1, { name: '泡茶', kind: 'act' }, T0); }, /要寫能量/, '打開以後新加的要寫');
   C.setEmode(g, c, { on: false }, T0); tv = C.pending(C.charOf(g, c).char, T0); assert.ok(!tv.emode && tv.bg === '自己' && !C.resourceOf(tv, x.id).needsEnergy && C.nameWith(g, J1, T0 + DAY) === '小明', '關掉：能量源留著不刪、只是不顯示');
+  // 關著的角色：東西就算寫過大卡，成交結果、背包、那天的明細都不寫；畫面那一小行（energyNote）也不寫。打開的照寫
+  var k = blank(); C.createRole(k, { serial: J1, name: '甲', resources: [{ id: 'a', name: '一杯茶', kind: 'thing', eUse: 10, eBring: 0, avail: 3 }] }, T0); C.createRole(k, { serial: J2, name: '乙', bg: '自己', emode: true, resources: [{ id: 'b', name: '一首歌', kind: 'info', eUse: 5, eBring: 0, avail: 3 }] }, T0);
+  var kv1 = C.version(C.charOf(k, J1 + '-1').char, T0), kv2 = C.version(C.charOf(k, J2 + '-1').char, T0); assert.ok(!kv1.emode && kv2.emode);
+  assert.deepStrictEqual([C.energyNote(kv1, C.resourceOf(kv1, 'a')), C.energyNote(kv2, C.resourceOf(kv2, 'b')), C.energyNote(kv1, C.resourceOf(kv1, E)), C.energyNote(kv1, { name: '舊的', deliver: '手寫卡' })], ['', '約 5 大卡', '不用交', '交：手寫卡'], '那一小行：關著不寫、打開寫大卡、空的不用交、舊的交照寫');
+  var ks = C.addSlot(k, J1, T0 + 60e6, 1, T0); C.book(k, J2, ks.id, T0); C.setWants(k, ks.id, J2, J1, ['a']); C.setWants(k, ks.id, J1, J2, ['b']); C.judge(k, T0 + 60e6); var kd = k.dockings[0]; assert.ok(kd.traded, kd.reason);
+  assert.deepStrictEqual([kd.itemsA[0].energy, kd.itemsA[0].kcal, kd.itemsB[0].energy, kd.itemsB[0].kcal], ['', null, '約 5 大卡', 5], '成交結果：能量模式關著的那一邊不寫大卡');
+  assert.deepStrictEqual(k.holds.map(function (h) { return [h.name, h.energy]; }), [['一杯茶', ''], ['一首歌', '約 5 大卡']], '背包也一樣');
+  var kdet = C.dayDetail(k, J1, J1, C.dayNum(T0)); assert.deepStrictEqual(kdet.resources.map(function (x) { return [x.name, x.deliver, x.energy]; }), [['空的', '不用交', ''], ['一杯茶', '', '']], '那天的資源表：關著不寫大卡');
   var f = C.fresh({ history: false }); assert.deepStrictEqual(['00000000002-1', '00000000002-2', '00000000003-1', '00000000003-2', '00000000005-1', '00000000005-2', '00000000004-1'].map(function (id) { return C.emodeOn(f, id, T0); }), [false, true, false, true, false, true, false], '示範：第一個角色關、第二個開');
 });
 ok('地區（2026-12-14）：角色一個預設地區（縣市從清單選、區最多 6 個字、明天起）；東西沒寫跟角色一樣、可以一樣一樣改；只有訊息類可以不限地區；篩的時候只選縣市就整個縣市算', function () {
