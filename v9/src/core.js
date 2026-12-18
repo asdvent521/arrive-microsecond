@@ -738,7 +738,7 @@ var CORE = (function () {
     var v = version(oc, atUs), see = mc ? canSee(state, mc, oc, atUs) : false, items = [], needs = [];
     if (see) {
       items = v.resources.filter(function (x) { return !isEmptyItem(x) && !x.needsEnergy && stockOf(oc, x.id).avail > 0; }).slice(0, CARD_ITEMS).map(function (x) { return { id: x.id, name: x.name, kind: x.kind, area: areaText(itemArea(v, x)) }; });
-      needs = needsOfChar(state, oc.id, atUs).map(function (n) { return { text: n.notice.need, stale: n.stale }; });
+      needs = needsOfChar(state, oc.id, atUs, p.serial === GUIDE).map(function (n) { return { text: n.notice.need, stale: n.stale }; });   // 引路人的卡片（教學第 2 步）列他那條教學用的需要
     }
     var first = pageOf(oc).blocks.filter(function (b) { return b.t === 'h' || b.t === 'p'; }).slice(0, 2).map(function (b) { return b.text; });
     return { of: oc.id, serial: p.serial, name: nameWith(state, p.serial, atUs, oc.id), avatar: oc.avatar || null, area: areaText(v.area), kind: see ? 'show' : 'gate', items: items, needs: needs, page: see ? [] : (first.length ? first : [String(v.rules.village || '')]), emode: !!v.emode, gone: !!p.quit };
@@ -2678,7 +2678,7 @@ var CORE = (function () {
     } else chars = list(r.chars, 50, '角色').map(function (c) { return cleanChar(c, r.serial, pdiv); });
     if (demoFixOf(r) && DEMO2[r.serial] && !chars.some(function (c) { return c.n >= 2; }) && !(r.nextChar > 2)) chars.push(demoSecond(r.serial, 2, nowUs()));   // 舊存檔的阿澄、小樂：補第二個角色（第 13 輪；開過、收掉過的不補）
     if (demoFixOf(r)) { demoEnergy(chars); demoBg(chars); demoPage(r.serial, chars); }
-    chars.forEach(function (c) { c.versions.forEach(function (v) { if (v.emode == null) v.emode = DEMO_EMODE[c.id] !== undefined && demoFixOf(r) ? DEMO_EMODE[c.id] : !!v.bg; }); });   // 舊存檔沒有能量模式：示範角色照新的示範資料，玩家自己的有寫能量源就算打開（2026-12-14）
+    chars.forEach(function (c) { c.versions.forEach(function (v) { if (v.emode == null) v.emode = DEMO_EMODE[c.id] !== undefined && demoFixOf(r) ? DEMO_EMODE[c.id] : !!v.bg; if (!v.emode) v.resources.forEach(function (x) { x.needsEnergy = false; }); }); });   // 舊存檔沒有能量模式：示範角色照新的示範資料，玩家自己的有寫能量源就算打開（2026-12-14）；沒打開的不用寫能量，「還沒寫能量」的記號拿掉
     var maxN = chars.reduce(function (m, c) { return Math.max(m, c.n); }, 0), nextChar = Math.max(maxN + 1, r.nextChar == null ? 1 : num(r.nextChar, '角色'));
     var roleIdOk = function (id, fallback) { return isCharId(id) && serialOfChar(id) === r.serial ? id : fallback; };
     var out = {
