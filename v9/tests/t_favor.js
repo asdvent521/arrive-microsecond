@@ -31,7 +31,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 
   // 1. 成交結果下面「送他一樣」：我開時段、阿澄來約，我收到改履歷、給早餐
   var s1 = await trade(J1, J2, ['r2a'], ['r1b']), d1 = await dkOf(s1);
-  assert((await H.popOpen()) && (await H.popTitle()) === '到達那微秒' && (await H.ev("!!document.querySelector('#popBody [data-favor=\"" + d1 + "\"]')")) && (await H.popBody()).indexOf('換得滿意，可以無償送他一樣；他可以收下，也可以不用') >= 0, '成交結果下面一顆「送他一樣」：換得滿意，可以無償送他一樣');
+  assert((await H.popOpen()) && (await H.popTitle()) === '到達那微秒' && (await H.ev("!!document.querySelector('#popBody [data-favor=\"" + d1 + "\"]')")) && (await H.popBody()).indexOf('換得滿意，可以送他一樣；他可以收下或不用') >= 0, '成交結果下面一顆「送他一樣」：換得滿意，可以送他一樣；他可以收下或不用');
   await H.click('#popBody [data-favor]');
   assert((await H.popTitle()) === '送 阿澄 一樣' && (await H.popBody()).indexOf('因為這一筆的哪一樣：改履歷') >= 0 && (await opts('fvItem')) === '陪跑一小時（可換 1）|早餐一頓（可換 4）' && (await H.popBody()).indexOf('他收下那一刻才替他留貨，也才算進你那天給的樣數；還沒收下以前可以收回') >= 0, '跳出「送 阿澄 一樣」：因為這一筆的改履歷；從我的資源表挑一樣（沒有「空的」）；寫收下那一刻才留貨、才算樣數');
   await H.edit('#fvItem', 'r1a'); await H.popOk('送出');

@@ -61,7 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tutbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;padding:6px 10px;background:var(--brass-soft);border-bottom:1px solid var(--line)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 10px 4px}
 .stage{container-type:inline-size;min-width:680px;max-width:1400px;margin:0 auto}
-.msg{margin:0 0 8px;padding:6px 10px;border-radius:var(--r-s);background:var(--blue-soft);font-size:.88rem;white-space:pre-line}
+.msg{margin:0 0 8px;padding:6px 10px;border-radius:var(--r-s);background:var(--blue-soft);font-size:.88rem;white-space:pre-line;position:sticky;left:0;max-width:calc(100vw - 20px);box-sizing:border-box}   /* 直放的手機上紙比畫面寬：那一句話貼著畫面左邊、照畫面寬度換行，不用左右拖才看得完（2026-12-19） */
 /* 按鈕：紙外面（最上面一列、教學列、彈出框）用一般大小；紙裡面照 mm */
 .mini{font-family:var(--serif);font-size:.9rem;border:1px solid var(--gold);background:var(--gold);color:var(--gold-ink);border-radius:6px;padding:3px 12px;line-height:1.4;white-space:nowrap;cursor:pointer}
 .mini.o{background:transparent;color:var(--gold)}
@@ -93,6 +93,7 @@ a.lk{word-break:break-all}
 .page td.r{text-align:right;font-variant-numeric:tabular-nums}
 .page td small{display:block;font-size:calc(var(--mm)*2.8);color:#666;font-family:var(--serif);line-height:1.3}
 .page td small.warn,.page .warn{color:var(--stamp)}
+.page td .it{display:block}   /* 一格裡的一樣東西自己一行（2026-12-19） */
 .page td.k{font-family:var(--serif);color:var(--ink);font-size:calc(var(--mm)*3.2);line-height:1.6}
 .page td input.w,.page td input[type=text],.page td input[type=search]{border:0;background:transparent;width:100%;font:inherit;color:inherit;padding:0;min-height:0}
 .page td input.w.r{text-align:right}
@@ -211,6 +212,8 @@ button.box{cursor:pointer}
 .opt .pq{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .opt .pq b{min-width:1.4em;text-align:center}
 .pop .arr.daily{display:flex;margin-top:10px;font-size:.92rem;white-space:normal}
+/* 框裡的勾和選項：字可以換行、選單不超出框（直放的手機上「接上去」那個框原本會撐出畫面，2026-12-19） */
+.pop .arr:not(.daily){display:inline;white-space:normal} .pop .arr:not(.daily) input{vertical-align:middle;margin-right:5px} .pop .body select,.pop .body input[type=text]{max-width:100%}
 /* 白光、彈出 */
 .whiteflash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:60}
 .whiteflash.go{animation:whiteflash .9s ease-out forwards}
