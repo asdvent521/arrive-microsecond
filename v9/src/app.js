@@ -81,7 +81,7 @@ var APP = (function () {
   // 每一步：名字、怎麼做、在哪一張紙、做完沒
   var TUT = [
     { id: 't1', name: '創角色', how: '資源表那張紙第一行固定是「空的」，填名字、選地區，勾要不要展示資源表、設家規，按「建立」。出問題怎麼辦也先寫好一句，可以改', sheet: 'res', done: function () { return !isBlank(); } },
-    { id: 't2', name: '找陌生人：滑卡片', how: '到「公告欄」按「滑卡片」（或按這一條旁邊的「去滑卡片」）：往左翻一張、往右撕一張，翻一張或撕一張就過關；最上面那一張是引路人，按「看他的資源表」可以先看看', sheet: 'cards', done: function () { return !!tut().cards; } },
+    { id: 't2', name: '找陌生人：滑卡片', how: '按首頁的「滑卡片」大鈕（或這一條旁邊的「去滑卡片」）：往左翻一張、往右撕一張，翻一張或撕一張就過關；最上面那一張是引路人，按「看他的資源表」可以先看看', sheet: 'cards', done: function () { return !!tut().cards; } },
     { id: 't3', name: '約引路人、選他的「空的」', how: '到「公告欄」打「空的」找到引路人的需要，按「約他」；事件簿多一行（約了就是會到），在那一行按「選他的東西」選他的「空的」，選的框上面看得到他的出問題怎麼辦。引路人一定會選你的「空的」，兩邊各一樣。你是來約的人，「誰約的」那一格圈「我」', sheet: 'find',
       done: function () { var s = tutSlot(); if (!s || s.bookings.indexOf(me.serial) < 0) return false; return CORE.wantsValid(state, s, me.serial, GUIDE).indexOf(CORE.EMPTY_ID) >= 0; } },
     { id: 't4', name: '那一微秒', how: '你和引路人都選了對方的「空的」，一樣換一樣。大約一分鐘後，白光一閃，跳出成交結果：「我給他：空的；我收到：引路人的空的；誰約的：我」；那一行變成成交，對方簽名出現紅字「引路人」，兌現那格寫「不用交」。跟人換到東西時，到手可以用了再按『兌現』；空的不用。不用守著', sheet: 'log', done: function () { return !!tutDocking(); } },
