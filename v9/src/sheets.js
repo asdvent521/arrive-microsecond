@@ -175,10 +175,16 @@ var SHEETS = (function () {
     gaveHolds.forEach(function (h) { var txt = CORE.holdProblemFor(h, m.serial); if (txt) out += '<span class="warn">他寫：' + esc(txt) + '</span>'; });
     return out ? '<small>' + out + '</small>' : '';
   }
+  // 這一樣東西出問題照哪一句：那一筆對接記下的那一版（兩邊約的時候那一版，2026-12-18）；舊紀錄沒記版本的，照收到那天的
+  function holdRule(h) {
+    var dk = h.docking ? CORE.dockingOf(S(), h.docking) : null, isA = dk ? (h.issuerRole ? dk.ra === h.issuerRole : dk.a === h.issuer) : false;
+    var rv = dk ? CORE.ruleVerView(S(), isA ? dk.ra : dk.rb, isA ? dk.verA : dk.verB) : null; if (rv && rv.problem) return rv.problem;
+    var c = CORE.charOf(S(), h.issuerRole); return c ? CORE.version(c.char, h.atUs).rules.problem : '';
+  }
   // 出問題：一句話（最多 40 字），兌現前後都可以寫、改、清掉
   function problemPop(holdId) {
     var h = S().holds.find(function (x) { return x.id === holdId; }); if (!h) return;
-    var html = '<div class="small">「' + esc(h.name) + '」（' + esc(nameOf(h.issuer)) + ' 的）出了什麼問題：</div><input type="text" id="probText" class="w" maxlength="' + CORE.PROBLEM_NOTE_MAX + '" value="' + esc(h.problem || '') + '" placeholder="一句話，最多 ' + CORE.PROBLEM_NOTE_MAX + ' 字" style="width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"><div class="small muted">只有你和他看得到；不改成交的結果、不動貨。他的出問題怎麼辦：' + esc((function () { var c = CORE.charOf(S(), h.issuerRole); return c ? CORE.version(c.char, h.atUs).rules.problem : ''; })() || '（沒寫）') + '</div>';
+    var html = '<div class="small">「' + esc(h.name) + '」（' + esc(nameOf(h.issuer)) + ' 的）出了什麼問題：</div><input type="text" id="probText" class="w" maxlength="' + CORE.PROBLEM_NOTE_MAX + '" value="' + esc(h.problem || '') + '" placeholder="一句話，最多 ' + CORE.PROBLEM_NOTE_MAX + ' 字" style="width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"><div class="small muted">只有你和他看得到；不改成交的結果、不動貨。這一筆照他約的時候那一版的出問題怎麼辦：' + esc(holdRule(h) || '（沒寫）') + '</div>';
     pop('出問題', { html: html }, [{ label: '不寫了' }].concat(h.problem ? [{ label: '清掉', warn: true, fn: function () { run(function () { CORE.setHoldProblem(S(), me().serial, holdId, '', now()); }, '清掉了'); } }] : []).concat([{ label: '寫好了', pri: true, fn: function () { run(function () { CORE.setHoldProblem(S(), me().serial, holdId, val('probText'), now()); }, '寫好了，他那邊也看得到'); } }]));
     setTimeout(function () { var el = $('probText'); if (el) el.focus(); }, 0);
   }

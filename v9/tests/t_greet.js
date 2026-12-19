@@ -1,6 +1,7 @@
 // 打招呼密鑰和固定約：到他的那張紙設密鑰、對方在事件簿最上面看到提醒、更多 → 打招呼密鑰同意才成立；
 // 兩個人都在框裡輸入密鑰 → 後輸入的那一刻當場換一次（白光、事件簿那一行標「密鑰」）；只有一個人輸入，1 分鐘沒等到就取消、什麼都不記；第三個人輸入說找不到。
 // 密鑰不能跟第二個人重複、不分大小寫、框不自動大寫。固定約：成交結果裡兩邊都勾 → 成立，換日多一行標「每天」、按「停」結束。
+// 2026-12-18：一樣換一樣（各選一樣，沒有出價）；密鑰、固定約的「誰約的」空著；沒有「接受」，對方改了出問題怎麼辦或家規，事件簿最上面提醒，旁邊「看」「停掉」。
 // node v9/tests/t_greet.js <test9.html>
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
@@ -11,16 +12,18 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.serial('J2'); await H.clickText('跟他設打招呼密鑰', '#tmain');
   assert((await H.popOpen()) && (await H.popTitle()).indexOf('跟 阿澄 設打招呼密鑰') >= 0, '跳出設密鑰（他的名字後面是我在看的那個角色的生產背景）：密鑰、平常我給他、平常我拿他的');
   await H.setIn('gKey', 'J5'); await H.popOk('送出'); assert((await H.popTitle()) === '設不了' && (await H.popBody()).indexOf('序號') >= 0, '密鑰不能長得像序號'); await H.popOk();
-  await H.clickText('跟他設打招呼密鑰', '#tmain'); await H.setIn('gKey', '早安'); await H.edit('#gGive', 'r1b'); await H.edit('#gGet', 'r2b'); await H.setIn('gGiveP', '100'); await H.setIn('gGetP', '90'); await H.popOk('送出');
+  await H.clickText('跟他設打招呼密鑰', '#tmain'); await H.setIn('gKey', '早安'); await H.edit('#gGive', 'r1b'); await H.edit('#gGet', 'r2b');
+  assert((await H.ev("!document.getElementById('gGiveP') && !document.getElementById('gGetP')")) && (await H.popBody()).indexOf('一樣換一樣：各選一樣') >= 0 && (await H.popBody()).indexOf('出價') < 0 && (await H.ev("Array.from(document.getElementById('gGet').options).map(function(o){return o.textContent;}).join()")).indexOf('空的') === 0, '設密鑰的框：各選一樣、沒有出價的格子，「空的」也選得到');
+  await H.popOk('送出');
   var g = await H.ev("(function(){var g=CORE.greetsOf(APP.state())[0];return g?{status:g.status,key:g.pending?g.pending.key:null,by:g.pending?g.pending.by:null}:null;})()");
   assert(g && g.status !== 'active' && g.key === '早安' && (await H.msg()).indexOf('等 阿澄 同意') >= 0, '送出了，等阿澄同意');
   // 2. 阿澄：事件簿最上面一行提醒 → 更多 → 打招呼密鑰 → 同意
   await H.becomeMe(J2); await H.nav('log');
   assert((await H.ev("(function(){var r=document.querySelector('#tmain .remind');return r?r.textContent:'';})()")).indexOf('要跟你配打招呼密鑰「早安」') >= 0, '阿澄的事件簿最上面：J1 要跟你配打招呼密鑰「早安」');
   await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"open\"][data-s=\"greet\"]'); }", '去看');
-  assert((await H.sheetName()) === 'greet' && (await H.main()).indexOf('提議「早安」') >= 0 && (await H.main()).indexOf('我給 一小時諮詢，我拿 早餐一頓（他出價：我給 90 點、我拿 100 點）') >= 0, '打招呼密鑰那張紙：提議的密鑰、我給、我拿、他一起出的價（2026-12-03）');
+  assert((await H.sheetName()) === 'greet' && (await H.main()).indexOf('提議「早安」') >= 0 && (await H.main()).indexOf('提議「早安」：我給 一小時諮詢，我拿 早餐一頓') >= 0 && (await H.main()).indexOf('出價') < 0, '打招呼密鑰那張紙：提議的密鑰、我給、我拿（沒有出價）');
   await H.clickText('同意', '#tmain');
-  assert((await H.ev("CORE.greetsOf(APP.state())[0].status")) === 'active' && (await H.main()).indexOf('密鑰「早安」') >= 0 && (await H.main()).indexOf('用著') >= 0 && (await H.main()).indexOf('（他出價：我給 90 點、我拿 100 點）') >= 0, '同意了：密鑰成立，價錢跟著');
+  assert((await H.ev("CORE.greetsOf(APP.state())[0].status")) === 'active' && (await H.main()).indexOf('密鑰「早安」') >= 0 && (await H.main()).indexOf('用著') >= 0 && (await H.main()).indexOf('我給 一小時諮詢，我拿 早餐一頓') >= 0, '同意了：密鑰成立，平常換什麼跟著');
   // 3. 第三個人輸入：找不到
   await H.becomeMe(J3); await H.serial('早安'); assert((await H.msg()).indexOf('找不到序號或密鑰 早安') >= 0 && (await H.ev("Object.keys(APP.state().greetWaits).length")) === 0, '小樂輸入「早安」：找不到，什麼都沒記');
   // 4. 只有一個人輸入：等 1 分鐘，沒等到就取消、什麼都不記
@@ -35,11 +38,11 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var before = await H.ev("JSON.stringify([CORE.remainingToday(APP.state(),APP.roleOf('" + J1 + "'),APP.now()),CORE.remainingToday(APP.state(),APP.me(),APP.now())])");
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
   await H.serial('早安'); await pg.waitForTimeout(300);
-  var d = await H.ev("(function(){var d=APP.state().dockings.filter(function(x){return x.greet;})[0];return d?{t:d.traded,ga:d.gaveA,gb:d.gaveB,a:d.a,n:APP.state().holds.length}:null;})()");
+  var d = await H.ev("(function(){var d=APP.state().dockings.filter(function(x){return x.greet;})[0];return d?{t:d.traded,ia:d.itemsA.map(function(i){return i.name;}).join(),ib:d.itemsB.map(function(i){return i.name;}).join(),a:d.a,by:d.by||null,n:APP.state().holds.length}:null;})()");
   assert(d && d.t && (await H.popOpen()) && (await H.popTitle()) === '到達那微秒' && (await H.popBody()).indexOf('密鑰') >= 0 && (await H.ev("window.__flashed")), '阿澄也輸入：當場換一次，白光、跳出成交結果：' + (await H.popBody()));
-  assert(d.n === 2 && (await H.ev("JSON.stringify([CORE.remainingToday(APP.state(),APP.roleOf('" + J1 + "'),APP.now()),CORE.remainingToday(APP.state(),APP.me(),APP.now())])")) === JSON.stringify(JSON.parse(before).map(function (x, i) { return x - (i === 0 ? 100 : 90) * 1000000; })) && d.a === J1 && (await H.ev("APP.state().dockings.filter(function(x){return x.greet;})[0].leadWhy")) === '出價', '照配好的換：J1 出價早餐 100、阿澄給諮詢 90，兩筆保留；出價的 J1 是主動方（雖然阿澄後輸入）');
+  assert(d.n === 2 && (await H.ev("JSON.stringify([CORE.remainingToday(APP.state(),APP.roleOf('" + J1 + "'),APP.now()),CORE.remainingToday(APP.state(),APP.me(),APP.now())])")) === JSON.stringify(JSON.parse(before).map(function (x) { return x - 1; })) && [d.ia, d.ib].sort().join() === '一小時諮詢,早餐一頓' && d.by === null && (await H.popBody()).indexOf('誰約的') < 0 && (await H.popBody()).indexOf('點') < 0, '照配好的換：J1 給早餐、阿澄給諮詢，各 1 樣，兩邊今天都多給 1 樣；密鑰的「誰約的」空著');
   await H.popOk();
-  assert((await H.sheetName()) === 'log' && (await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).some(function(t){return t.textContent.indexOf('密鑰')>=0&&t.textContent.indexOf('成交')>=0&&t.querySelector('.sig')&&t.querySelector('.sig').textContent==='我';})")), '事件簿多一行：標「密鑰」、成交、紅字簽名');
+  assert((await H.sheetName()) === 'log' && (await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).some(function(t){return t.textContent.indexOf('密鑰')>=0&&t.textContent.indexOf('成交')>=0&&t.querySelector('.sig')&&t.querySelector('.sig').textContent==='我'&&!t.cells[4].querySelector('.lead');})")), '事件簿多一行：標「密鑰」、成交、紅字簽名，「誰約的」那一格空著');
   assert((await H.ev("CORE.dockCount(APP.state(),'" + J1 + "')")) === 1, '算進對接過幾次（1 次）');
   await H.becomeMe(J1); await H.serial('早安'); await H.becomeMe(J2); await H.serial('早安'); await pg.waitForTimeout(300); await H.popOk();
   assert((await H.ev("APP.state().dockings.filter(function(x){return x.greet&&x.traded;}).length")) === 2 && (await H.ev("CORE.dockCount(APP.state(),'" + J1 + "')")) === 1, '同一對人一天第二次：照樣記一筆、不算進對接過幾次');
@@ -49,7 +52,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.popTitle()) === '設不了' && (await H.popBody()).indexOf('這個密鑰你已經跟 我 用了') >= 0, '阿澄跟 J1 用著「早安」：跟小樂再設「 早安 」擋下（頭尾空白不算）'); await H.popOk();
   assert((await H.ev("document.getElementById('serialIn').getAttribute('autocapitalize')")) === 'off' && (await H.ev("document.getElementById('hSerialIn').getAttribute('autocapitalize')")) === 'off', '序號或密鑰框不自動大寫');
   await H.clickText('回我自己', '#tother');
-  await H.ev("(function(){var S=APP.state();CORE.accept(S,'" + J1 + "','" + J3 + "',APP.now());CORE.proposeGreet(S,'" + J1 + "','" + J3 + "',{key:'hello',give:['r1b'],get:['r3a']},APP.now());CORE.agreeGreet(S,'" + J3 + "',CORE.greetPair(S,'" + J1 + "','" + J3 + "').id);APP.changed();})()");
+  await H.ev("(function(){var S=APP.state();CORE.proposeGreet(S,'" + J1 + "','" + J3 + "',{key:'hello',give:['r1b'],get:['r3a']},APP.now());CORE.agreeGreet(S,'" + J3 + "',CORE.greetPair(S,'" + J1 + "','" + J3 + "').id);APP.changed();})()");
   await H.becomeMe(J1); await H.serial('HELLO'); assert((await H.msg()).indexOf('等對方 1 分鐘內也輸入') >= 0, '輸入 HELLO 也配得到 hello（手機鍵盤自動大寫沒關係）');
   await H.becomeMe(J3); await H.serial(' hello '); await pg.waitForTimeout(300); assert((await H.popOpen()) && (await H.popTitle()) === '到達那微秒', '對方輸入「 hello 」：當場換一次'); await H.popOk();
   var gn = await H.ev("APP.state().dockings.filter(function(x){return x.greet&&x.traded;}).length"); assert(gn === 3, '密鑰換了三次（' + gn + '）');
@@ -66,12 +69,29 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.click('#popBody [data-daily]'); await H.popOk();
   var st = await H.ev("(function(){var s=CORE.standingsOf(APP.state())[0];return s?{active:s.active,a:s.a,b:s.b,last:s.lastDay,today:CORE.dayNum(APP.now())}:null;})()");
   assert(st && st.active && st.last === st.today && (await H.msg()).indexOf('固定約成立了') >= 0, '兩邊都勾：固定約成立');
-  // 換日（把上次做到的那天往前撥）：多一行標「每天」，兩邊都算會到、東西選好了
+  // 6b. 沒有「接受」（2026-12-18）：阿澄改了出問題怎麼辦（明天起），J1 的事件簿最上面提醒，固定約一條、密鑰一條，各有「看」「停掉」；小樂跟阿澄沒有固定約、密鑰，看不到
+  await H.nav('res'); await H.edit('#tmain tr.prob textarea[data-ed=problem]', '壞了隔天補一份');
+  assert((await H.msg()) === '改了，明天起算', '阿澄改了出問題怎麼辦：明天起');
+  var remOf = "JSON.stringify(Array.from(document.querySelectorAll('#tmain .remind [data-act=\"ruleSee\"]')).map(function(b){return b.dataset.kind;}).sort())";
+  await H.becomeMe(J3); await H.nav('log'); assert((await H.ev(remOf)) === '[]', '小樂看不到（他跟阿澄沒有固定約、密鑰）');
+  await H.becomeMe(J1); await H.nav('log');
+  var remTxt = await H.ev("(function(){var r=document.querySelector('#tmain .remind');return r?r.textContent:'';})()");
+  assert((await H.ev(remOf)) === '["greet","standing"]' && remTxt.split('阿澄改了出問題怎麼辦，明天起照新的').length === 3 && (await H.ev("document.querySelectorAll('#tmain .remind [data-act=\"ruleStop\"]').length")) === 2 && remTxt.indexOf('接受') < 0, 'J1 的事件簿最上面：「阿澄改了出問題怎麼辦，明天起照新的」，固定約、密鑰各一條，旁邊「看」「停掉」：' + remTxt.slice(0, 80));
+  await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"ruleSee\"][data-kind=\"standing\"]'); }", '看');
+  assert((await H.popTitle()) === '阿澄 明天起的規則' && (await H.popBody()).indexOf('壞了隔天補一份') >= 0 && (await H.popBody()).indexOf('不按也照樣換') >= 0 && (await H.ev("Array.from(document.querySelectorAll('#popBtns button')).map(function(b){return b.textContent.trim();}).join()")) === '停掉固定約,知道了', '按「看」：阿澄明天起的出問題怎麼辦和家規，下面「停掉固定約」「知道了」；不按也照樣換');
+  await H.popOk('知道了');
+  assert((await H.ev("CORE.standingsOf(APP.state())[0].active")) === true && (await H.ev(remOf)) === '["greet","standing"]', '按「知道了」：固定約照舊，提醒留到明天生效');
+  await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"ruleStop\"][data-kind=\"greet\"]'); }", '停掉');
+  assert((await H.popTitle()) === '停掉打招呼密鑰' && (await H.popBody()).indexOf('兩邊都不能再用這組密鑰') >= 0, '按「停掉」先問一次：停掉打招呼密鑰'); await H.popOk('停掉');
+  assert((await H.msg()) === '密鑰刪掉了' && !(await H.ev("!!CORE.greetPair(APP.state(),'" + J1 + "','" + J2 + "')")) && (await H.ev(remOf)) === '["standing"]' && (await H.ev("CORE.standingsOf(APP.state())[0].active")) === true, '密鑰刪掉了；固定約那一條還在、固定約照舊');
+  assert((await H.ev("CORE.ruleReminders(APP.state(),'" + J1 + "',APP.now()+86400e6).length")) === 0, '明天新的生效以後，提醒就沒有了');
+  await H.becomeMe(J2);
+  // 換日（把上次做到的那天往前撥）：多一行標「每天」，東西選好了（約了就是會到，沒有「會到」的勾）
   await H.ev("(function(){CORE.standingsOf(APP.state())[0].lastDay-=1;APP.changed();})()"); await pg.waitForTimeout(400);
   if (await H.popOpen()) { assert(/到達那微秒|你不在的時候/.test(await H.popTitle()) && !(await H.ev("!!document.querySelector('#popBody [data-daily]')")), '補出來的那一筆時間已經過了：馬上判、成交，成交結果裡不再問固定約'); await H.popOk(); }
   await H.becomeMe(J1); await H.nav('log');
-  var rowT = await H.ev("(function(){var s=APP.roleOf('" + J2 + "').slots.filter(function(x){return x.standing;});if(!s.length)return null;var e=CORE.entriesOf(APP.state()).find(function(e){return e.slot===s[s.length-1].id;});var tr=document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]');return {n:s.length,txt:tr?tr.textContent:'',present:CORE.isPresent(APP.state(),'" + J1 + "',s[s.length-1].id)&&CORE.isPresent(APP.state(),'" + J2 + "',s[s.length-1].id),wants:CORE.wantsOf(s[s.length-1],'" + J1 + "','" + J2 + "').join()};})()");
-  assert(rowT && rowT.n === 1 && rowT.txt.indexOf('每天') >= 0 && rowT.txt.indexOf('停') >= 0 && rowT.present && rowT.wants === 'r2b', '換日：事件簿多一行標「每天」、有「停」，兩邊都會到、換同樣的');
+  var rowT = await H.ev("(function(){var s=APP.roleOf('" + J2 + "').slots.filter(function(x){return x.standing;});if(!s.length)return null;var e=CORE.entriesOf(APP.state()).find(function(e){return e.slot===s[s.length-1].id;});var tr=document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]');return {n:s.length,txt:tr?tr.textContent:'',by:tr?!!tr.cells[4].querySelector('.lead'):null,wants:CORE.wantsOf(s[s.length-1],'" + J1 + "','" + J2 + "').join(),wants2:CORE.wantsOf(s[s.length-1],'" + J2 + "','" + J1 + "').join()};})()");
+  assert(rowT && rowT.n === 1 && rowT.txt.indexOf('每天') >= 0 && rowT.txt.indexOf('停') >= 0 && rowT.txt.indexOf('會到') < 0 && rowT.by === false && rowT.wants === 'r2b' && rowT.wants2 === 'r1b', '換日：事件簿多一行標「每天」、有「停」，換同樣的（兩邊各 1 樣）；沒有「會到」的勾，「誰約的」空著');
   await H.ev("(function(){var st=CORE.standingsOf(APP.state())[0];st.tod=(APP.now()-CORE.dayStartUs(CORE.dayNum(APP.now())))+3600e6;st.lastDay-=1;APP.changed();})()"); await pg.waitForTimeout(300);   // 再補一筆、時間改成一小時後：還沒到
   assert((await H.ev("APP.roleOf('" + J2 + "').slots.filter(function(x){return x.standing&&!x.judged;}).length")) === 1, '還沒到的那一筆在等');
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"stopDaily\"]'); }", '停'); await H.popOk('停');
