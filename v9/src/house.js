@@ -1,5 +1,5 @@
 /* ===== v9 能量之家的畫面：外面整個畫面就是能量之家 =====
- * 最上面一列：序號或密鑰框、去、骰子（骰一個序號進框裡）、誰的能量之家、回我的表格世界。自己的屋多一個「蓋」；「看日曆」鏡頭轉回這個月那一塊日曆。
+ * 最上面一列：序號或密鑰框、去、誰的能量之家、回我的表格世界。自己的屋多一個「蓋」；「看日曆」鏡頭轉回這個月那一塊日曆。
  * 點日曆上的磚看那天、點門到他的資源表；村子裡點別間屋，畫面滑過去（約一秒）；「看村子」拉遠從上面看；挑地時點一塊框起來的地就放。蓋的時候：選方塊、點一個面加一塊、切到「拆」點一塊拿掉、點擺設轉方向、選門搬門、日曆往哪長、復原上一步、範本。
  * 3D 用不了就顯示成日曆紙（一個月一張）。只呼叫 APP、CORE、KIT、WORLD。
  */
@@ -72,23 +72,23 @@ var HOUSE = (function () {
     if (WORLD.available) { var fb = document.querySelector('.hfoot').getBoundingClientRect(); WORLD.setInsets(box.getBoundingClientRect().bottom - vb.top, vb.bottom - fb.top); WORLD.show(data(), { resetCamera: opts && opts.resetCamera }); }
     else { $('hcal').innerHTML = ''; }
   }
-  /* ---------- 首頁（補二十二）：自己的能量之家最上面一排：今天還剩幾點可以跟人換（前情提要 2026-11-20 拿掉）、事件簿／公告欄兩個大鈕、交換關係。3D 畫好之前就看得到、點得到 ---------- */
+  /* ---------- 首頁（補二十二）：自己的能量之家最上面一排：事件簿／公告欄兩個大鈕、交換關係（「今天還剩 N 點」那一行 2026-12-18 拿掉，前情提要 2026-11-20 拿掉）。3D 畫好之前就看得到、點得到 ---------- */
   function home(own, v) {
     var box = $('hhome'); box.hidden = !own || !!st.pick || st.building || st.peek;
     if (box.hidden) { box.innerHTML = ''; return; }
-    var S = APP.state(), m = me(), t = APP.now(), html = '';
-    // 現在用的角色（第 13 輪）：有兩個以上角色時，首頁這一列點一個就換；約人、開時段、掛公告、設密鑰都用它
+    var m = me(), t = APP.now(), html = '';
+    // 現在用的角色（第 13 輪）：有兩個以上角色時，首頁這一列點一個就換；約人、開時段、寫需要、接上去、設密鑰都用它
     var cs = CORE.charsOf(m), cur = CORE.curChar(m);
     var roles = cs.length < 2 ? '' : '<div class="hroles" id="hRoles"><span class="small">現在用</span>' + cs.map(function (c) { var bg = CORE.bgText(CORE.version(c, t)); return '<button type="button" class="btn sm' + (c === cur ? ' on' : '') + '" data-hact="useChar" data-id="' + c.id + '"' + (c === cur ? ' aria-current="true"' : '') + '>' + esc(CORE.abbrevChar(c.id) + (bg ? ' ' + bg : '')) + '</button>'; }).join('') + '</div>';
-    html += '<div class="hrow">' + roles + '<div class="hleft">今天還剩 <b id="hLeft">' + CORE.fmtPoints(CORE.remainingToday(S, m, t)) + '</b> 點可以跟人換</div>';
-    html += '<div class="hbig"><button type="button" class="btn big pri" data-hact="toLog">事件簿</button><button type="button" class="btn big pri" data-hact="toFind">公告欄</button><button type="button" class="btn sm" data-hact="toMap">交換關係</button></div></div>';   // 橫放時還剩和大鈕同一列，直放自動換行
+    html += '<div class="hrow">' + roles;
+    html += '<div class="hbig"><button type="button" class="btn big pri" data-hact="toLog">事件簿</button><button type="button" class="btn big pri" data-hact="toFind">公告欄</button><button type="button" class="btn sm" data-hact="toMap">交換關係</button></div></div>';   // 橫放時角色那一排和大鈕同一列，直放自動換行
     box.innerHTML = html;
     var hb = document.querySelector('.hbar').getBoundingClientRect(), vb = $('view-house').getBoundingClientRect(); box.style.top = (hb.bottom - vb.top + 4) + 'px';
   }
   function tutBar() {
     var on = APP.tutActive() && !APP.isBlank(), stp = on ? APP.steps() : null;
     $('htut').hidden = !on;
-    if (on) $('htut').innerHTML = '<span class="small">' + esc(stp.hint) + '</span>' + (APP.tut().step === 5 ? '<button type="button" class="btn sm pri" data-hact="myHouse">去我的能量之家</button>' : '') + '<button type="button" class="btn sm warn" data-hact="tutSkip">跳過教學</button>';
+    if (on) $('htut').innerHTML = '<span class="small">' + esc(stp.hint) + '</span>' + (APP.tut().step === 2 ? '<button type="button" class="btn sm pri" data-hact="toCards">去滑卡片</button>' : '') + (APP.tut().step === 5 ? '<button type="button" class="btn sm pri" data-hact="myHouse">去我的能量之家</button>' : '') + '<button type="button" class="btn sm warn" data-hact="tutSkip">跳過教學</button>';
   }
   function onTap(hit) {
     if (!hit || APP.isBlank()) return;
@@ -151,14 +151,7 @@ var HOUSE = (function () {
   function goSerial() {
     var code = $('hSerialIn').value.trim(); if (!code) { msg('先輸入序號，例如 J2'); return; }
     var r = CORE.findRole(APP.state(), code); if (!r) { msg(APP.isBlank() ? '找不到序號 ' + code : '找不到序號 ' + code + '；密鑰要回表格世界的框輸入'); return; }
-    APP.tutEvent('go', r.serial);
     APP.goHouse(r.serial);
-  }
-  function dice() {
-    var r = CORE.randomRole(APP.state(), viewer()); if (!r) { msg('沒有別人'); return; }
-    $('hSerialIn').value = CORE.abbrev(r.serial);
-    var b = $('hDice'); b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll');
-    APP.tutEvent('dice'); msg('骰到 ' + CORE.abbrev(r.serial) + ' ' + r.name + '，按「去」過去看；不喜歡再骰');
   }
   $('view-house').addEventListener('click', function (e) {
     var blk = e.target.closest('[data-blk]'); if (blk) { st.kind = blk.dataset.blk; st.mode = 'add'; render(); return; }
@@ -169,7 +162,6 @@ var HOUSE = (function () {
     var b = e.target.closest('[data-hact]'); if (!b) return;
     var a = b.dataset.hact;
     if (a === 'go') goSerial();
-    else if (a === 'dice') dice();
     else if (a === 'back') APP.goTable(null, null);
     else if (a === 'build') { st.building = !st.building; st.mode = 'add'; render(); }
     else if (a === 'modeAdd') { st.mode = 'add'; render(); }
@@ -185,9 +177,10 @@ var HOUSE = (function () {
     else if (a === 'toCreate') APP.goTable(null, 'res');
     else if (a === 'toLog') APP.goTable(null, 'log');
     else if (a === 'toFind') APP.goTable(null, 'find');
+    else if (a === 'toCards') APP.goTable(null, 'cards');
     else if (a === 'toMap') APP.goTable(null, 'map');
     else if (a === 'useChar') { APP.useChar(b.dataset.id); var c = CORE.curChar(me()); msg('現在用 ' + CORE.abbrevChar(c.id) + ' ' + CORE.bgText(CORE.version(c, APP.now()))); render(); }
-    else if (a === 'tutSkip') { APP.tutSkip(); msg('跳過了教學。想只收不給，記得要有 0 點的空物件。'); tutBar(); }
+    else if (a === 'tutSkip') { APP.tutSkip(); msg('跳過了教學。想只給不收，就選對方的「空的」；每張資源表第一行都有。'); tutBar(); }
   });
   $('hSerialIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') goSerial(); });
 

@@ -1,6 +1,6 @@
-// 多個角色的畫面（第 13 輪）：一個角色的人畫面照舊（首頁沒有角色那一列、資源表只有「＋開新角色」一顆鈕）；＋開新角色（生產背景沒寫擋下來、勾自然、資源表先放一行空的、出問題怎麼辦先寫好、開了就換過去）；
+// 多個角色的畫面（第 13 輪）：一個角色的人畫面照舊（首頁沒有角色那一列、資源表只有「＋開新角色」一顆鈕）；＋開新角色（選地區、資源表第一行固定「空的」、出問題怎麼辦先寫好、開了就換過去）；
 // 首頁那一列切換現在用的角色（資源表、最上面一列跟著變）；資源表的角色分頁；約人、開時段、掛公告、接上去、設密鑰都用現在用的角色，旁邊「用（…）・換」可以臨時換；事件簿「我用（…）」；
-// 他的那張紙：他有好幾個角色時最上面列他的角色清單，點一個看那個角色（他的時段跟著換），輸入 J3-2、從公告欄點那一行都直接到那個角色；示範的小樂（後山・柴刀）選柴他主動、要先接受；
+// 他的那張紙：他有好幾個角色時最上面列他的角色清單，點一個看那個角色（他的時段跟著換），輸入 J3-2、從公告欄點那一行都直接到那個角色；約示範的小樂（後山・柴刀）：選的框上面列他那個角色的出問題怎麼辦和家規，「誰約的」圈「我」（2026-12-18，沒有出價和接受）；
 // 更多 → 我的角色：現在用的、用這個、收掉（先確認；最後一個帶去不玩了）；最多 5 個；直放和轉橫各截一張。
 // node v9/tests/t_chars.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
@@ -33,11 +33,11 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var tabs = await H.ev("Array.from(document.querySelectorAll('#charTabs .ctab')).map(function(b){return b.textContent+(b.classList.contains('on')?'*':'');})");
   assert(tabs.join() === 'J1-1 瓦斯・鍋,J1-2 廚房*' && (await H.ev("!!document.querySelector('#charTabs [data-act=\"newChar\"]')")), '資源表最上面一排角色分頁「J1-1 瓦斯・鍋」「J1-2 廚房」（亮著），和「＋開新角色」：' + tabs.join());
   var resNames = await H.ev("Array.from(document.querySelectorAll('#tmain input[data-ed=\"resName\"]')).map(function(i){return i.value;})");
-  assert(resNames.join() === '空的' && (await H.ev("document.querySelector('#tmain textarea[data-ed=\"problem\"]').value")) === CORE_DEFAULT_PROBLEM(), 'J1-2 的資源表只有一行「空的」，出問題怎麼辦先寫好那一句');
+  assert(resNames.join() === '' && (await H.ev("(function(){var tr=document.querySelector('#tmain tr.emptyrow');return !!tr&&tr.textContent.indexOf('空的')>=0;})()")) && (await H.ev("CORE.version(CORE.charOf(APP.state(),'" + J1 + "-2').char,APP.now()).resources.map(function(x){return x.id;}).join()")) === 'empty' && (await H.ev("document.querySelector('#tmain textarea[data-ed=\"problem\"]').value")) === CORE_DEFAULT_PROBLEM(), 'J1-2 的資源表只有固定的那一行「空的」，出問題怎麼辦先寫好那一句');
   function CORE_DEFAULT_PROBLEM() { return '東西當面交；送不到或壞了，改天補一次'; }
   assert((await H.ev("document.getElementById('tother').textContent")).indexOf('用（廚房）') >= 0, '最上面一列：我是 J1 我・用（廚房）・換');
   // 在 J1-2 加一樣東西：加在廚房的資源表，瓦斯・鍋的不變
-  await H.edit('#tmain input[data-new="res"]', '便當'); await pg.waitForTimeout(150);
+  await H.addRes('便當', 'thing', 10, 0); await pg.waitForTimeout(150);
   var kRes = await H.ev("(function(){var c=CORE.charOf(APP.state(),'" + J1 + "-2').char;var p=CORE.pending(c,APP.now())||CORE.version(c,APP.now());return p.resources.map(function(x){return x.name;}).join();})()");
   var oneRes = await H.ev("(function(){var c=CORE.charOf(APP.state(),'" + J1 + "-1').char;var p=CORE.pending(c,APP.now())||CORE.version(c,APP.now());return p.resources.map(function(x){return x.name;}).join();})()");
   assert(kRes === '空的,便當' && oneRes.indexOf('便當') < 0, '在廚房那一張空白那一行寫「便當」：加在 J1-2，J1-1 不變（' + kRes + '｜' + oneRes + '）');
@@ -77,18 +77,15 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.ev("CORE.slotOf(APP.state(),'" + hillSlot + "').slot.roles['" + J1 + "']")) === J1 + '-2' && (await H.msg()).indexOf('用（廚房）') >= 0, '按「約他」：用 J1-2（廚房）約了小樂（後山・柴刀）');
   var rowT = await H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";return tr?tr.textContent:'';})()");
   assert(rowT.indexOf('小樂（後山・柴刀）') >= 0 && rowT.indexOf('我用（廚房）') >= 0, '事件簿那一行：跟誰寫「小樂（後山・柴刀）」，下面小字「我用（廚房）」：' + rowT);
-  // 示範：選柴、他選我的空的 → 沒人出價時我來約、我主動；小樂出價（柴 40 點）→ 我看他出的價和他（後山）的規則 → 同意 → 他主動
-  await H.ev("(function(){var S=APP.state();S.acceptances=S.acceptances.filter(function(a){return a.who!=='" + J1 + "';});CORE.setWants(S,'" + hillSlot + "','" + J3 + "','" + J1 + "',[CORE.emptyOf(CORE.charOf(S,'" + J1 + "-2').char,APP.now()).id]);APP.changed();})()");
-  await H.pick(hillSlot, J3, ['r3k']); await pg.waitForTimeout(150);
-  var lead = function () { return H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";var b=tr&&tr.querySelector('.lead b.on');return b?b.textContent:null;})()"); };
-  assert((await lead()) === '我', '選小樂的一捆柴、他選我的空的：沒人出價，來約的我主動');
-  await H.ev("(function(){var S=APP.state();CORE.makeOffer(S,'" + hillSlot + "','" + J3 + "','" + J1 + "',{give:{r3k:'40'}},APP.now());APP.changed();})()"); await pg.waitForTimeout(150);
+  // 示範：選他的一捆柴、他選我（廚房）的「空的」→ 一樣換一樣；選的框上面列小樂（後山・柴刀）那個角色的出問題怎麼辦和家規；來約的是我，「誰約的」圈「我」（沒有出價、接受）
+  await H.ev("(function(){var S=APP.state();CORE.setWants(S,'" + hillSlot + "','" + J3 + "','" + J1 + "',[CORE.EMPTY_ID]);APP.changed();})()");
+  await H.finger("function(){ var tr=" + H.entryRow(hillSlot, J3) + "; return tr && tr.querySelector('[data-act=\"pick\"]'); }", '選他的東西');
+  var pr = await H.ev("document.getElementById('pickRules').textContent");
+  assert(pr.indexOf('柴放在後山步道口') >= 0 && pr.indexOf('後山家規：撿柴要留一半給下一個人。') >= 0 && (await H.popBody()).indexOf('一捆柴') >= 0 && (await H.popBody()).indexOf('借一本書') < 0 && (await H.popBody()).indexOf('出價') < 0, '選的框上面：小樂（後山・柴刀）那個角色的出問題怎麼辦和家規；下面只列後山的東西，沒有出價');
+  await H.click('#popBody [data-add="r3k"]'); await H.popOk('選好了'); await pg.waitForTimeout(150);
   rowT = await H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";return tr?tr.textContent:'';})()");
-  assert(rowT.indexOf('他出價了・看') >= 0, '小樂出價：那一行紅字「他出價了・看」');
-  await H.finger("function(){ var tr=" + H.entryRow(hillSlot, J3) + "; return tr.querySelector('[data-act=\"seeOffer\"]'); }", '他出價了・看');
-  assert((await H.popBody()).indexOf('一捆柴：40 點') >= 0 && (await H.popBody()).indexOf('後山家規：撿柴要留一半給下一個人。') >= 0 && (await H.popBody()).indexOf('柴放在後山步道口') >= 0, '打開看得到他出的價（柴 40 點）和小樂（後山・柴刀）那一版的出問題怎麼辦和家規');
-  await H.popOk('同意'); await pg.waitForTimeout(150);
-  assert((await lead()) === '他' && (await H.ev("CORE.acceptState(APP.state(),'" + J1 + "','" + J3 + "-2',APP.now())")) === 'current', '同意：出價的小樂主動，也接受了他（後山）的規則');
+  var lead = function () { return H.ev("(function(){var tr=" + H.entryRow(hillSlot, J3) + ";var b=tr&&tr.cells[4].querySelector('.lead b.on');return b?b.textContent:null;})()"); };
+  assert((await lead()) === '我' && rowT.indexOf('你選 1 樣、他選 1 樣') >= 0 && rowT.indexOf('接受') < 0 && rowT.indexOf('出價') < 0 && (await H.msg()) === '選好了，兩邊一樣多，時間到自動成交', '選小樂的一捆柴、他選我的「空的」：兩邊各 1 樣；來約的是我，「誰約的」圈「我」；沒有出價、接受');
 
   // 5. 開時段、掛公告：用現在用的角色
   await H.nav('log');
@@ -97,9 +94,9 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.role")) === J1 + '-2' && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + sid + "\"]').textContent")).indexOf('用（廚房）') >= 0, '開的時段是 J1-2（廚房）的，那一行寫用（廚房）');
   await H.nav('find');
   var postRow = await H.ev("document.querySelector('#tmain tr[data-id=\"post\"]').textContent");
-  assert(postRow.indexOf('J1-2') >= 0 && postRow.indexOf('用（廚房）掛') >= 0 && postRow.indexOf('空的') >= 0 && postRow.indexOf('陪跑一小時') < 0, '掛公告那一行：序號寫 J1-2、用（廚房）掛、可以給的從廚房的資源表選');
-  await H.setIn('ntNeed', '想要一把傘'); await H.click('#tmain [data-give]'); await H.clickText('掛上去', '#tmain'); await pg.waitForTimeout(150);
-  assert((await H.ev("APP.state().notices.filter(function(n){return n.owner==='" + J1 + "';}).map(function(n){return n.role;}).join()")) === J1 + '-2', '公告掛在 J1-2 底下');
+  assert(postRow.indexOf('J1-2') >= 0 && postRow.indexOf('用（廚房）掛') >= 0 && !(await H.ev("!!document.querySelector('#tmain tr[data-id=\"post\"] [data-give]')")), '掛需要那一行：序號寫 J1-2、用（廚房）掛（沒有「可以給」）');
+  await H.setIn('ntNeed', '想要一把傘'); await H.clickText('掛上去', '#tmain'); await pg.waitForTimeout(150);
+  assert((await H.ev("APP.state().notices.filter(function(n){return n.owner==='" + J1 + "';}).map(function(n){return n.role;}).join()")) === J1 + '-2' && (await H.ev("CORE.needsOfChar(APP.state(),'" + J1 + "-2',APP.now()).length")) === 1 && (await H.ev("CORE.needsOfChar(APP.state(),'" + J1 + "-1',APP.now()).length")) === 0, '需要掛在 J1-2 底下（一個角色一份）');
   // 公告欄下半張：一個角色一行；點小樂（後山・柴刀）那一行的「看資源表」直接到 J3-2
   var ppl = await H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(2) tr[data-row]')).map(function(t){return t.dataset.char;})");
   assert(ppl.indexOf(J3 + '-1') >= 0 && ppl.indexOf(J3 + '-2') >= 0 && ppl.indexOf(J2 + '-2') >= 0 && (await H.main()).indexOf('資源表 3 人') >= 0, '公告欄下半張：一個角色一行（小樂兩行、阿澄兩行），「資源表 3 人」照人算');
@@ -134,7 +131,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.nav('chars');
   var cr = await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).map(function(t){return t.textContent;})");
   assert(cr.length === 3 && cr[0].indexOf('J1-1') >= 0 && cr[0].indexOf('用這個') >= 0 && cr[1].indexOf('J1-2') >= 0 && cr[1].indexOf('現在用的') >= 0 && cr[1].indexOf('我（廚房）') >= 0 && cr[2].indexOf('＋開新角色') >= 0, '我的角色：J1-1（用這個）、J1-2 我（廚房）（現在用的）、開新角色：' + cr.join(' | '));
-  await H.ev("(function(){var S=APP.state();S.holds.push({id:'hX',issuer:'" + J1 + "',issuerRole:'" + J1 + "-2',holder:'" + J2 + "',resource:'x',name:'便當',kind:'thing',price:0,docking:null,atUs:APP.now(),untilDay:null,status:'held',deliver:''});APP.changed();})()");
+  await H.ev("(function(){var S=APP.state();S.holds.push({id:'hX',issuer:'" + J1 + "',issuerRole:'" + J1 + "-2',holder:'" + J2 + "',resource:'x',name:'便當',kind:'thing',docking:null,atUs:APP.now(),untilDay:null,status:'held',deliver:''});APP.changed();})()");
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"closeChar\"][data-id=\"" + J1 + "-2\"]'); }", '收掉 J1-2');
   assert((await H.popTitle()).indexOf('還不能收掉') >= 0 && (await H.popBody()).indexOf('阿澄「便當」') >= 0 && (await nChars()) === 2, '有人收著 J1-2 的東西還沒兌現：擋下來，列出阿澄「便當」');
   await H.popOk(); await H.ev("(function(){var S=APP.state();S.holds=S.holds.filter(function(h){return h.id!=='hX';});APP.changed();})()");

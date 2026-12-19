@@ -39,7 +39,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '0000000000
   var af = await info(); assert(af.serial === J5 && af.houses === 2 && af.rot === 90 && !(await pg.isVisible('#hpick')), '挑完到自己的能量之家：畫出村子兩間、照朝向擺');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_village_2.png' });
   // 3. 鄰居看得到只給鄰居看的屋和日曆紙；陌生人看不到
-  await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.setHouse(S,'" + J1 + "',{visibility:'neighbors'});var s=CORE.addSlot(S,'" + J1 + "',t+1.5e6,1,null,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);APP.changed();})()");
+  await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.setHouse(S,'" + J1 + "',{visibility:'neighbors'});var s=CORE.addSlot(S,'" + J1 + "',t+1.5e6,1,t);CORE.book(S,'" + J2 + "',s.id,t);CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['r1b']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);APP.changed();})()");
   await pg.waitForFunction("APP.state().entries.some(function(e){return e.status==='traded'&&e.a==='" + J1 + "';})", null, { timeout: 15000 }); await pg.waitForTimeout(300); if (await H.popOpen()) await H.popOk();
   await H.ev("(function(){var S=APP.state();var e=S.entries.find(function(x){return x.status==='traded'&&x.a==='" + J1 + "';});CORE.setVis(S,'" + J1 + "',e.id,'neighbors');APP.changed();})()");
   await H.ev("document.getElementById('hmsg').hidden=true"); await H.tap3d({ house: J1 }, 'J1 那間'); await pg.waitForTimeout(1300);

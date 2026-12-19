@@ -1,4 +1,4 @@
-// 公告欄的分類和找（補十九）：12 個大類的鈕、點了展開小類、「我在找」／「我能給」、打字找近似詞（看到「近似：…」）、打錯字、超過 5 張全部捲得到、「我能給」點接上去、掛公告看得到自動選的小類、改類別、資源表的類別欄；直放和轉橫各截一張
+// 公告欄的分類和找（補十九；2026-12-18 需要併成一種）：12 個大類的鈕、點了展開小類、「我在找」／「我能給」、打字找近似詞（看到「近似：…」）、打錯字、十幾條全部捲得到、「我能給」點接上去（拿我的哪一樣）、寫需要看得到自動選的小類、按「改」換類別和標籤、資源表的類別欄；直放和轉橫各截一張
 // node v9/tests/t_find.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '00000000004', J5 = '00000000005';
@@ -8,11 +8,11 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   var nrows = function () { return H.ev("document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row]:not([data-id=\"post\"])').length"); };
   var people = function () { return H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(2) tr[data-row]')).map(function(t){return t.textContent;})"); };
   var catBtns = function (bar) { return H.ev("Array.from(document.querySelectorAll('#" + bar + " button')).map(function(b){return b.textContent+(b.classList.contains('o')?'':'*');})"); };
-  // 別人的資源表今天就有這些東西（直接放進今天的版本）；別人掛幾張公告
+  // 別人的資源表今天就有這些東西（直接放進今天的版本）；別人寫幾條需要
   await H.ev("(function(){var S=APP.state();CORE.closeChar(S,'" + J2 + "','" + J2 + "-2',APP.now());APP.changed();})()");   // 這個檔看的是找和分類：示範的阿澄（廚房）也有便當，先收掉，下面照原本的三個人比（一個角色一行另外在 t_board、t_chars 測）
-  await H.ev("(function(){var S=APP.state(),t=APP.now();function put(serial,id,name,def,price,avail,cat){var r=CORE.firstChar(CORE.roleOf(S,serial)),v=CORE.version(r,t);v.resources.push({id:id,name:name,def:def,kind:'thing',deliver:'',cat:cat||CORE.classify(name,def),tags:[],price:CORE.pts(price),keepDays:3,needsDeliver:false});r.stock[id]={avail:avail,reserved:0};}" +
-    "put('" + J2 + "','f2a','便當一個','今天做的',30,2);put('" + J3 + "','f3a','炒麵一盤','',25,1);put('" + J5 + "','f5a','水電修理','換燈泡、修水龍頭',80,3);put('" + J5 + "','f5b','蛋糕','',20,1,'bento');" +
-    "CORE.postNotice(S,'" + J2 + "',{need:'想吃便當',give:['r2b'],cap:2},t);CORE.postNotice(S,'" + J3 + "',{need:'修水管',give:['r3a'],cap:2},t);APP.changed();})()");
+  await H.ev("(function(){var S=APP.state(),t=APP.now();function put(serial,id,name,def,avail,cat){var r=CORE.firstChar(CORE.roleOf(S,serial)),v=CORE.version(r,t);v.resources.push({id:id,name:name,def:def,kind:'thing',deliver:'',cat:cat||CORE.classify(name,def),tags:[],keepDays:3});r.stock[id]={avail:avail,reserved:0};}" +
+    "put('" + J2 + "','f2a','便當一個','今天做的',2);put('" + J3 + "','f3a','炒麵一盤','',1);put('" + J5 + "','f5a','水電修理','換燈泡、修水龍頭',3);put('" + J5 + "','f5b','蛋糕','',1,'bento');" +
+    "CORE.postNotice(S,'" + J2 + "',{need:'想吃便當',cap:2},t);CORE.postNotice(S,'" + J3 + "',{need:'修水管',cap:2},t);APP.changed();})()");
   await H.nav('find');
   // 1. 找的框下面一排 12 個大類的鈕（加「全部」）；點了展開小類；再點一次收起來
   var bigs = await catBtns('catBar');
@@ -24,7 +24,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   assert(subs.join() === '便當熟食,代煮一餐,生鮮食材,農產自種,烘焙點心,飲料,食譜做法' && (await catBtns('catBar'))[1] === '食物*', '點「食物」：展開 7 個小類，食物那顆亮著');
   var ppl = await people();
   assert(ppl.length === 3 && ppl.some(function (x) { return x.indexOf('阿澄') >= 0 && x.indexOf('便當一個') >= 0 && x.indexOf('類別：食物') >= 0; }) && ppl.some(function (x) { return x.indexOf('小樂') >= 0 && x.indexOf('炒麵一盤') >= 0; }) && ppl.some(function (x) { return x.indexOf('阿明') >= 0 && x.indexOf('蛋糕') >= 0 && x.indexOf('水電修理') < 0; }) && ppl.every(function (x) { return x.indexOf('改履歷') < 0; }), '照大類篩：資源表只剩食物類的東西（便當、炒麵、蛋糕），每筆寫「類別：食物」');
-  assert((await H.main()).indexOf('誰的資源表裡有「食物」') >= 0 && (await nrows()) === 0, '標題寫「誰的資源表裡有「食物」」；「我在找」沒有可以給食物的公告');
+  assert((await H.main()).indexOf('誰的資源表裡有「食物」') >= 0 && (await nrows()) === 0, '標題寫「誰的資源表裡有「食物」」；「我在找」上面只列自己的需要（我沒有掛在食物的）');
   await H.clickText('便當熟食', '#subBar');
   ppl = await people(); assert(ppl.length === 3 && ppl.every(function (x) { return x.indexOf('食物／便當熟食') >= 0; }), '點小類「便當熟食」：便當、炒麵、蛋糕都掛在這一小類');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_find_1_cats_landscape.png', fullPage: true });
@@ -42,40 +42,41 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   var rows = await H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row]:not([data-id=\"post\"])')).map(function(t){return t.textContent;})");
   assert(rows.length === 1 && rows[0].indexOf('想吃便當') >= 0 && rows[0].indexOf('接上去') >= 0 && rows[0].indexOf('食物／便當熟食') >= 0 && (await H.main()).indexOf('誰的資源表裡有') < 0, '「我能給」找「便当」：阿澄的需要「想吃便當」（掛在食物／便當熟食），旁邊「接上去」；不列資源表');
   await H.finger("function(){ return document.querySelector('#tmain tr[data-row] [data-act=\"link\"]'); }", '接上去');
-  assert((await H.popOpen()) && (await H.popTitle()).indexOf('接到 阿澄 的公告下面') >= 0 && (await H.ev("!!document.getElementById('lCat') && !!document.getElementById('lTags')")), '跳出接上去的框，裡面有類別下拉和標籤格');
+  assert((await H.popOpen()) && (await H.popTitle()).indexOf('接到 阿澄 的需要下面') >= 0 && (await H.ev("!!document.getElementById('lCat') && !!document.getElementById('lTags')")) && (await H.ev("Array.from(document.getElementById('lGive').options).map(function(o){return o.textContent;}).join()")) === '陪跑一小時,早餐一頓' && (await H.popBody()).indexOf('我給他需要的「想吃便當」，拿我的') >= 0 && (await H.popBody()).indexOf('我想要他資源表上的') >= 0, '跳出接上去的框：我給他需要的，拿我資源表上的哪一樣（「空的」不能選）；或我想要他資源表上的哪一樣；裡面有類別下拉和標籤格');
+  await H.ev("document.getElementById('lGive').value='r1b'");
   await H.ev("document.getElementById('lNeed').value='想找人練英文'; document.getElementById('lNeed').dispatchEvent(new Event('input',{bubbles:true}));");
   assert((await H.ev("document.getElementById('lCat').options[0].textContent")) === '自動：教學／語言', '框裡打需要，「自動」那一項跟著顯示教學／語言');
   await H.ev("document.getElementById('lTags').value='晚上'");
   await H.popOk('接上去');
-  var ln = await H.ev("JSON.stringify((function(){var n=APP.state().notices.find(function(x){return x.owner==='" + J1 + "';});return n?[n.need,n.cat,n.tags,n.parent.side]:null;})())");
-  assert(ln === JSON.stringify(['想找人練英文', 'lang', ['晚上'], 'need']), '接上去了：需要、類別自動（教學／語言）、標籤、接在需要下面');
+  var ln = await H.ev("JSON.stringify((function(){var n=APP.state().notices.find(function(x){return x.owner==='" + J1 + "';});return n?[n.need,n.cat,n.tags,n.parent.side,n.parent.item,n.once]:null;})())");
+  assert(ln === JSON.stringify(['想找人練英文', 'lang', ['晚上'], 'need', 'r1b', true]), '接上去了：需要、類別自動（教學／語言）、標籤、接在需要下面、拿我的早餐一頓給他；我寫的這一條也是一條需要');
   await H.clickText('我在找', '#tmain'); await H.clickText('清掉', '#tmain');
-  // 4. 超過 5 張全部捲得到：阿明再掛 8 張，公告全部列出來（不限 5 張），紙往下長，最後一張的「約他」手指按得到
-  await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=1;i<=4;i++)CORE.postNotice(S,'" + J5 + "',{need:'第 '+i+' 張：想借梯子',give:['r5a'],cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J2 + "',{need:'阿澄第 '+i+' 張：想借梯子',give:['r2a'],cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J3 + "',{need:'小樂第 '+i+' 張：想借梯子',give:['r3a'],cap:2},t);APP.changed();})()");
+  // 4. 十幾條全部捲得到：阿明、阿澄、小樂再寫 10 條，需要全部列出來，紙往下長，最後一條的「約他」手指按得到
+  await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=1;i<=4;i++)CORE.postNotice(S,'" + J5 + "',{need:'第 '+i+' 條：想借梯子',cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J2 + "',{need:'阿澄第 '+i+' 條：想借梯子',cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J3 + "',{need:'小樂第 '+i+' 條：想借梯子',cap:2},t);APP.changed();})()");
   var total = await H.ev("APP.state().notices.length");
-  assert((await nrows()) === total && total >= 14 && (await H.main()).indexOf('公告 ' + total + ' 張') >= 0 && (await H.ev("document.querySelector('.page').classList.contains('grow')")), '沒打詞：' + total + ' 張公告全部列出來，紙往下長');
-  await H.finger("function(){ var bs=document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row] [data-act=\"bookNext\"]'); return bs[bs.length-1]; }", '最後一張的「約他」');
-  assert(H.errs.length === 0, '捲到最下面那張，「約他」手指按得到（捲過去、沒被蓋住）');
+  assert((await nrows()) === total && total >= 14 && (await H.main()).indexOf('需要 ' + total + ' 條') >= 0 && (await H.ev("document.querySelector('.page').classList.contains('grow')")), '沒打詞：' + total + ' 條需要全部列出來，紙往下長');
+  await H.finger("function(){ var bs=document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row] [data-act=\"bookNext\"]'); return bs[bs.length-1]; }", '最後一條的「約他」');
+  assert(H.errs.length === 0, '捲到最下面那一條，「約他」手指按得到（捲過去、沒被蓋住）');
   await H.nav('find');
-  // 5. 掛公告：打需要時看得到自動選的小類；可以改；加標籤；掛上去以後自己那一行可以改類別
+  // 5. 寫需要：打字時看得到自動選的小類；加標籤；掛上去以後按「改」換類別、標籤
   await H.setIn('ntNeed', '幫忙修水龍頭');
   assert((await H.ev("document.getElementById('ntCat').options[0].textContent")) === '自動：修理／水電', '打「幫忙修水龍頭」：自動選到修理／水電');
   await H.setIn('ntNeed', '一件很特別的事'); assert((await H.ev("document.getElementById('ntCat').options[0].textContent")) === '自動：判斷不出來，不掛', '判斷不出來就寫不掛');
   await H.setIn('ntNeed', '幫忙修水龍頭'); await H.setIn('ntTags', '#急 週末');
-  await H.check('#tmain [data-give="r1a"]', true); await H.clickText('掛上去', '#tmain');
+  await H.clickText('掛上去', '#tmain');
   var mine = await H.ev("JSON.stringify((function(){var n=APP.state().notices.filter(function(x){return x.owner==='" + J1 + "'&&!x.parent;})[0];return n?[n.need,n.cat,n.tags]:null;})())");
   assert(mine === JSON.stringify(['幫忙修水龍頭', 'plumb', ['急', '週末']]), '掛上去：類別修理／水電、兩個標籤（# 拿掉）');
   var mid = await H.ev("APP.state().notices.filter(function(x){return x.owner==='" + J1 + "'&&!x.parent;})[0].id");
-  await H.edit('#tmain [data-ed="noticeCat"][data-id="' + mid + '"]', 'appliance');
-  assert((await H.ev("APP.state().notices.find(function(x){return x.id==='" + mid + "';}).cat")) === 'appliance' && (await H.msg()) === '改了', '自己那一行改類別成修理／家電');
-  await H.edit('#tmain [data-ed="noticeTags"][data-id="' + mid + '"]', 'a b c d');
-  assert((await H.msg()).indexOf('標籤最多 3 個') >= 0 && (await H.ev("APP.state().notices.find(function(x){return x.id==='" + mid + "';}).tags.join()")) === '急,週末', '標籤打 4 個：擋下，原本的不動');
-  // 6. 資源表那張紙多一欄類別：自己的是下拉和標籤格；在空白那一行寫「手工餅乾」就自動掛烘焙點心；改類別
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + mid + "\"] [data-act=\"needEdit\"]'); }", '改'); await H.ev("document.getElementById('neCat').value='appliance'"); await H.popOk('改好了');
+  assert((await H.ev("APP.state().notices.find(function(x){return x.id==='" + mid + "';}).cat")) === 'appliance' && (await H.msg()) === '改好了' && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + mid + "\"]').textContent")).indexOf('修理／家電') >= 0, '自己那一行按「改」把類別換成修理／家電');
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + mid + "\"] [data-act=\"needEdit\"]'); }", '改'); await H.ev("document.getElementById('neTags').value='a b c d'"); await H.popOk('改好了');
+  assert((await H.popOpen()) && (await H.popTitle()) === '改不了' && (await H.popBody()).indexOf('標籤最多 3 個') >= 0 && (await H.ev("APP.state().notices.find(function(x){return x.id==='" + mid + "';}).tags.join()")) === '急,週末', '標籤打 4 個：擋下（跳出改不了），原本的不動'); await H.popOk();
+  // 6. 資源表那張紙多一欄類別：自己的是下拉和標籤格；在空白那一行寫「手工餅乾」再勾種類就自動掛烘焙點心；改類別
   await H.nav('res');
   assert((await H.ev("document.querySelector('#tmain th:nth-child(4)').textContent")).indexOf('類別') >= 0 && (await H.ev("!!document.querySelector('#tmain [data-ed=\"resCat\"][data-id=\"r1a\"]')")), '資源表第 4 欄是類別，自己的每一行有下拉');
-  await H.edit('#tmain [data-new="res"]', '手工餅乾');
+  var nid2 = await H.addRes('手工餅乾', 'thing', 20, 10);
   var newId = await H.ev("(function(){var v=CORE.pending(CORE.firstChar(APP.me()),APP.now());var x=v.resources.find(function(y){return y.name==='手工餅乾';});return x?x.id+':'+x.cat:null;})()");
-  assert(newId && newId.split(':')[1] === 'bake' && (await H.ev("document.querySelector('#tmain [data-ed=\"resCat\"][data-id=\"" + newId.split(':')[0] + "\"]').value")) === 'bake', '寫「手工餅乾」：自動掛食物／烘焙點心，下拉顯示出來');
+  assert(newId && newId.split(':')[0] === nid2 && newId.split(':')[1] === 'bake' && (await H.ev("document.querySelector('#tmain [data-ed=\"resCat\"][data-id=\"" + newId.split(':')[0] + "\"]').value")) === 'bake', '寫「手工餅乾」、勾物質：自動掛食物／烘焙點心，下拉顯示出來');
   await H.edit('#tmain [data-ed="resCat"][data-id="' + newId.split(':')[0] + '"]', 'drink');
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='" + newId.split(':')[0] + "';}).cat")) === 'drink' && (await H.msg()) === '改了，明天起算', '改成飲料（明天起算）');
   await H.edit('#tmain [data-ed="resTags"][data-id="' + newId.split(':')[0] + '"]', '素食, 早上');

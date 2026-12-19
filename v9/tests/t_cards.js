@@ -1,5 +1,5 @@
-// 用交換認識人（2026-12-14，草稿十七）：創角色選地區、性別年齡選填、沒有生產背景；資源表的地區、頭像、能量模式（預設關、打開要寫能量源、關著不寫大卡）、空的勾、東西的地區；
-// 公告欄 → 滑卡片：一張卡片有頭像、名字、地區、資源表前 3 樣、長期需要（只設家規的寫家規頁開頭）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；
+// 用交換認識人（2026-12-14，草稿十七）：創角色選地區、性別年齡選填、沒有生產背景；資源表的地區、頭像、能量模式（預設關、打開要寫能量源、關著不寫大卡）、「空的」固定在第一行（2026-12-18，沒有「空的」的勾）、東西的地區；
+// 公告欄 → 滑卡片：一張卡片有頭像、名字、地區、資源表前 3 樣、需要（只設家規的寫家規頁開頭）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；卡片下面四顆：翻頁、看他的資源表、看他的能量之家、撕下來；
 // 篩地區、性別；交友簿列撕下來的、丟掉；更多 → 聯絡方式那張改性別年齡。直放、轉橫截圖。
 // node v9/tests/t_cards.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
@@ -22,15 +22,15 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   // 2. 資源表：地區那一格、能量模式「打開」、空白那一行加一樣不用寫大卡
   await H.nav('res'); m = await H.main();
   assert(m.indexOf('能量模式') >= 0 && m.indexOf('打開') >= 0 && await H.ev("!document.querySelector('#tmain [data-ed=\"bg\"]') && !document.querySelector('#tmain [data-ed=\"resUse\"]')"), '能量模式關：沒有能量源格、東西沒有大卡格');
-  await H.edit('#tmain [data-new="res"]', '線上教數學'); await pg.waitForTimeout(200);
-  var id = await H.ev("(function(){var v=CORE.pending(CORE.firstChar(APP.me()),APP.now());return v.resources[v.resources.length-1].id;})()");
-  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + id + "\"][data-k=\"info\"]'); }", '勾訊息');
-  assert((await H.msg()).indexOf('明天起') >= 0, '勾訊息不用寫大卡：' + await H.msg());
+  assert(await H.ev("!document.getElementById('resNewUse') && !document.getElementById('resNewBring')"), '能量模式關：空白那一行沒有大卡的格子');
+  var id = await H.addRes('線上教數學', 'info');
+  assert(id && (await H.msg()).indexOf('加了一樣') >= 0 && (await H.main()).indexOf('明天起新增') >= 0, '空白那一行寫名字、勾訊息就加了一樣，不用寫大卡：' + await H.msg());
   await H.edit('#tmain [data-ed="resArea"][data-id="' + id + '"]', 'any'); await pg.waitForTimeout(150);
   assert(await H.ev("CORE.areaText(CORE.resourceOf(CORE.pending(CORE.firstChar(APP.me()),APP.now()),'" + id + "').area)") === '不限地區', '訊息類可以選不限地區');
-  // 空的勾：把它改成空的
-  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"emptyItem\"][data-id=\"" + id + "\"]'); }", '空的');
-  assert(await H.ev("CORE.isEmptyItem(CORE.resourceOf(CORE.pending(CORE.firstChar(APP.me()),APP.now()),'" + id + "'))"), '勾空的：變成空的');
+  // 「空的」固定在第一行（2026-12-18）：不用自己加，沒有「空的」的勾；一般的東西不能取名「空的」
+  assert(await H.ev("!document.querySelector('#tmain [data-act=\"emptyItem\"]') && !!document.querySelector('#tmain tr.emptyrow') && document.querySelector('#tmain tr.emptyrow').textContent.indexOf('空的') >= 0 && CORE.version(CORE.firstChar(APP.me()),APP.now()).resources[0].id === CORE.EMPTY_ID"), '「空的」固定在第一行，沒有「空的」的勾');
+  await H.setIn('resNewName', '空的'); await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="info"]');
+  assert(await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.filter(function(x){return x.name==='空的';}).length") === 1, '一般的東西不能取名「空的」：' + await H.msg());
   // 能量模式打開：要寫能量源
   await H.click('[data-act="emodeOn"]'); await pg.waitForTimeout(150);
   await H.popOk('打開'); await pg.waitForTimeout(150);
@@ -49,6 +49,7 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   m = await H.main();
   assert(/臺北市大安區|新北市新店區/.test(m) && m.indexOf('這一疊還有') >= 0, '卡片上有地區、這一疊還有幾張：' + m.slice(0, 200));
   if (OUT) await pg.screenshot({ path: OUT + '/v9_cards_deck.png', fullPage: true });
+  assert((await H.ev("Array.from(document.querySelectorAll('#tmain .acts button')).map(function(b){return b.textContent.trim();}).join()")).indexOf('‹ 翻頁,看他的資源表,看他的能量之家,撕下來 ›') >= 0 && m.indexOf('長期需要') < 0, '卡片下面四顆：翻頁、看他的資源表、看他的能量之家、撕下來；不寫「長期需要」');
   var first = await H.ev("document.getElementById('swCard').dataset.of");
   await H.click('[data-act="flip"]'); await pg.waitForTimeout(200);
   var second = await H.ev("document.getElementById('swCard').dataset.of");

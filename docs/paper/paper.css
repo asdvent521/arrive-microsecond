@@ -36,7 +36,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .prob { border: 1.2pt solid #222; margin-top: 2mm; padding: 1.2mm 2mm; min-height: 15mm; }
 .prob .pbody { margin-top: 0.8mm; border-bottom: 0.6pt dotted #999; min-height: 6mm; }
 .foot { font-size: 7.2pt; color: #444; line-height: 1.45; margin-top: auto; padding-top: 1.5mm; }
-.log tbody tr { height: 13.4mm; }
+.log tbody tr { height: 13.2mm; }
 .log .sm, .sm { font-size: 7pt; color: #666; margin-top: 0.4mm; }
 .blank { display: inline-block; min-width: 9mm; }
 .lead { font-size: 10pt; }
@@ -52,3 +52,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cal .corner { position: absolute; right: 0; top: 0; width: 0; height: 0; border-top: 6mm solid #6f8fc8; border-left: 6mm solid transparent; }
 .cal .ev { font-size: 7.6pt; color: #1f4fa8; line-height: 1.3; }
 .board tbody tr { height: 13.6mm; }
+/* 事件簿下面兩小張並排：今天兌現的、人情（2026-12-18） */
+.two { display: flex; gap: 4mm; align-items: flex-start; }
+.two .half { flex: 1 1 37%; min-width: 0; }
+.two .half.wide { flex: 1 1 63%; }
+.favor .lead { font-size: 8pt; white-space: nowrap; }
+.favor .lead b { width: auto; height: auto; line-height: 1.35; padding: 0 1.2mm; border-radius: 3mm; }
+.log td > div { line-height: 1.3; }
