@@ -13,7 +13,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.ev("typeof GAME")) === 'undefined' && (await H.ev("typeof TABLE !== 'undefined' && TABLE === SHEETS")) && (await H.ev("document.getElementById('view-house').hidden")) === true, '做事都在表格世界（五張紙）：沒有裡世界；3D 只畫能量之家（沒打開）');
   assert((await H.ev("Array.from(document.querySelectorAll('#ttabs .tab')).map(b=>b.textContent).join(',')")) === '事件簿,日曆,資源表,公告欄,更多' && (await H.ev("document.getElementById('serialIn').placeholder")) === '序號或密鑰' && (await H.ev("!document.getElementById('diceBtn') && !document.getElementById('energyText') && !!document.getElementById('serialGo') && !!document.getElementById('homeBtn')")), '最上面一列：「序號或密鑰」框、去、五張紙的分頁、返回首頁；沒有骰子、沒有今天還剩幾點');
   await pg.reload(); await pg.waitForTimeout(500);
-  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#hhome')) && (await pg.isHidden('#view-table')), '一打開是自己的能量之家（補二十二），最上面有事件簿、公告欄的鈕');
+  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#hhome')) && (await pg.isHidden('#view-table')) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')), '一打開是自己的能量之家（補二十二），最上面有滑卡片、事件簿、公告欄的鈕');
   await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿'); await pg.waitForTimeout(300);
   assert((await H.sheetName()) === 'log' && (await H.ev("SHEETS.ui.day")) === null && (await H.main()).indexOf('事件簿') >= 0 && (await pg.isVisible('#view-table')), '按「事件簿」到今天的事件簿');
   // 1. 五張紙都是 A4 橫式，780×360 整張放得下

@@ -1,4 +1,4 @@
-// 新手教學（DESIGN 7-4，五步；2026-12-18 第 2 步從骰子改成滑卡片）：創角色（第一行固定是「空的」，不用寫每天的點）→ 滑卡片（那一疊最上面一定是引路人，翻一張或撕一張就過關）
+// 新手教學（DESIGN 7-4，五步；2026-12-18 第 2 步從骰子改成滑卡片）：創角色（第一行固定是「空的」，不用寫每天的點）→ 滑卡片（按首頁的「滑卡片」大鈕，2026-12-19；教學那一條的「去滑卡片」也到得了；那一疊最上面一定是引路人，翻一張或撕一張就過關）
 // → 公告欄打「空的」找到引路人按「約他」、事件簿那一行選他的空的（誰約的那一格圈「我」）→ 那一微秒白光、那一行成交、紅字「引路人」、兌現那格寫「不用交」→ 去我的能量之家（你 0 歲，第一塊磚變彩色了，鏡頭靠近）。
 // 教學的對接不算數、標「教學」；可以跳過（只做創角色）；教學中跳過；全部還原又從創角色開始；舊存檔的八步、七步、六步、骰子那一版都對到五步。
 // node v9/tests/t_tutorial.js <test9.html>
@@ -22,12 +22,12 @@ var J1 = '00000000001', J4 = '00000000004';
   assert((await H.ev("CORE.nameWith(APP.state(),'" + J1 + "',APP.now())")) === '小明' && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).rules.problem")) === (await H.ev("CORE.PROBLEM_DEFAULT")), '建好的角色：小明（能量模式關，沒有括弧）、出問題怎麼辦先放那一句');
   assert((await H.ev("JSON.stringify((function(){var v=CORE.version(CORE.firstChar(APP.me()),APP.now());return [v.resources.length,v.resources[0].id===CORE.EMPTY_ID,v.resources[0].name,!!v.emode,!!v.cond];})())")) === '[1,true,"空的",false,false]', '資源表只有固定的那一行「空的」；能量模式、條件都關著');
   assert((await H.ev("APP.me().serial")) === J1 && (await pg.isVisible('#view-house')) && (await pg.isHidden('#view-table')) && (await pg.textContent('#htut')).indexOf('② 找陌生人：滑卡片') >= 0 && (await pg.textContent('#hhome')).indexOf('前情提要') < 0 && (await pg.textContent('#hhome')).indexOf('今天還剩') < 0, '建立：J1 當下生效，到自己的能量之家（首頁沒有「今天還剩」），教學到 ② 滑卡片');
-  assert((await pg.isVisible('#tutbar')) === false && (await pg.isVisible('#htut [data-hact="tutSkip"]')) && (await pg.isVisible('#htut [data-hact="toCards"]')), '能量之家上面有教學提示、「去滑卡片」和「跳過教學」');
+  assert((await pg.isVisible('#tutbar')) === false && (await pg.isVisible('#htut [data-hact="tutSkip"]')) && (await pg.isVisible('#htut [data-hact="toCards"]')) && (await pg.textContent('#htut')).indexOf('按首頁的「滑卡片」大鈕') >= 0 && (await pg.isVisible('#hhome [data-hact="toCards"]')), '能量之家上面有教學提示（寫按首頁的「滑卡片」大鈕）、「去滑卡片」和「跳過教學」；首頁那顆「滑卡片」大鈕也在');
   assert((await H.ev("CORE.houseOf(APP.me()).blocks.length")) > 50 && (await H.ev("CORE.houseOf(APP.me()).cal.blocks.length")) === 1, '建好角色就有一間預設小屋和第一塊日曆');
   assert((await H.ev("CORE.dailyMax(APP.me(),APP.now()) + '/' + CORE.givenToday(APP.state(),'" + J1 + "',APP.now()) + '/' + CORE.remainingToday(APP.state(),APP.me(),APP.now())")) === '2000/0/2000', '每天最多給 2000 樣（預設，不用填），今天給了 0 樣');
   // ② 滑卡片：那一疊最上面一定是引路人（兩個勾都沒勾也看得到）；看他的資源表不算過關，翻一張或撕一張才算
-  await H.finger("function(){ return document.querySelector('#htut [data-hact=\"toCards\"]'); }", '去滑卡片'); await pg.waitForTimeout(300);
-  assert((await pg.isVisible('#view-table')) && (await H.sheetName()) === 'cards' && (await pg.textContent('#tutbar')).indexOf('② 找陌生人：滑卡片') >= 0 && (await pg.isVisible('#tutbar [data-act="tutSkip"]')) && (await H.ev("!document.querySelector('#tutbar [data-act=\"open\"][data-s=\"cards\"]')")), '按「去滑卡片」到表格世界的滑卡片那一張，上面一行教學 ②、有「跳過教學」（已經在滑卡片，不再放「去滑卡片」）');
+  await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '首頁的「滑卡片」大鈕'); await pg.waitForTimeout(300);
+  assert((await pg.isVisible('#view-table')) && (await H.sheetName()) === 'cards' && (await pg.textContent('#tutbar')).indexOf('② 找陌生人：滑卡片') >= 0 && (await pg.isVisible('#tutbar [data-act="tutSkip"]')) && (await H.ev("!document.querySelector('#tutbar [data-act=\"open\"][data-s=\"cards\"]')")), '按首頁的「滑卡片」大鈕（2026-12-19）到表格世界的滑卡片那一張，上面一行教學 ②、有「跳過教學」（已經在滑卡片，不再放「去滑卡片」）');
   var top = JSON.parse(await H.ev("JSON.stringify((function(){var c=document.getElementById('swCard');return c?{of:c.dataset.of,t:c.textContent,deck:document.querySelector('#tmain .deck .small').textContent}:null;})())"));
   assert(top && top.of === 'J4-1'.replace('J4', J4) && top.t.indexOf('引路人') >= 0 && top.t.indexOf('空的') >= 0 && top.deck.indexOf('還有 1 張') >= 0, '那一疊最上面是引路人的卡片（上面列他需要的「空的」）；我兩個勾都沒勾，這一疊只有他這 1 張');
   await H.clickText('看他的資源表', '#tmain'); await pg.waitForTimeout(200);
