@@ -59,7 +59,7 @@ var KIT = (function () {
         }
       }
       var can = !v.closed && dn >= v.born;
-      cells.push('<td class="day ' + cls + (dn === v.today ? ' today' : '') + '"' + (can ? ' data-act="calDay" data-day="' + dn + '" tabindex="0" role="button"' : ' data-day="' + dn + '"') + '><span class="dn">' + (k + 1) + '</span>' + (b && b.favor && !b.cover && !v.closed ? '<i class="favdot" title="這天有人情鏈收下的"></i>' : '') + (lines.length ? '<div class="ev">' + lines.join('<br>') + '</div>' : '') + (more ? '<div class="more">' + esc(more) + '</div>' : '') + '</td>');
+      cells.push('<td class="day ' + cls + (dn === v.today ? ' today' : '') + '"' + (can ? ' data-act="calDay" data-day="' + dn + '" tabindex="0" role="button"' : ' data-day="' + dn + '"') + '><span class="dn">' + (k + 1) + '</span>' + (b && b.favor && !b.cover && !v.closed ? '<span class="favdot" title="這天有人情鏈收下的"></span>' : '') + (lines.length ? '<div class="ev">' + lines.join('<br>') + '</div>' : '') + (more ? '<div class="more">' + esc(more) + '</div>' : '') + '</td>');
     }
     while (cells.length % 7) cells.push('<td class="pad"></td>');
     var trs = ''; for (var r = 0; r < cells.length / 7; r++) trs += '<tr style="height:calc(var(--mm)*' + h + ')">' + cells.slice(r * 7, r * 7 + 7).join('') + '</tr>';
