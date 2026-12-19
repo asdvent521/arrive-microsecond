@@ -3127,12 +3127,17 @@ var CORE = (function () {
     return LZ_MARK + z;
   }
   function decodeSave(raw) { return raw && raw.slice(0, LZ_MARK.length) === LZ_MARK ? codec.decompress(raw.slice(LZ_MARK.length)) : raw; }
-  var io = { loadIssue: null, saveError: null, blocked: false, lastSize: 0 };
+  var io = { loadIssue: null, saveError: null, blocked: false, lastSize: 0, oldModel: false };
+  var BEFORE_KEY = KEY + '-before-model3';
   function load(opts) {
-    io.loadIssue = null; io.blocked = false;
+    io.loadIssue = null; io.blocked = false; io.oldModel = false;
     var raw = null; try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
     var st = loadFrom(KEY, 9);
-    if (st) return st;
+    if (st) {
+      // 改版前（2026-12-18 以前、沒有 model 3）的存檔：讀進來以前的原樣另外留一份（BEFORE_KEY，只留最近一次升級前的），萬一要退回舊版還在；留不了（空間不夠）就不留，照常讀
+      if (io.oldModel && raw) { try { localStorage.setItem(BEFORE_KEY, raw); } catch (e) { /* 留不了就算了 */ } }
+      return st;
+    }
     if (raw) {   // 存檔在，但讀不進來：另外留一份，不蓋掉，跳提示
       var bk = KEY + '-backup-' + Date.now();
       try { localStorage.setItem(bk, raw); io.loadIssue = { message: '存檔讀不進來，已經另外留一份（' + bk + '），先從新的開始。', backup: bk }; }
@@ -3219,6 +3224,7 @@ var CORE = (function () {
           // 舊存檔的前情提要（2026-11-20 拿掉）讀進來就不用了
           migrateOld(out, j.model !== 3);
           guideNotice(out, nowUs());
+          io.oldModel = ver === 9 && j.model !== 3;
           return out;
         }
       }

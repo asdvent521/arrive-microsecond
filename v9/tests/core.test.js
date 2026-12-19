@@ -2436,4 +2436,22 @@ ok('舊存檔接到一樣換一樣（2026-12-18）：選過的舊「空的」對
   var m2 = st2.roles[0].slots.find(function (x) { return x.id === n2.id; }); assert.deepStrictEqual([m2.wants[J3][J1], m2.wants[J1][J3]], [['y', 'y'], [E]], '新存檔：不補');
   assert.deepStrictEqual(st2.greets[0].itemsA, [E, E]); assert.deepStrictEqual(st2.roles[0].slots.find(function (x) { return x.id === 'slA'; }).wants[J2][J1], ['y', E]);
 });
+ok('存檔：改版前的存檔（沒有 model 3）讀進來時，原樣另外留一份，萬一要退回舊版還在；新版自己的存檔不留；存成新的、再讀都不會蓋掉留的那一份；留不了（空間不夠）也照常讀（2026-12-19）', function () {
+  var store = {}, full = false, BK = 'arrive-v9-before-model3';
+  global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { if (full && k === BK) { var e = new Error('滿了'); e.name = 'QuotaExceededError'; throw e; } store[k] = v; } };
+  var s = base(); assert.ok(C.save(s)); var st = C.load(); assert.ok(st && !C.io.loadIssue); assert.strictEqual(store[BK], undefined, '新版自己存的（model 3）：不另外留');
+  var raw = JSON.parse(JSON.stringify(s)); raw.model = 2; raw.v = 9; raw.tutorial = { step: 'done' }; var oldText = JSON.stringify(raw);
+  store['arrive-v9'] = oldText; st = C.load(); assert.ok(st && !C.io.loadIssue, JSON.stringify(C.io.loadIssue)); assert.strictEqual(st.model, 3);
+  assert.strictEqual(store[BK], oldText, '改版前的存檔原樣留一份'); assert.strictEqual(store['arrive-v9'], oldText, '讀的時候不動原本那一份');
+  assert.ok(C.save(st)); assert.notStrictEqual(store['arrive-v9'], oldText); assert.strictEqual(store[BK], oldText, '存成新的以後，留的那一份不變');
+  st = C.load(); assert.ok(st && !C.io.loadIssue); assert.strictEqual(store[BK], oldText, '再讀（已經是新的）：不會拿新的蓋掉留的那一份');
+  // 又放回一份改版前的（例如退回舊版玩過、再升級）：留最近這一份
+  var raw2 = JSON.parse(oldText); raw2.records = (raw2.records || []).concat([{ kind: 'x', at: 0, text: '退回舊版以後多的一筆' }]); var oldText2 = JSON.stringify(raw2);
+  store['arrive-v9'] = oldText2; st = C.load(); assert.ok(st && !C.io.loadIssue); assert.strictEqual(store[BK], oldText2, '留的是最近一次升級前的');
+  // 留不了：照常讀，不跳提示
+  full = true; delete store[BK]; store['arrive-v9'] = oldText; st = C.load(); assert.ok(st && !C.io.loadIssue, '留不了也照常讀'); assert.strictEqual(store[BK], undefined); assert.strictEqual(st.model, 3); assert.strictEqual(st.roles.length, 3);
+  // 讀不進來的那一種照舊另外留（arrive-v9-backup-…），不放進這一格
+  full = false; store = { 'arrive-v9': '{"v":9,"roles":[{"serial":"bad"}]}' }; st = C.load(); assert.ok(C.io.loadIssue && store[BK] === undefined && Object.keys(store).some(function (k) { return /^arrive-v9-backup-/.test(k); }), '讀不進來的照舊另外留一份');
+  delete global.localStorage;
+});
 console.log('core.test.js ok（' + n + ' 項）');
