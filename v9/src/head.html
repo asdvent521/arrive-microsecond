@@ -261,6 +261,7 @@ button.box{cursor:pointer}
 .hnat.empty{font-size:1.05rem;border-style:dashed}
 @media (orientation: landscape){.hnat:not(.edit){display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;padding:6px 12px} .hnat:not(.edit) .small{display:inline;flex:none} .hnat:not(.edit) .natext{display:inline-block;flex:1;min-width:0;max-height:1.45em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom} .hnat.empty .small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}}   /* 轉橫只顯示一行，點了才打開看全部和改 */
 .hrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;pointer-events:none} .hrow>*{pointer-events:auto} .hbig{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .hbig .btn.big{font-size:1.1rem;padding:10px 22px;min-height:46px}
+@media (max-width:340px){.hbig .btn.big{padding:10px 14px}}   /* 2026-12-19 大鈕變三顆（滑卡片、事件簿、公告欄）：很窄的手機（320 寬）左右留白縮一點，三顆還是排同一列 */
 body.in-house #view-table{display:none}
 #hstage{position:absolute;inset:0}
 #hstage canvas{display:block}

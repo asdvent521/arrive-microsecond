@@ -1,5 +1,5 @@
 // 用交換認識人（2026-12-14，草稿十七）：創角色選地區、性別年齡選填、沒有生產背景；資源表的地區、頭像、能量模式（預設關、打開要寫能量源、關著不寫大卡）、「空的」固定在第一行（2026-12-18，沒有「空的」的勾）、東西的地區；
-// 公告欄 → 滑卡片：一張卡片有頭像、名字、地區、資源表前 3 樣、需要（只設家規的寫家規頁開頭）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；卡片下面四顆：翻頁、看他的資源表、看他的能量之家、撕下來；
+// 首頁的「滑卡片」大鈕（2026-12-19 放上首頁，排第一顆）一按就到滑卡片；公告欄 → 滑卡片照舊：一張卡片有頭像、名字、地區、資源表前 3 樣、需要（只設家規的寫家規頁開頭）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；卡片下面四顆：翻頁、看他的資源表、看他的能量之家、撕下來；
 // 篩地區、性別；交友簿列撕下來的、丟掉；更多 → 聯絡方式那張改性別年齡。直放、轉橫截圖。
 // node v9/tests/t_cards.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
@@ -44,8 +44,13 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   if (OUT) await pg.screenshot({ path: OUT + '/v9_cards_res.png', fullPage: true });
   // 3. 滑卡片：要展示資源表的人（創角色沒勾展示，改今天這一版當作昨天勾的）
   await H.ev("(function(){var v=CORE.firstChar(APP.me()).versions[0];v.show=true;APP.changed();})()");
+  // 首頁的大鈕（2026-12-19）：第一顆就是「滑卡片」，一按就到那一疊；回首頁按右上角「返回首頁」
+  await H.click('#homeBtn'); await pg.waitForTimeout(500);
+  assert((await pg.isVisible('#view-house')) && (await H.ev("(function(){var b=document.querySelector('#hhome .hbig button');return b?b.textContent+'|'+b.dataset.hact+'|'+b.classList.contains('big'):'';})()")) === '滑卡片|toCards|true', '首頁第一顆大鈕是「滑卡片」');
+  await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '首頁的「滑卡片」大鈕'); await pg.waitForTimeout(300);
+  assert((await pg.isVisible('#view-table')) && await H.sheetName() === 'cards' && await H.ev("!!document.getElementById('swCard')") && (await H.ev("(APP.me().book||[]).length")) === 0, '首頁按「滑卡片」大鈕：到滑卡片那一張，有一張卡片（只是打開，沒有翻也沒有撕）');
   await H.nav('find'); await H.clickText('滑卡片', '#tmain'); await pg.waitForTimeout(300);
-  assert(await H.sheetName() === 'cards' && await H.ev("!!document.getElementById('swCard')"), '公告欄 → 滑卡片：有一張卡片');
+  assert(await H.sheetName() === 'cards' && await H.ev("!!document.getElementById('swCard')"), '公告欄 → 滑卡片照舊：有一張卡片');
   m = await H.main();
   assert(/臺北市大安區|新北市新店區/.test(m) && m.indexOf('這一疊還有') >= 0, '卡片上有地區、這一疊還有幾張：' + m.slice(0, 200));
   if (OUT) await pg.screenshot({ path: OUT + '/v9_cards_deck.png', fullPage: true });
