@@ -33,7 +33,7 @@ var KIT = (function () {
     if (!b) return 'none';
     var c = [];
     if (b.future) c.push('fut');
-    // lv1～3＝跟人成交的級數（顏色越深）；不分亮暗（2026-11-20）；蓋布、小記號、虛線框照舊；人情鏈收下那天另一個小記號（favdot，畫在格子裡，不改顏色，2026-12-16）
+    // lv1～3＝跟人成交的級數（顏色越深）；蓋布、小記號、虛線框照舊；人情鏈收下那天另一個小記號（favdot，畫在格子裡，不改顏色）
     if (b.cover) c.push('cover'); else if (b.level) c.push('lv' + Math.min(3, b.level));
     if (!b.level && b.mark) c.push('mark'); else if (b.booked && !b.level) c.push('bk');
     return c.join(' ') || 'empty';
@@ -53,7 +53,7 @@ var KIT = (function () {
       if (!v.closed && dn >= v.born && b && (b.n || b.cover)) {
         var d = CORE.dayDetail(S, ownerSerial, viewerSerial, dn, now);
         if (!d.closed) {
-          d.entries.forEach(function (e) { var st = e.status === 'traded' ? 'traded' : e.status === 'booked' ? 'booked' : 'nodock'; cnt[st]++; lines.push(esc(e.time + ' ' + e.other.name + (st === 'booked' ? '（約）' : st === 'nodock' ? '（沒成）' : ''))); });   // 結果只有成交和沒成（2026-12-18，「錯過」拿掉了）
+          d.entries.forEach(function (e) { var st = e.status === 'traded' ? 'traded' : e.status === 'booked' ? 'booked' : 'nodock'; cnt[st]++; lines.push(esc(e.time + ' ' + e.other.name + (st === 'booked' ? '（約）' : st === 'nodock' ? '（沒成）' : ''))); });   // 結果只有成交和沒成
           if (lines.length > 3) { more = '還有 ' + (lines.length - 3) + ' 筆'; lines = lines.slice(0, 3); }
           if (d.covered) more += (more ? '・' : '') + d.covered + ' 筆蓋著';
         }
@@ -70,7 +70,7 @@ var KIT = (function () {
     return page('cal', '日曆', sub, fields, body, foot);
   }
   /* ---------- 那天的明細：點一格或點一塊磚 ---------- */
-  // 一樣東西旁邊那一小行：「空的」寫不用交；能量模式打開的寫大卡；舊紀錄留著的「交：…」照寫；其他的不寫（2026-12-18 沒有價錢）
+  // 一樣東西旁邊那一小行：「空的」寫不用交；能量模式打開的寫大卡；舊紀錄留著的「交：…」照寫；其他的不寫
   function itemsText(items) { return items.length ? items.map(function (it) { var s = it.empty || it.deliver === '不用交' ? '不用交' : it.energy ? it.energy : it.deliver ? '交：' + it.deliver : ''; return it.name + (s ? '（' + s + '）' : '') + (it.state ? '［' + it.state + '］' : ''); }).join('、') : '（沒有）'; }
   function mdOf(dn) { var l = CORE.dayLabel(dn); return +l.slice(5, 7) + '/' + +l.slice(8, 10); }
   function dayPop(ownerSerial, day, onChange) {

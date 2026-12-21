@@ -66,7 +66,7 @@ var EX = {
 
 // ---------- 四頁 ----------
 function resPage(ex) {
-  var d = ex ? EX.res : { items: [] }, N = 7, items = [{ name: '空的', empty: true }].concat(d.items);   // 第一行印好「空的」（2026-12-18）
+  var d = ex ? EX.res : { items: [] }, N = 7, items = [{ name: '空的', empty: true }].concat(d.items);   // 第一行印好「空的」
   var top = '<div class="row">名字 ' + line(d.name, 26) + '<span class="gap"></span>地區 ' + line(d.area, 40) + '<span class="small">（縣市＋區）</span><span class="gap"></span>角色編號 ' + line(d.id, 22) + '<span class="gap"></span>從 ' + line(d.from && d.from[0], 9) + ' 月 ' + line(d.from && d.from[1], 9) + ' 日起<span class="gap"></span>' + box(d.show) + '展示資源表　' + box(d.gate) + '設家規　' + box(d.quiz) + '家規有考題</div>' +
     '<div class="row">只跟這樣的人換（選填，打開條件的人才寫；不寫＝誰都可以）' + line(d.cond, 96) + '<span class="gap"></span>' + box(d.food) + '對方要有食物</div>' +
     '<div class="row">' + box(d.emode) + '能量模式（選填）：能量源 ' + line(d.bg, 22) + '・工具 ' + line(d.tool, 22) + '<span class="small">　打開才寫括弧（能量源・工具）和大卡。展示＝貼出去給也展示的人看；只設家規＝收著、只貼家規頁。有考題＝對方當面答，全對算通過。</span></div>' +

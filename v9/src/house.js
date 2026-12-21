@@ -59,7 +59,7 @@ var HOUSE = (function () {
     if (own && v.calRemoved && !KIT.isOpen()) { var n = CORE.ackCalRemoved(APP.state(), me().serial); APP.changed(); KIT.pop('日曆長到這裡，拆了 ' + n + ' 塊', '日曆每個月長一塊，長到的地方和它正面前面的方塊會拆掉。在「蓋」裡可以改下一塊往哪長。'); }
     if (!WORLD.available) { if (!st.cal) { var ym = KIT.ymOf(CORE.dayNum(APP.now())); st.cal = { y: ym.y, m: ym.m }; } $('hcal').innerHTML = '<div class="scroll"><div class="stage">' + KIT.calSheet(st.serial, viewer(), st.cal.y, st.cal.m) + '</div></div>'; $('hcal').style.paddingTop = ($('hhome').hidden ? 110 : $('hhome').getBoundingClientRect().bottom - $('view-house').getBoundingClientRect().top + 10) + 'px'; }
   }
-  // 還沒創角色的首頁：一塊空地（補二十五），上面一句話和「去建立角色」；蓋、看日曆、進門先藏起來
+  // 還沒創角色的首頁：一塊空地，上面一句話和「去建立角色」；蓋、看日曆、進門先藏起來
   function renderEmpty(opts) {
     st.building = false; st.pick = null;
     $('hwho').innerHTML = '<b>你的空地</b><span class="small muted"> 還沒有房子</span>';
@@ -72,12 +72,12 @@ var HOUSE = (function () {
     if (WORLD.available) { var fb = document.querySelector('.hfoot').getBoundingClientRect(); WORLD.setInsets(box.getBoundingClientRect().bottom - vb.top, vb.bottom - fb.top); WORLD.show(data(), { resetCamera: opts && opts.resetCamera }); }
     else { $('hcal').innerHTML = ''; }
   }
-  /* ---------- 首頁（補二十二）：自己的能量之家最上面一排：看需要／事件簿／公告欄三個大鈕、交換關係（滑卡片 2026-12-19 東恆定放上首頁，排第一顆，2026-12-21 改名看需要、到公告欄的需要卡片；「今天還剩 N 點」那一行 2026-12-18 拿掉，前情提要 2026-11-20 拿掉）。3D 畫好之前就看得到、點得到 ---------- */
+  /* ---------- 首頁：自己的能量之家最上面一排：看需要／事件簿／公告欄三個大鈕（看需要到公告欄的需要卡片）、交換關係。3D 畫好之前就看得到、點得到 ---------- */
   function home(own, v) {
     var box = $('hhome'); box.hidden = !own || !!st.pick || st.building || st.peek;
     if (box.hidden) { box.innerHTML = ''; return; }
     var m = me(), t = APP.now(), html = '';
-    // 現在用的角色（第 13 輪）：有兩個以上角色時，首頁這一列點一個就換；約人、開時段、寫需要、接上去、設密鑰都用它
+    // 現在用的角色：有兩個以上角色時，首頁這一列點一個就換；約人、開時段、寫需要、接上去、設密鑰都用它
     var cs = CORE.charsOf(m), cur = CORE.curChar(m);
     var roles = cs.length < 2 ? '' : '<div class="hroles" id="hRoles"><span class="small">現在用</span>' + cs.map(function (c) { var bg = CORE.bgText(CORE.version(c, t)); return '<button type="button" class="btn sm' + (c === cur ? ' on' : '') + '" data-hact="useChar" data-id="' + c.id + '"' + (c === cur ? ' aria-current="true"' : '') + '>' + esc(CORE.abbrevChar(c.id) + (bg ? ' ' + bg : '')) + '</button>'; }).join('') + '</div>';
     html += '<div class="hrow">' + roles;
@@ -189,7 +189,7 @@ var HOUSE = (function () {
     if (v.name === 'house') {
       var changedHouse = st.serial !== v.serial; st.serial = v.serial; if (changedHouse) { st.building = false; st.undo = []; st.cal = null; }
       if (v.build && mine()) st.building = true;
-      st.travel = !!v.travel; st.pick = v.pick || null; if (st.pick) { st.building = false; st.rot = 0; try { st.pick.sel = CORE.suggestedSpot(APP.state(), st.pick.village, st.pick.pending ? null : me().serial); } catch (e) { st.pick.sel = null; } }   // 空出來的地先選好（補十八）
+      st.travel = !!v.travel; st.pick = v.pick || null; if (st.pick) { st.building = false; st.rot = 0; try { st.pick.sel = CORE.suggestedSpot(APP.state(), st.pick.village, st.pick.pending ? null : me().serial); } catch (e) { st.pick.sel = null; } }   // 空出來的地先選好
       st.shown = true; $('view-house').hidden = false; document.body.classList.add('in-house'); ensure();
       if (WORLD.available) { WORLD.resume(); WORLD.resize(); }
       render({ resetCamera: changedHouse });
@@ -208,6 +208,6 @@ var HOUSE = (function () {
   }
   // 成交那一刻正好開著：白光一閃，今天那塊磚亮起來（重畫就亮）
   APP.on('dock', function (res) { if (!st.shown) return; var hit = res.some(function (x) { return x.docking && x.docking.traded && (x.docking.a === st.serial || x.docking.b === st.serial); }); render(); if (hit) KIT.flash(); });
-  if (APP.view().name === 'house') APP.goHouse(APP.view().serial);   // 一打開是自己的能量之家（補二十二）；放在所有事件都掛好之後，教學第 5 步的存檔一打開就會跳出第一塊磚的說明
+  if (APP.view().name === 'house') APP.goHouse(APP.view().serial);   // 一打開是自己的能量之家；放在所有事件都掛好之後，教學第 5 步的存檔一打開就會跳出第一塊磚的說明
   return { st: st, render: render, data: data, village: village };
 })();
