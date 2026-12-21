@@ -1012,7 +1012,7 @@ ok('示範資料：阿澄、小樂、引路人很久以前就創了，帶一段�
   assert.ok(ages[0] >= 400 && ages[1] >= 200 && ages[2] >= 700, '很久以前創的：' + ages.join(','));
   var st = {}; s.entries.forEach(function (e) { st[e.status] = (st[e.status] || 0) + 1; });
   assert.ok(st.traded > 20 && st.nodock > 3 && Object.keys(st).sort().join() === 'nodock,traded', '有成交、沒成（結果只有這兩種）：' + JSON.stringify(st));
-  var why = {}; s.dockings.forEach(function (d) { if (!d.traded) why[d.fail] = (why[d.fail] || 0) + 1; }); assert.ok(why.count > 0 && why.select > 0, '沒成的原因有樣數不一樣、有人沒選：' + JSON.stringify(why));
+  var why = {}; s.dockings.forEach(function (d) { if (!d.traded) why[d.fail] = (why[d.fail] || 0) + 1; }); assert.ok(why.give > 3 && Object.keys(why).join() === 'give', '沒成的原因是東西不夠（2026-12-20 起約好就兩邊都勾了一樣多，沒有樣數不一樣、沒選）：' + JSON.stringify(why));
   assert.ok(s.entries.some(function (e) { return e.vis['00000000002'] !== 'public' || e.vis['00000000003'] !== 'public'; }), '有幾筆藏起來');
   assert.ok(s.entries.every(function (e) { return !e.docking || s.dockings.some(function (d) { return d.id === e.docking; }); }), '照正式的格式：每一筆都連到對接紀錄');
   var v = C.viewHouse(s, '00000000002', null, now); assert.ok(v.bricks.filter(function (b) { return b.level; }).length > 10 && v.bricks.some(function (b) { return b.cover; }), '看得到亮的磚和蓋布');
@@ -2245,39 +2245,60 @@ ok('性別、年齡、頭像（2026-12-14）：性別、年齡一個人填一次
   C.setAvatar(g, J1, J1 + '-1', png); C.setProfile(g, J1, { gender: 'm', age: 20 }); var back = C.cleanRole(JSON.parse(JSON.stringify(r))); assert.deepStrictEqual([back.gender, back.age, back.chars[0].avatar], ['m', 20, png]);
   C.setAvatar(g, J1, J1 + '-1', ''); assert.ok(!C.charOf(g, J1 + '-1').char.avatar, '清掉');
 });
-ok('滑卡片和交友簿（2026-12-14）：找得到的才出現（不出現自己、引路人）；往左翻頁這一輪不再出現、全翻完從頭來；往右撕下來進交友簿（不重複、最多 100 張、可以丟）；篩地區、東西、他需要我有的、性別、年齡、能量源；他不展示了寫已收起；教學第 2 步最上面放引路人的卡片', function () {
-  var f = C.fresh({ history: false }); C.demoMe(f, T0); var mine = J1 + '-1';
-  var d = C.deck(f, J1, mine, {}, T0), ids = d.cards.map(function (x) { return x.of; });
-  assert.ok(ids.indexOf('00000000002-1') >= 0 && ids.indexOf('00000000003-2') >= 0 && ids.indexOf('00000000005-2') < 0 && ids.every(function (id) { return C.serialOfChar(id) !== J1 && C.serialOfChar(id) !== C.GUIDE; }), '展示的都在，只有家規的阿明（後山・菜園）不在，沒有自己和引路人');
-  var c0 = d.cards.find(function (x) { return x.of === '00000000002-1'; }); assert.ok(c0.kind === 'show' && c0.items.length <= 3 && c0.items.length > 0 && c0.needs.some(function (n) { return n.text === '紙箱，搬家用'; }) && c0.name === '阿澄', '卡片：資源表前 3 樣、長期需要');
-  C.flipCard(f, J1, ids[0]); var d2 = C.deck(f, J1, mine, {}, T0); assert.ok(d2.cards.every(function (x) { return x.of !== ids[0]; }) && d2.total === ids.length, '翻過的這一輪不再出現');
+ok('看需要（2026-12-21，取代滑卡片）：一張卡片＝一條需要（不放頭像），找得到的才出現（不出現自己的、引路人的、教學的）；他缺的我有寫「你的 X 對得上」排前面；給了我就能做出（最多 40 字，跟需要一起查）；往左翻頁這一輪不再出現、全翻完從頭來；往右撕下來進交友簿（記那條需要，拿掉了照樣留、點得到他；舊的人卡照留）；篩地區、東西、他需要我有的、性別、年齡、能量源；只設家規的人的需要給同樣設家規的人看；教學第 2 步最上面放引路人那條需要', function () {
+  var f = C.fresh({ history: false }); C.demoMe(f, T0); var mine = J1 + '-1', J5 = '00000000005';
+  var byNeed = function (d) { return d.cards.map(function (x) { return x.need; }); };
+  var gn = C.postNotice(f, J5, { need: '有人一起種菜', role: J5 + '-2' }, T0 - DAY);   // 阿明只設家規的那個角色
+  var d = C.deck(f, J1, mine, {}, T0), all = byNeed(d);
+  assert.deepStrictEqual(all.slice().sort(), ['紙箱，搬家用', '有人幫忙修腳踏車', '想學手機拍照', '有人幫我搬家具', '想找人練習日文會話'].sort(), '每一條需要一張；只設家規的阿明那條我（只展示）看不到；沒有自己的、引路人的');
+  var c0 = d.cards.find(function (x) { return x.need === '有人幫忙修腳踏車'; });
+  assert.deepStrictEqual([c0.name, c0.area, c0.cat, c0.of, c0.kind, c0.make, c0.mine, 'avatar' in c0, 'items' in c0], ['小樂', '新北市新店區', '腳踏車機車', '00000000003-1', 'show', '', [], false, false], '卡片：他缺什麼、小類、名字、地區；不放頭像、不列資源表');
+  // 他缺的我有：你的 X 對得上，排最前面
+  C.addResource(f, mine, { name: '修腳踏車', kind: 'act', deliver: '修好的腳踏車', eUse: 10, keepDays: 1 }, T0 - DAY);
+  var dm = C.deck(f, J1, mine, {}, T0); assert.deepStrictEqual([dm.cards[0].need, dm.cards[0].mine, dm.cards[0].needHit], ['有人幫忙修腳踏車', ['修腳踏車'], true], '他缺的我資源表有：排最前面，寫你的修腳踏車對得上');
+  assert.deepStrictEqual(byNeed(C.deck(f, J1, mine, { needMine: true }, T0)), ['有人幫忙修腳踏車'], '篩他需要我有的');
+  // 給了我就能做出
+  var nb = f.notices.find(function (n) { return n.need === '有人幫忙修腳踏車'; });
+  throws(function () { C.setNotice(f, '00000000003', nb.id, { make: new Array(42).join('字') }, T0); }, /最多 40 字/);
+  C.setNotice(f, '00000000003', nb.id, { make: '每週六騎車幫你送菜' }, T0); assert.strictEqual(C.deck(f, J1, mine, {}, T0).cards[0].make, '每週六騎車幫你送菜');
+  assert.deepStrictEqual(byNeed(C.deck(f, J1, mine, { q: '送菜' }, T0)), ['有人幫忙修腳踏車'], '找東西：給了我就能做出跟需要一起查');
+  assert.ok(C.search(f, J1, { kw: '送菜', mode: 'give' }, T0).notices.some(function (x) { return x.notice.id === nb.id; }), '公告欄列表的我能給也查得到');
+  var n2 = C.postNotice(f, '00000000002', { need: '借一台腳踏車', make: '幫你改一次履歷' }, T0); assert.strictEqual(n2.make, '幫你改一次履歷');
+  // 翻頁、撕下來
+  var ids = C.deck(f, J1, mine, {}, T0).cards.map(function (x) { return x.id; });
+  C.flipCard(f, J1, ids[0]); var d2 = C.deck(f, J1, mine, {}, T0); assert.ok(d2.cards.every(function (x) { return x.id !== ids[0]; }) && d2.total === ids.length, '翻過的這一輪不再出現（同一個人的其他條照樣出現）');
   ids.slice(1).forEach(function (id) { C.flipCard(f, J1, id); }); var d3 = C.deck(f, J1, mine, {}, T0); assert.ok(d3.restarted && d3.cards.length === ids.length, '全翻完：從頭來');
-  C.tearCard(f, J1, '00000000003-1', T0); C.tearCard(f, J1, '00000000003-1', T0); assert.strictEqual(C.roleOf(f, J1).book.length, 1, '撕兩次只留一張');
-  assert.ok(C.deck(f, J1, mine, {}, T0).cards.every(function (x) { return x.of !== '00000000003-1'; }), '撕下來的不再出現在這一疊');
-  var bk = C.bookOf(f, J1, mine, T0); assert.deepStrictEqual(bk.map(function (b) { return [b.of, b.alive]; }), [['00000000003-1', true]]);
-  throws(function () { C.tearCard(f, J1, mine, T0); }, /自己的卡片不用留/);
-  // 他不展示了：已收起
+  C.tearCard(f, J1, nb.id, T0); C.tearCard(f, J1, nb.id, T0); assert.strictEqual(C.roleOf(f, J1).book.length, 1, '撕兩次只留一張');
+  assert.ok(C.deck(f, J1, mine, {}, T0).cards.every(function (x) { return x.id !== nb.id; }), '撕下來的不再出現在這一疊');
+  var bk = C.bookOf(f, J1, mine, T0); assert.deepStrictEqual(bk.map(function (b) { return [b.key, b.of, b.alive, b.text, b.needGone, b.card && b.card.need]; }), [[nb.id, '00000000003-1', true, '有人幫忙修腳踏車', false, '有人幫忙修腳踏車']]);
+  var own = C.postNotice(f, J1, { need: '我自己缺的' }, T0); throws(function () { C.tearCard(f, J1, own.id, T0); }, /自己的需要不用留/); assert.ok(C.deck(f, J1, mine, {}, T0).cards.every(function (x) { return x.id !== own.id; }), '自己的需要不出現');
+  // 他不展示了：已收起；那條需要拿掉了：寫拿掉了、照樣點得到他
   C.version(C.charOf(f, '00000000003-1').char, T0).show = false; assert.strictEqual(C.bookOf(f, J1, mine, T0)[0].alive, false, '他不展示了：已收起'); C.version(C.charOf(f, '00000000003-1').char, T0).show = true;
-  C.dropCard(f, J1, '00000000003-1'); assert.strictEqual(C.roleOf(f, J1).book.length, 0, '丟掉');
-  var r1 = C.roleOf(f, J1); r1.book = Array.from({ length: 100 }, function (_, i) { return { of: '00000000002-1', atUs: T0 }; }); throws(function () { C.tearCard(f, J1, '00000000003-2', T0); }, /交友簿滿了/); r1.book = [];
+  C.removeNotice(f, '00000000003', nb.id); var bk2 = C.bookOf(f, J1, mine, T0)[0]; assert.deepStrictEqual([bk2.needGone, bk2.text, bk2.of, bk2.alive], [true, '有人幫忙修腳踏車', '00000000003-1', true], '需要拿掉了：留那一句，點得到他');
+  var r1 = C.roleOf(f, J1); r1.book.push({ of: '00000000002-1', atUs: T0 - DAY }); var old = C.bookOf(f, J1, mine, T0)[1]; assert.deepStrictEqual([old.key, old.need, old.alive, old.card.name], ['00000000002-1', null, true, '阿澄'], '2026-12-21 以前撕的人卡照樣留著');
+  C.dropCard(f, J1, nb.id); C.dropCard(f, J1, '00000000002-1'); assert.strictEqual(r1.book.length, 0, '丟掉');
+  r1.book = Array.from({ length: 100 }, function () { return { of: '00000000002-1', atUs: T0 }; }); throws(function () { C.tearCard(f, J1, n2.id, T0); }, /交友簿滿了/); r1.book = [];
   // 篩選
-  C.setArea(f, '00000000003-1', { city: '臺中市', dist: '北屯區' }, T0 - DAY); C.setArea(f, '00000000002-1', { city: '臺北市', dist: '大安區' }, T0 - DAY);
-  var dA = C.deck(f, J1, mine, { areas: [{ city: '臺中市' }] }, T0); assert.deepStrictEqual(dA.cards.map(function (x) { return x.of; }), ['00000000003-1'], '篩臺中市：只有小樂');
-  var dQ = C.deck(f, J1, mine, { q: '柴' }, T0); assert.deepStrictEqual(dQ.cards.map(function (x) { return x.of; }), ['00000000003-2'], '找柴：小樂（後山）');
-  C.setProfile(f, '00000000002', { gender: 'f', age: 30 }); var dG = C.deck(f, J1, mine, { gender: ['f'] }, T0); assert.deepStrictEqual(dG.cards.map(function (x) { return C.serialOfChar(x.of); }).filter(function (v, i, a) { return a.indexOf(v) === i; }), ['00000000002'], '篩女：只有填了女的阿澄');
-  assert.strictEqual(C.deck(f, J1, mine, { ages: [10] }, T0).cards.length, 0, '篩 10 幾歲：沒有人（示範的我沒填）'); assert.ok(C.deck(f, J1, mine, { ages: [30] }, T0).cards.length >= 1);
-  assert.deepStrictEqual(C.deck(f, J1, mine, { esrc: '後山' }, T0).cards.map(function (x) { return x.of; }), ['00000000003-2'], '篩能量源：只有打開能量模式、能量源寫後山的');
-  // 只有家規的我：只滑得到有家規的
+  C.setArea(f, '00000000003-1', { city: '臺中市', dist: '北屯區' }, T0 - DAY);
+  assert.deepStrictEqual(byNeed(C.deck(f, J1, mine, { areas: [{ city: '臺中市' }] }, T0)), ['想找人練習日文會話'], '篩臺中市：只有小樂那個角色的需要');
+  C.setProfile(f, '00000000002', { gender: 'f', age: 30 }); assert.deepStrictEqual(byNeed(C.deck(f, J1, mine, { gender: ['f'] }, T0)).sort(), ['借一台腳踏車', '想學手機拍照', '紙箱，搬家用'].sort(), '篩女：只有填了女的阿澄');
+  assert.strictEqual(C.deck(f, J1, mine, { ages: [10] }, T0).cards.length, 0); assert.strictEqual(C.deck(f, J1, mine, { ages: [30] }, T0).cards.length, 3);
+  C.postNotice(f, '00000000003', { need: '一些乾樹枝', role: '00000000003-2' }, T0);
+  assert.deepStrictEqual(byNeed(C.deck(f, J1, mine, { esrc: '後山' }, T0)), ['一些乾樹枝'], '篩能量源：只有打開能量模式、能量源寫後山的');
+  // 只設家規的我：只看得到同樣設家規的人的需要，點進去是家規頁
   var cm = C.charOf(f, mine).char, mv = C.version(cm, T0); mv.show = false; mv.gate = true; mv.rules.village = '我的家規';
-  var dGate = C.deck(f, J1, mine, {}, T0); assert.ok(dGate.cards.some(function (x) { return x.of === '00000000005-2' && x.kind === 'gate' && x.page.length; }) && dGate.cards.every(function (x) { return x.kind === 'gate'; }), '只有家規：只滑得到有家規的，卡片是家規頁的開頭');
-  // 教學第 2 步（2026-12-18）：那一疊最上面一定是引路人的卡片，兩個勾都沒勾的人也看得到；撕了不留；平常不出現
-  var g = C.fresh({ history: false }), nb = C.createPlayer(g, { name: '小新', show: false }, T0);
-  assert.deepStrictEqual(C.deck(g, nb.serial, null, {}, T0).cards, [], '兩個勾都沒勾：滑不到別人');
-  var tut = C.deck(g, nb.serial, null, {}, T0, true); assert.deepStrictEqual(tut.cards.map(function (x) { return [x.of, x.guide, x.name, x.kind, x.needs.map(function (n) { return n.text; })]; }), [[C.GUIDE + '-1', true, '引路人', 'show', ['空的']]], '教學時最上面放引路人的卡片，看得到他那條教學用的需要'); assert.strictEqual(tut.total, 1);
-  C.tearCard(g, nb.serial, C.GUIDE + '-1', T0); assert.strictEqual(C.roleOf(g, nb.serial).book.length, 0, '引路人的卡片撕了不留'); C.flipCard(g, nb.serial, C.GUIDE + '-1'); assert.strictEqual(C.deck(g, nb.serial, null, {}, T0, true).cards.length, 1, '翻過去了，教學那一步還是在最上面');
-  var d9 = C.deck(f, J1, mine, {}, T0, true); assert.ok(d9.cards[0].guide && d9.cards[0].of === C.GUIDE + '-1' && d9.cards.filter(function (x) { return x.guide; }).length === 1 && d9.total === d9.cards.length && d9.cards.length === dGate.cards.length + 1, '有別人的卡片時：引路人在最上面，其他照舊');
+  var dGate = C.deck(f, J1, mine, {}, T0); assert.deepStrictEqual(dGate.cards.map(function (x) { return [x.need, x.kind, x.of]; }), [['有人一起種菜', 'gate', J5 + '-2']], '只設家規：看得到阿明（後山・菜園）那條，卡片點進去是家規頁');
+  assert.ok(C.search(f, J1, { kw: '', mode: 'give' }, T0).notices.some(function (x) { return x.notice.id === gn.id && x.see === false; }), '公告欄列表也找得到（看不到資源表）');
+  // 教學第 2 步：最上面一定是引路人那條需要
+  var g = C.fresh({ history: false }), nw = C.createPlayer(g, { name: '小新', show: false }, T0);
+  assert.deepStrictEqual(C.deck(g, nw.serial, null, {}, T0).cards, [], '兩個勾都沒勾：看不到別人的需要');
+  var tut = C.deck(g, nw.serial, null, {}, T0, true); assert.deepStrictEqual(tut.cards.map(function (x) { return [x.serial, x.guide, x.name, x.need]; }), [[C.GUIDE, true, '引路人', '空的']]); assert.strictEqual(tut.total, 1);
+  C.tearCard(g, nw.serial, tut.cards[0].id, T0); assert.strictEqual(C.roleOf(g, nw.serial).book.length, 0, '引路人的卡片撕了不留'); C.flipCard(g, nw.serial, tut.cards[0].id); assert.strictEqual(C.deck(g, nw.serial, null, {}, T0, true).cards.length, 1, '翻過去了，教學那一步還是在最上面');
+  mv.show = true; mv.gate = false; var d9 = C.deck(f, J1, mine, {}, T0, true); assert.ok(d9.cards[0].guide && d9.cards.filter(function (x) { return x.guide; }).length === 1 && d9.total === d9.cards.length, '有別人的卡片時：引路人在最上面，其他照舊');
   // 存檔讀回來
-  C.tearCard(f, J1, '00000000005-2', T0); var back = C.cleanRole(JSON.parse(JSON.stringify(C.roleOf(f, J1)))); assert.deepStrictEqual(back.book.map(function (b) { return b.of; }), ['00000000005-2']);
+  C.tearCard(f, J1, n2.id, T0); r1.book.push({ of: '00000000002-1', atUs: T0 }); var back = C.cleanRole(JSON.parse(JSON.stringify(r1)));
+  assert.deepStrictEqual(back.book.map(function (b) { return [b.need, b.of, b.text]; }), [[n2.id, '00000000002-1', '借一台腳踏車'], [undefined, '00000000002-1', undefined]]);
+  var sv = C.cleanNotice(JSON.parse(JSON.stringify(n2))); assert.strictEqual(sv.make, '幫你改一次履歷'); assert.strictEqual(C.cleanNotice({ id: 'x', owner: J1, need: '舊的', atUs: T0 }).make, '', '舊存檔沒有就是空的');
 });
 ok('做到了就拿掉（2026-12-18，原本的公告和長期需要）：勾著的接成一圈成交了就拿掉；沒勾的成交了照樣掛著、只更新上次確認；那一句話可以直接改；資源表那一塊一種清單照寫的順序列；查得到；存檔讀得回來', function () {
   var s = base();

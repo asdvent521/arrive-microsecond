@@ -758,38 +758,73 @@ var CORE = (function () {
     if (f.needMine && !needHit) return null;
     return { areaHit: areaHit, needHit: needHit };
   }
+  /* ---------- 看需要（2026-12-21，草稿二十一）：一張卡片＝一條需要，不是一個人 ----------
+   * 卡片寫他缺什麼（大字）、小類、給了我就能做出（有寫才有）、名字、地區、上次確認；他缺的我資源表剛好有，多一行「你的 ＿＿ 對得上」。不放頭像。
+   * 誰看得到：找得到他那個角色的（自己也展示、看得到他的資源表；或兩邊都設家規）。自己的、引路人的（教學那一步放最上面）、教學的不在裡面。
+   * 順序：可能過時的排最後；他缺的我有的排前面，再來是在篩的地區的，其他每天一個亂數。往左翻、往右撕下來存進交友簿（記那條需要）。 */
+  function myMatches(state, mc, n, atUs) {
+    var t = n.need, out = [];
+    version(mc, atUs).resources.forEach(function (x) { if (isEmptyItem(x) || x.needsEnergy) return; if (matchText(x.name, t) || matchText(t, x.name) || (n.cat && x.cat === n.cat)) { if (out.indexOf(x.name) < 0) out.push(x.name); } });
+    return out;
+  }
+  function needCardOf(state, mc, n, atUs) {
+    atUs = atUs || nowUs(); var c = noticeChar(state, n); if (!c) return null; var p = personOf(state, c); if (!p) return null;
+    var v = version(c, atUs), see = mc ? canSee(state, mc, c, atUs) : false, cat = catOf(n.cat), mine = mc ? myMatches(state, mc, n, atUs) : [];
+    return { id: n.id, need: n.need, make: n.make || '', cat: cat ? cat.name : '', of: c.id, serial: p.serial, name: nameWith(state, p.serial, atUs, c.id), area: areaText(v.area), confirmedDay: n.confirmedDay, stale: staleNeed(n, atUs), mine: mine, kind: see ? 'show' : 'gate', guide: p.serial === GUIDE, gone: !!p.quit };
+  }
+  // 篩選：areas [{city, dist}]（照那個角色的地區）、q（找東西：需要和給了我就能做出一起查）、needMine（他需要的我有）、gender [m,f,o]、ages [20, 30…]、esrc（能量源）
+  function needMatch(state, mc, c, n, f, atUs) {
+    var p = personOf(state, c), v = version(c, atUs);
+    var areaHit = (f.areas || []).length ? areaIn(v.area, f.areas) : false;
+    if ((f.areas || []).length && !areaHit) return null;
+    if ((f.gender || []).length && f.gender.indexOf(p.gender) < 0) return null;
+    if ((f.ages || []).length && (p.age == null || f.ages.indexOf(p.age) < 0)) return null;
+    if (f.esrc && !(v.emode && v.bg && matchText(f.esrc, v.bg))) return null;
+    if (f.q && String(f.q).trim()) { var qq = { kw: normText(String(f.q).trim()), raw: String(f.q).trim() }; if (!matchItem(qq, [n.need, n.make || ''].concat(n.tags || []), n.cat)) return null; }
+    var needHit = myMatches(state, mc, n, atUs).length > 0;
+    if (f.needMine && !needHit) return null;
+    return { areaHit: areaHit, needHit: needHit };
+  }
   function deckAll(state, mc, f, atUs) {
     var me = serialOfChar(mc.id), out = [];
-    state.roles.forEach(function (r) { if (r.serial === me || r.quit || r.serial === GUIDE) return; charsOf(r).forEach(function (c) { if (!findable(state, mc, c, atUs)) return; var m = cardMatch(state, mc, c, f || {}, atUs); if (m) out.push({ c: c, m: m }); }); });
+    noticesOf(state).forEach(function (n) {
+      if (n.pinned || n.owner === me || n.owner === GUIDE) return; var r = roleOf(state, n.owner), c = noticeChar(state, n); if (!r || r.quit || !c) return;
+      if (!findable(state, mc, c, atUs)) return; var m = needMatch(state, mc, c, n, f || {}, atUs); if (m) out.push({ n: n, c: c, m: m, stale: staleNeed(n, atUs) });
+    });
     return out;
   }
   // 這一疊：撕過的不出現；這一輪翻過的不出現，全部翻過了就從頭來（清掉翻過的）
-  // guideTop（2026-12-18，新手教學第 2 步）：最上面放引路人的卡片，兩個勾怎麼選都看得到；教學做完就不再放
+  // guideTop（新手教學第 2 步）：最上面放引路人那條需要的卡片，兩個勾怎麼選都看得到；教學做完就不再放
   function deck(state, me, myChar, f, atUs, guideTop) {
     atUs = atUs || nowUs(); me = pk(me); var r = need(state, me), mc = myChar ? pickChar(state, me, myChar) : curChar(r); if (!mc) return { cards: [], total: 0 };
-    var torn = (r.book || []).map(function (b) { return b.of; }), all = deckAll(state, mc, f, atUs).filter(function (x) { return torn.indexOf(x.c.id) < 0; });
-    var flipped = r.flipped || (r.flipped = []), left = all.filter(function (x) { return flipped.indexOf(x.c.id) < 0; }), round = false;
+    var torn = (r.book || []).map(function (b) { return b.need; }).filter(Boolean), all = deckAll(state, mc, f, atUs).filter(function (x) { return torn.indexOf(x.n.id) < 0; });
+    var flipped = r.flipped || (r.flipped = []), left = all.filter(function (x) { return flipped.indexOf(x.n.id) < 0; }), round = false;
     if (!left.length && all.length && flipped.length) { r.flipped = []; left = all; round = true; }
     var dn = dayNum(atUs);
-    left.sort(function (a, b) { var pa = (a.m.areaHit || a.m.needHit) ? 0 : 1, pb = (b.m.areaHit || b.m.needHit) ? 0 : 1; return pa - pb || cardSeed(me + dn, a.c.id) - cardSeed(me + dn, b.c.id); });
-    var cards = left.map(function (x) { var cd = cardOf(state, mc, x.c, atUs); cd.areaHit = x.m.areaHit; cd.needHit = x.m.needHit; return cd; }), total = all.length;
-    var g = guideTop && me !== GUIDE ? roleOf(state, GUIDE) : null, gc = g ? firstChar(g) : null;
-    if (gc) { var gcd = cardOf(state, mc, gc, atUs); if (gcd) { gcd.guide = true; cards.unshift(gcd); total += 1; } }
+    left.sort(function (a, b) { return (a.stale - b.stale) || ((a.m.needHit ? 0 : 1) - (b.m.needHit ? 0 : 1)) || ((a.m.areaHit ? 0 : 1) - (b.m.areaHit ? 0 : 1)) || cardSeed(me + dn, a.n.id) - cardSeed(me + dn, b.n.id); });
+    var cards = left.map(function (x) { var cd = needCardOf(state, mc, x.n, atUs); cd.areaHit = x.m.areaHit; cd.needHit = x.m.needHit; return cd; }), total = all.length;
+    if (guideTop && me !== GUIDE) { var gn = noticesOf(state).find(function (n) { return n.owner === GUIDE; }); var gcd = gn ? needCardOf(state, mc, gn, atUs) : null; if (gcd) { cards.unshift(gcd); total += 1; } }
     return { cards: cards, total: total, restarted: round };
   }
-  function flipCard(state, me, of) { var r = need(state, pk(me)); r.flipped = r.flipped || []; if (r.flipped.indexOf(of) < 0) r.flipped.push(of); if (r.flipped.length > 2000) r.flipped = r.flipped.slice(-2000); return r.flipped.length; }
-  function tearCard(state, me, of, atUs) {
-    var r = need(state, pk(me)); r.book = r.book || []; if (!charOf(state, of)) bad('沒有這個角色'); if (serialOfChar(of) === r.serial) bad('自己的卡片不用留');
-    if (serialOfChar(of) === GUIDE) return r.book.length;   // 引路人的卡片只在教學那一步出現，撕了不留
-    if (r.book.some(function (b) { return b.of === of; })) return r.book.length;
+  function flipCard(state, me, id) { var r = need(state, pk(me)); r.flipped = r.flipped || []; if (r.flipped.indexOf(id) < 0) r.flipped.push(id); if (r.flipped.length > 2000) r.flipped = r.flipped.slice(-2000); return r.flipped.length; }
+  // 撕下來：記那條需要（需要拿掉了也留著那一句、點得到他那個角色）。2026-12-21 以前撕的「人」卡（只有 of）照樣留著
+  function tearCard(state, me, id, atUs) {
+    var r = need(state, pk(me)); r.book = r.book || []; var n = noticeOf(state, id); if (!n) bad('這條需要已經拿掉了');
+    if (n.owner === r.serial) bad('自己的需要不用留');
+    if (n.owner === GUIDE) return r.book.length;   // 引路人的卡片只在教學那一步出現，撕了不留
+    if (r.book.some(function (b) { return b.need === id; })) return r.book.length;
     if (r.book.length >= BOOK_MAX) bad('交友簿滿了（' + BOOK_MAX + ' 張），先丟掉幾張');
-    r.book.unshift({ of: of, atUs: atUs || nowUs() }); return r.book.length;
+    var c = noticeChar(state, n); r.book.unshift({ need: id, of: c ? c.id : n.role, text: n.need, atUs: atUs || nowUs() }); return r.book.length;
   }
-  function dropCard(state, me, of) { var r = need(state, pk(me)); r.book = (r.book || []).filter(function (b) { return b.of !== of; }); return r.book.length; }
-  // 交友簿：每張寫撕下那天；他不展示了（看不到也找不到）、收掉角色、不玩了，寫已收起
+  function dropCard(state, me, key) { var r = need(state, pk(me)); r.book = (r.book || []).filter(function (b) { return (b.need || b.of) !== key; }); return r.book.length; }
+  // 交友簿：每張寫撕下那天；需要那一張：那條需要刪了、做到了寫「這條需要拿掉了」，照樣點得到他；他不展示了（找不到）、收掉角色、不玩了，寫已收起
   function bookOf(state, me, myChar, atUs) {
     atUs = atUs || nowUs(); me = pk(me); var r = need(state, me), mc = myChar ? pickChar(state, me, myChar) : curChar(r);
-    return (r.book || []).map(function (b) { var x = charOf(state, b.of), p = roleOf(state, serialOfChar(b.of)); var alive = !!(x && p && !p.quit && mc && findable(state, mc, x.char, atUs)); var cd = alive ? cardOf(state, mc, x.char, atUs) : null; return { of: b.of, atUs: b.atUs, alive: alive, card: cd, name: p ? p.name : abbrevChar(b.of) }; });
+    return (r.book || []).map(function (b) {
+      var x = charOf(state, b.of), p = roleOf(state, serialOfChar(b.of)); var alive = !!(x && p && !p.quit && mc && findable(state, mc, x.char, atUs));
+      if (b.need) { var n = noticeOf(state, b.need); return { key: b.need, need: b.need, of: b.of, atUs: b.atUs, alive: alive, needGone: !n, text: n ? n.need : b.text, card: alive && n ? needCardOf(state, mc, n, atUs) : null, name: p ? p.name : abbrevChar(b.of) }; }
+      var cd = alive ? cardOf(state, mc, x.char, atUs) : null; return { key: b.of, need: null, of: b.of, atUs: b.atUs, alive: alive, card: cd, name: p ? p.name : abbrevChar(b.of) };
+    });
   }
   function gateRequested(state, me, of) { me = pk(me); return gateReqsOf(state).some(function (q) { return q.who === me && q.of === of; }); }
   // 看他的那張紙：我（現在用的角色）跟他那個角色是什麼關係
@@ -1668,10 +1703,13 @@ var CORE = (function () {
     if (needText.length > 200) bad('需要寫一句話就好');
     var tags = cleanTags(f.tags != null ? f.tags : f.kind), cat = f.cat === undefined || f.cat === 'auto' ? classify(needText) : cleanCat(f.cat);   // 舊的「種類」當第一個標籤；沒指定類別就照字自動選
     var cap = Math.floor(+(f.cap == null || f.cap === '' ? NEED_CAP : f.cap)); if (!(cap >= 2)) bad('一圈最多幾人要至少 2');
-    var n = { id: newId('nt'), owner: serial, role: c.id, need: needText, cat: cat, tags: tags, cap: cap, atUs: atUs, confirmedDay: dayNum(atUs), once: f.once === undefined ? !f.pinned : !!f.once, pinned: !!f.pinned, parent: null, noReport: false };
+    var n = { id: newId('nt'), owner: serial, role: c.id, need: needText, make: cleanMake(f.make), cat: cat, tags: tags, cap: cap, atUs: atUs, confirmedDay: dayNum(atUs), once: f.once === undefined ? !f.pinned : !!f.once, pinned: !!f.pinned, parent: null, noReport: false };
     noticesOf(state).push(n);
     return n;
   }
+  // 給了我就能做出（2026-12-21）：選填一句，最多 40 字；只是說明，不算承諾，不掛類別
+  var MAKE_MAX = 40;
+  function cleanMake(t) { t = String(t == null ? '' : t).trim(); if (t.length > MAKE_MAX) bad('「給了我就能做出」最多 ' + MAKE_MAX + ' 字'); return t; }
   // 還需要：上次確認更新成今天
   function confirmNeed(state, serial, id, atUs) {
     var n = noticeOf(state, id); if (!n) bad('沒有這條需要'); if (n.owner !== serial) bad('只有寫的人能確認');
@@ -1691,6 +1729,7 @@ var CORE = (function () {
     if (f.need !== undefined) { var t = String(f.need || '').trim(); if (!t) bad('寫一句你需要什麼'); if (t.length > 200) bad('需要寫一句話就好'); n.need = t; n.cat = classify(t); n.confirmedDay = dayNum(atUs || nowUs()); }
     if (f.cat !== undefined) n.cat = f.cat === 'auto' ? classify(n.need) : cleanCat(f.cat);
     if (f.tags !== undefined) n.tags = cleanTags(f.tags);
+    if (f.make !== undefined) n.make = cleanMake(f.make);
     if (f.cap !== undefined) { var cap = Math.floor(+f.cap); if (!(cap >= 2)) bad('一圈最多幾人要至少 2'); n.cap = cap; }
     if (f.once !== undefined) n.once = !!f.once;
     return n;
@@ -1728,13 +1767,13 @@ var CORE = (function () {
     var notices = [];
     noticesOf(state).forEach(function (n) {
       var o = roleOf(state, n.owner), c = noticeChar(state, n); if (!o || !c) return;
-      if (me && n.owner !== meSerial && !canSee(state, curChar(me), c, atUs)) return;   // 看不到他的資源表，需要也看不到（2026-12-12）
+      if (me && n.owner !== meSerial && !findable(state, curChar(me), c, atUs)) return;   // 看不到他的資源表，需要也看不到（2026-12-12）；只設家規的人的需要，同樣設家規的人看得到（2026-12-21）
       var mine = n.owner === meSerial, m = null;
       if (!any) m = { level: 3, how: '' };
-      else if (mode === 'give' || mine || n.pinned) m = matchItem(Q, [n.need].concat(n.tags || []), n.cat);
+      else if (mode === 'give' || mine || n.pinned) m = matchItem(Q, [n.need, n.make || ''].concat(n.tags || []), n.cat);   // 給了我就能做出跟需要一起查
       if (!m) return;
       var v = version(c, atUs), stocked = v.resources.some(function (x) { return !isEmptyItem(x) && stockOf(c, x.id).avail > 0; });
-      notices.push({ notice: n, role: o, char: c, elig: canBook(state, o, me, atUs, c.id), match: m, stocked: stocked, stale: staleNeed(n, atUs), cat: catOf(n.cat), tags: n.tags || [] });
+      notices.push({ see: !me || n.owner === meSerial || canSee(state, curChar(me), c, atUs), notice: n, role: o, char: c, elig: canBook(state, o, me, atUs, c.id), match: m, stocked: stocked, stale: staleNeed(n, atUs), cat: catOf(n.cat), tags: n.tags || [] });
     });
     notices.sort(function (a, b) { return (a.stale - b.stale) || rankOf(a) - rankOf(b) || b.notice.confirmedDay - a.notice.confirmedDay || a.notice.atUs - b.notice.atUs; });
     var resources = [];
@@ -2764,9 +2803,11 @@ var CORE = (function () {
       var slot = addSlot(st, owner, at, 1, at - 3 * 3600e6);
       book(st, guest, slot.id, at - 2 * 3600e6);
       var pa = owner === A ? (rnd() < 0.5 ? 'r2a' : 'r2b') : 'r3a', pb = guest === A ? (rnd() < 0.5 ? 'r2b' : 'r2c') : 'r3a';
-      setWants(st, slot.id, guest, owner, kind < 0.12 ? [pa, EMPTY_ID] : [pa]);   // 一成多：來約的人多選了一樣「空的」，樣數不一樣 → 沒成
-      if (kind < 0.12 || kind >= 0.25) setWants(st, slot.id, owner, guest, [pb]);   // 有幾次主人沒選 → 沒成
+      agreePair(st, slot, guest, owner, [pa], [pb], guest, at - 2 * 3600e6);   // 來約的人先勾、主人按好（2026-12-20）
+      var short = kind < 0.25 ? stockOf(owner === A ? ca : cb, pa) : null, keep = short ? short.avail : 0;
+      if (short) short.avail = 0;   // 約好以後那樣東西被別人換光了 → 那一微秒沒成（東西不夠）
       judge(st, at + 1);
+      if (short) short.avail = keep;
       var e = entriesOf(st).find(function (x) { return x.slot === slot.id; });
       if (e && rnd() < 0.18) setVis(st, rnd() < 0.5 ? A : B, e.id, rnd() < 0.5 ? 'hidden' : 'neighbors');   // 幾筆藏起來
       holdsOf(st, guest, at + 1).concat(holdsOf(st, owner, at + 1)).forEach(function (h) { if (h.docking && rnd() < 0.6) { try { redeem(st, h.holder, h.id, at + (1 + Math.floor(rnd() * 3)) * DAY_US); } catch (err) { /* 換不到就算了 */ } } });
@@ -2928,7 +2969,7 @@ var CORE = (function () {
     var roleIdOk = function (id, fallback) { return isCharId(id) && serialOfChar(id) === r.serial ? id : fallback; };
     var out = {
       serial: r.serial, name: str(r.name, LIMITS.name, '名字'), contact: str(r.contact || '', LIMITS.text, '聯絡方式'), gender: cleanGender(r.gender), age: cleanAge(r.age),
-      book: list(r.book || [], BOOK_MAX, '交友簿').map(function (b) { obj(b, '交友簿'); return { of: str(b.of, 20, '交友簿'), atUs: num(b.atUs, '交友簿') }; }).filter(function (b) { return isCharId(b.of); }), flipped: list(r.flipped || [], 2000, '翻過').map(function (x) { return str(x, 20, '翻過'); }),
+      book: list(r.book || [], BOOK_MAX, '交友簿').map(function (b) { obj(b, '交友簿'); var o = { of: str(b.of, 20, '交友簿'), atUs: num(b.atUs, '交友簿') }; if (b.need != null) { o.need = str(b.need, 60, '交友簿'); o.text = str(b.text || '', 200, '交友簿'); } return o; }).filter(function (b) { return isCharId(b.of); }), flipped: list(r.flipped || [], 2000, '翻過').map(function (x) { return str(x, 20, '翻過'); }),
       versions: list(r.versions, LIMITS.versions, '版本').map(function (v) { return cleanPersonVersion(v, pdiv); }), chars: chars, nextChar: nextChar, cur: (function () { var id = roleIdOk(r.cur, null); return id && chars.some(function (c) { return c.id === id && !c.closed; }) ? id : null; })(), born: r.born == null ? null : num(r.born, '生日'), house: null,
       // 時段：會到的勾、錯過、每人最多給、出價讀進來就丟掉（2026-12-18）
       slots: list(r.slots || [], LIMITS.slots, '時段').map(function (s) { obj(s, '時段'); var wants = {}; Object.keys(s.wants || {}).forEach(function (a) { wants[partyKey(a, '選')] = {}; Object.keys(s.wants[a]).forEach(function (b) { wants[a][partyKey(b, '選')] = list(s.wants[a][b], 200, '選').map(function (id) { return ident(id, '選'); }); }); });
@@ -2960,7 +3001,7 @@ var CORE = (function () {
   // 一條需要。舊存檔（2026-12-18 以前）：原本的公告變成勾著「做到了就拿掉」的需要，上次確認是掛上去那天；原本的長期需要不勾；可以給、期限丟掉；接在需要下面的線，線上那樣東西原本記在可以給的第一樣
   function cleanNotice(n) {
     obj(n, '需要'); var pinned = !!n.pinned, owner = str(n.owner, 11, '需要'), at = num(n.atUs, '需要');
-    return { id: str(n.id, 60, '需要'), owner: owner, role: isCharId(n.role) && serialOfChar(n.role) === owner ? n.role : charId(owner, 1), need: str(n.need, 200, '需要'), cat: n.cat === undefined ? classify(n.need) : (SUBS[n.cat] ? n.cat : ''), tags: cleanTags(n.tags != null ? list(n.tags, 10, '標籤') : [str(n.kind || '', 20, '種類')]).slice(0, TAG_MAX), cap: Math.max(2, Math.floor(num(n.cap == null ? NEED_CAP : n.cap, '上限'))), atUs: at,
+    return { id: str(n.id, 60, '需要'), owner: owner, role: isCharId(n.role) && serialOfChar(n.role) === owner ? n.role : charId(owner, 1), need: str(n.need, 200, '需要'), make: str(n.make == null ? '' : n.make, MAKE_MAX, '給了我就能做出'), cat: n.cat === undefined ? classify(n.need) : (SUBS[n.cat] ? n.cat : ''), tags: cleanTags(n.tags != null ? list(n.tags, 10, '標籤') : [str(n.kind || '', 20, '種類')]).slice(0, TAG_MAX), cap: Math.max(2, Math.floor(num(n.cap == null ? NEED_CAP : n.cap, '上限'))), atUs: at,
       confirmedDay: n.confirmedDay == null ? dayNum(at) : num(n.confirmedDay, '確認'), once: n.once === undefined ? (!pinned && !n.longTerm) : !!n.once, pinned: pinned,
       parent: n.parent ? (function () { var p = obj(n.parent, '接上去'), side = p.side === 'give' ? 'give' : 'need', item = p.item != null ? p.item : (side === 'need' && Array.isArray(n.give) && n.give.length ? n.give[0] : null); return { notice: str(p.notice, 60, '接上去'), side: side, item: item == null ? null : ident(item, '接上去') }; })() : null, noReport: !!n.noReport, doneBy: n.doneBy ? (function () { var d = obj(n.doneBy, '做到了'); return { need: str(d.need, 200, '做到了'), owner: str(d.owner, 11, '做到了'), atUs: num(d.atUs, '做到了') }; })() : undefined };
   }
@@ -3191,12 +3232,12 @@ var CORE = (function () {
 
   return {
     abbrev: abbrev, expand: expand, digitsAfter: digitsAfter, Decoder: Decoder, route: route,
-    FUNCS: FUNCS, SHAPES: SHAPES, LOOKS: LOOKS, look: look, radiusOf: radiusOf, VIS: VIS, allObjects: allObjects, findObject: findObject, cleanWorld: cleanWorld, cleanRole: cleanRole, tryClean: tryClean,
+    FUNCS: FUNCS, cleanNotice: cleanNotice, SHAPES: SHAPES, LOOKS: LOOKS, look: look, radiusOf: radiusOf, VIS: VIS, allObjects: allObjects, findObject: findObject, cleanWorld: cleanWorld, cleanRole: cleanRole, tryClean: tryClean,
     fmtUs: fmtUs, nowUs: nowUs, untilText: untilText, deleteSlot: deleteSlot, VIS_LEVELS: VIS_LEVELS, PALETTE: PALETTE, BLOCKS: BLOCKS, SIGN_MAX: SIGN_MAX, PLOT_MIN: PLOT_MIN, PLOT_MAX: PLOT_MAX, TEMPLATES: TEMPLATES, CAL_DIRS: CAL_DIRS, CAL_START: CAL_START, CAL_Z: CAL_Z, plotOf: plotOf, plotAt: plotAt, cleanBlocks: cleanBlocks, template: template, calSpot: calSpot, calMonth: calMonth, monthIndex: monthIndex, monthFirstDay: monthFirstDay, nextCalPos: nextCalPos, growCalendars: growCalendars, setCalDir: setCalDir, ackCalRemoved: ackCalRemoved, moveDoor: moveDoor, doorOf: doorOf, doorFront: doorFront, doorCells: doorCells, doorFrontCells: doorFrontCells, calCells: calCells, calFrontCells: calFrontCells, reserved: reserved, codec: codec,
     cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, cleanSite: cleanSite, setSite: setSite, setContact: setContact, postNotice: postNotice, removeNotice: removeNotice, canBook: canBook, search: search, KEY: KEY, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY, DAILY_LIMIT: DAILY_LIMIT, parseCount: parseCount, shortTime: shortTime,
     version: version, pending: pending, tomorrow: tomorrow, tomorrowOf: tomorrowOf, dropPending: dropPending, resourceOf: resourceOf, resourceName: resourceName, setDailyMax: setDailyMax, setCond: setCond, condOn: condOn, setRules: setRules, setProblem: setProblem, addResource: addResource, setResource: setResource, removeResource: removeResource, cleanRules: cleanRules, cleanRes: cleanRes,
     dailyMax: dailyMax, givenToday: givenToday, remainingToday: remainingToday, stockOf: stockOf, restock: restock, availTotal: availTotal,
-    setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
+    setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, ruleChanges: ruleChanges, ruleReminders: ruleReminders, ruleVerView: ruleVerView, ruleKey: ruleKey, ruleTime: ruleTime, pairBy: pairBy, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount,
