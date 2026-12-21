@@ -1,4 +1,4 @@
-// 整條鏈：分支樹（補二十；2026-12-18 需要併成一種：卡片寫需要和上次確認，沒有可以給和期限）。打開是一整頁不是彈出框；起頭在最上面、接上來的往下、岔路並排寫「第 1 條」「第 2 條」；線上的字對；一圈亮起來、彎回起點；「接在這裡」點了能接上去；自己的卡片寫「你」、打開時捲到自己；圈主有開時段、其他人有約；狀態（超過 30 天沒確認標「可能過時」）；直放和轉橫各截一張
+// 整條鏈：分支樹（補二十；2026-12-18 需要併成一種：卡片寫需要和上次確認，沒有可以給和期限）。打開是一整頁不是彈出框；起頭在最上面、接上來的往下、岔路並排寫「第 1 條」「第 2 條」；線上的字對；一圈亮起來、彎回起點；「接在這裡」點了能接上去；自己的卡片寫「你」、打開時捲到自己；圈主有開時段、其他人有「好」；狀態（超過 30 天沒確認標「可能過時」）；直放和轉橫各截一張
 // node v9/tests/t_tree.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '00000000005';
@@ -49,8 +49,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '0000000000
   await H.nav('find'); await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + root + "\"] [data-act=\"chain\"]'); }", '整條鏈');
   assert((await H.ev("Array.from(document.querySelectorAll('#tmain .tcard.lit .tst')).every(function(e){return e.textContent==='已開時段';})")), '開了時段：狀態變「已開時段」');
   await H.becomeMe(J2); await H.nav('find'); await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + root + "\"] [data-act=\"chain\"]'); }", '整條鏈');
-  assert((await H.ev("document.querySelector('#tmain .tcard.mine').textContent")).indexOf('你') >= 0 && (await H.ev("!!document.querySelector('#tmain .tcard.mine [data-act=\"circleBook\"]')")) && !(await H.ev("!!document.querySelector('#tmain [data-act=\"circleOpen\"]')")), '阿澄看：自己那張寫「你」、有「約」，沒有「開時段」');
-  await H.finger("function(){ return document.querySelector('#tmain .tcard.mine [data-act=\"circleBook\"]'); }", '約'); assert((await H.sheetName()) === 'log' && (await H.msg()).indexOf('約好了') >= 0, '約：約好了，跳到事件簿');
+  assert((await H.ev("document.querySelector('#tmain .tcard.mine').textContent")).indexOf('你') >= 0 && (await H.ev("!!document.querySelector('#tmain .tcard.mine [data-act=\"circleBook\"]')")) && !(await H.ev("!!document.querySelector('#tmain [data-act=\"circleOpen\"]')")), '阿澄看：自己那張寫「你」、有「好」，沒有「開時段」');
+  await H.finger("function(){ return document.querySelector('#tmain .tcard.mine [data-act=\"circleBook\"]'); }", '好'); assert((await H.sheetName()) === 'log' && (await H.msg()).indexOf('按好了') >= 0, '按「好」：按好了，跳到事件簿');
   // 5. 點卡片到他的資源表
   await H.nav('find'); await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + root + "\"] [data-act=\"chain\"]'); }", '整條鏈');
   await H.finger("function(){ return document.querySelector('#tmain .tcard[data-id=\"" + J5 + "\"] .tl'); }", '阿明的卡片'); assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J5 阿明') >= 0, '點卡片到他的資源表'); await H.clickText('回我自己', '#tother');

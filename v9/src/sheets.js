@@ -147,9 +147,9 @@ var SHEETS = (function () {
     var remind = reminders(m);
     var sub = btn('prevDay', '‹ 前一天', '', 'o') + btn('nextDay', '後一天 ›', '', 'o') + (isToday ? '' : btn('today', '今天', '', 'o')) + '　一天一張・照時間往下寫・點日期到日曆紙' + (pages > 1 ? '　' + btn('pagePrev', '‹', UI.page ? '' : ' disabled', 'o') + ' 第 ' + (UI.page + 1) + '／' + pages + ' 張 ' + btn('pageNext', '›', UI.page < pages - 1 ? '' : ' disabled', 'o') : '');
     var fields = '<span>日期 ' + ln('<button type="button" class="lk" data-act="pickDay">' + esc(dayText(dn)) + '</button>') + '</span><span>名字 ' + ln(esc(m.name) + '（' + esc(CORE.abbrev(m.serial)) + '）') + '</span>';
-    var body = (remind ? '<div class="remind">' + remind + '</div>' : '') + '<table>' + cols([7, 13, 17, 19, 8, 11, 9, 16]) + th([['時間'], ['跟誰', '名字（生產背景）'], ['我給他', '勾好的我的東西・交什麼'], ['我收到', '勾好的他的東西・交什麼・保留到哪天'], ['誰約的', '圈先勾、先送出的'], ['結果', '等按好／約好了／成交／沒成'], ['對方簽名', '成交就自動簽'], ['兌現', '哪天・對方簽名・出問題']]) + '<tbody>' + trs + '</tbody></table>' +
+    var body = (remind ? '<div class="remind">' + remind + '</div>' : '') + '<table>' + cols([7, 13, 17, 19, 8, 11, 9, 16]) + th([['時間'], ['跟誰', '名字（生產背景）'], ['我給他', '勾好的我的東西・交什麼'], ['我收到', '勾好的他的東西・交什麼・保留到哪天'], ['誰約的', '圈先勾的'], ['結果', '約好了／成交'], ['對方簽名', '成交就自動簽'], ['兌現', '哪天・對方簽名・出問題']]) + '<tbody>' + trs + '</tbody></table>' +
       '<div class="lab">以前收到、還沒兌現的（背包；今天去換）</div><table>' + cols([11, 18, 29, 10, 16, 16]) + th([['哪天收到的'], ['誰的', '哪個角色'], ['什麼東西', '交什麼'], ['誰約的'], ['兌現・對方簽名'], ['出問題', '一句話，兩個人看得到']]) + '<tbody>' + trs2 + '</tbody></table>';
-    return page('log', '事件簿', sub, fields, body, '<b>怎麼換</b>：到他的資源表勾他的、再勾你的一樣多，選時間送出；他按「好」才約好。送你的那一份在這裡按「好」「改」「不要」。時間到還沒按好就算了，不留紀錄。<b>成交</b>：在約好的時間見面，兩邊勾的樣數一樣多（「空的」也算一樣）、都給得出才算。<b>誰約的</b>：圈先勾、先送出的那個人，只是紀錄。<b>取消</b>：約了就是會到，不去就在時間到以前取消；開時段的人可以在「更多」→我開的時段取消整個時段。<b>兌現</b>：東西交到你手上再按，空的不用。<b>出問題</b>：收的人寫一句話，只有你們兩個看得到。<b>送他一樣</b>：換得滿意，可以再送他一樣，他可以收下或不用。');
+    return page('log', '事件簿', sub, fields, body, '<b>約</b>：勾他的、再勾你的一樣多，選時間送出，他按「好」才約好；送你的在這裡按「好」「改」「不要」，時間到沒按好就算了。<b>成交</b>：約好的時間到，兩邊都給得出才算。<b>誰約的</b>：圈先勾的人，只是紀錄。<b>取消</b>：約了就是會到，不去就在時間到以前取消。<b>兌現</b>：東西交到你手上再按，空的不用。<b>出問題</b>：收的人寫一句話，只有你們兩個看得到。<b>送他一樣</b>：換得滿意，可以再送他一樣，他可以收下或不用。');
   }
   // 人情鏈（2026-12-16；2026-12-18 收下那一刻才留貨）：成交的那一筆旁邊。輪到誰就是誰的鈕（「送他一樣」「回送一樣」）；送出去還沒被收下的旁邊「收回」；他送我的「收下」「不用了」；旁邊寫這條鏈到哪了（點了看每一次）
   function favorCell(dk, m) {
@@ -185,7 +185,7 @@ var SHEETS = (function () {
     gaveHolds.forEach(function (h) { var txt = CORE.holdProblemFor(h, m.serial); if (txt) out += '<span class="warn">他寫：' + esc(txt) + '</span>'; });
     return out ? '<small>' + out + '</small>' : '';
   }
-  // 這一樣東西出問題照哪一句：那一筆對接記下的那一版（兩邊約的時候那一版，2026-12-18）；舊紀錄沒記版本的，照收到那天的
+  // 這一樣東西出問題照哪一句：那一筆對接記下的那一版（按好那一刻那一版，2026-12-20）；舊紀錄沒記版本的，照收到那天的
   function holdRule(h) {
     var dk = h.docking ? CORE.dockingOf(S(), h.docking) : null, isA = dk ? (h.issuerRole ? dk.ra === h.issuerRole : dk.a === h.issuer) : false;
     var rv = dk ? CORE.ruleVerView(S(), isA ? dk.ra : dk.rb, isA ? dk.verA : dk.verB) : null; if (rv && rv.problem) return rv.problem;
@@ -194,7 +194,7 @@ var SHEETS = (function () {
   // 出問題：一句話（最多 40 字），兌現前後都可以寫、改、清掉
   function problemPop(holdId) {
     var h = S().holds.find(function (x) { return x.id === holdId; }); if (!h) return;
-    var html = '<div class="small">「' + esc(h.name) + '」（' + esc(nameOf(h.issuer)) + ' 的）出了什麼問題：</div><input type="text" id="probText" class="w" maxlength="' + CORE.PROBLEM_NOTE_MAX + '" value="' + esc(h.problem || '') + '" placeholder="一句話，最多 ' + CORE.PROBLEM_NOTE_MAX + ' 字" style="width:100%;min-height:36px;margin:6px 0;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"><div class="small muted">只有你和他看得到；不改成交的結果、不動貨。這一筆照他約的時候那一版的出問題怎麼辦：' + esc(holdRule(h) || '（沒寫）') + '</div>';
+    var html = '<div class="small">「' + esc(h.name) + '」（' + esc(nameOf(h.issuer)) + ' 的）出了什麼問題：</div><input type="text" id="probText" class="w" maxlength="' + CORE.PROBLEM_NOTE_MAX + '" value="' + esc(h.problem || '') + '" placeholder="一句話，最多 ' + CORE.PROBLEM_NOTE_MAX + ' 字" style="width:100%;min-height:36px;margin:6px 0;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"><div class="small muted">只有你和他看得到；不改成交的結果、不動貨。這一筆照按好那一刻那一版的出問題怎麼辦：' + esc(holdRule(h) || '（沒寫）') + '</div>';
     pop('出問題', { html: html }, [{ label: '不寫了' }].concat(h.problem ? [{ label: '清掉', warn: true, fn: function () { run(function () { CORE.setHoldProblem(S(), me().serial, holdId, '', now()); }, '清掉了'); } }] : []).concat([{ label: '寫好了', pri: true, fn: function () { run(function () { CORE.setHoldProblem(S(), me().serial, holdId, val('probText'), now()); }, '寫好了，他那邊也看得到'); } }]));
     setTimeout(function () { var el = $('probText'); if (el) el.focus(); }, 0);
   }
@@ -301,6 +301,13 @@ var SHEETS = (function () {
     o.slots.filter(function (s) { return slotOk(s) && (s.role || first) === oc.id; }).sort(function (a, b) { return a.atUs - b.atUs; }).slice(0, 8).forEach(function (s) {
       var inIt = CORE.participants(S(), s).indexOf(m.serial) >= 0, same = (t0k.re && t0k.re.slot === s.id) || (orig && orig.slot === s.id), full = !inIt && s.bookings.length >= s.capacity, agreed = inIt && CORE.pairHas(s, m.serial, o.serial) && !same;
       opts.push({ v: 's:' + s.id, label: CORE.dayLabel(CORE.dayNum(s.atUs)).slice(5).replace('-', '/') + ' ' + hhmm(s.atUs) + '<small>名額 ' + s.bookings.length + '／' + s.capacity + (s.together ? '・一起成交' : '') + (same ? '・原本的時間' : '') + (full ? '・滿了' : agreed ? '・你們已經約好了' : '') + '</small>', off: full || agreed });
+    });
+    S().roles.forEach(function (r0) {   // 別人開的時段、你們兩個都約好了（同一個時段裡兩個來約的人之間）
+      if (r0.serial === o.serial || r0.serial === m.serial) return;
+      r0.slots.filter(function (s) { var ps = CORE.participants(S(), s); return slotOk(s) && ps.indexOf(m.serial) >= 0 && ps.indexOf(o.serial) >= 0; }).forEach(function (s) {
+        var same = (t0k.re && t0k.re.slot === s.id) || (orig && orig.slot === s.id), agreed = CORE.pairHas(s, m.serial, o.serial) && !same;
+        opts.push({ v: 's:' + s.id, label: CORE.dayLabel(CORE.dayNum(s.atUs)).slice(5).replace('-', '/') + ' ' + hhmm(s.atUs) + '<small>' + esc(r0.name) + ' 開的・你們兩個都約好了' + (same ? '・原本的時間' : agreed ? '・你們已經約好了' : '') + '</small>', off: agreed });
+      });
     });
     [t0k.re && t0k.re.slot, orig && orig.slot].forEach(function (id) { if (!id || opts.some(function (x) { return x.v === 's:' + id; })) return; var x = CORE.slotOf(S(), id); if (x && !x.slot.judged && x.slot.atUs > t) opts.push({ v: 's:' + id, label: CORE.dayLabel(CORE.dayNum(x.slot.atUs)).slice(5).replace('-', '/') + ' ' + hhmm(x.slot.atUs) + '<small>原本的時間</small>', off: false }); });
     var def = opts.find(function (x) { return !x.off && /原本的時間/.test(x.label); }) || opts.find(function (x) { return !x.off; }), atDef = orig && orig.at ? orig.at : t + 600e6, canKey = !t0k.re && !orig && t0k.to !== APP.GUIDE;
@@ -981,7 +988,7 @@ var SHEETS = (function () {
     $('tother').innerHTML = o ? '<b>' + esc(CORE.abbrev(o.serial) + ' ' + nameW(o.serial)) + '</b> 的' + (UI.osheet === 'cal' ? '日曆 ' : '那張紙 ') + btn('home', '回我自己', '', 'o') : '<span class="small muted">' + (APP.isBlank() ? '還沒創角色' : '<span class="nw">我是 <b>' + esc(CORE.abbrev(m.serial) + ' ' + m.name) + '</b></span>' + (multi() ? '<span class="nw">・用（<b id="curChar">' + esc(bgNow(myChar()) || CORE.abbrevChar(myChar().id)) + '</b>）</span>' + btn('pickChar', '換', '', 'o') : '')) + '</span>';
     var st = APP.tutActive() && !APP.isBlank() ? APP.steps() : null;
     $('tutbar').hidden = !APP.tutActive();
-    if (APP.tutActive()) $('tutbar').innerHTML = '<span class="small">' + esc(APP.isBlank() ? '新手教學 ① 創角色：資源表那張紙第一行固定是「空的」，填名字、選地區，勾要不要展示資源表、設家規，按「建立」' : st.hint) + '</span>' + (!APP.isBlank() && APP.tut().step === 2 && (o || UI.sheet !== 'cards') ? btn('open', '去看需要', ' data-s="cards"', 'go') : '') + (!APP.isBlank() && APP.tut().step === 3 && !tk() && (o ? o.serial !== APP.GUIDE : UI.sheet !== 'find') ? btn('tickGo', '去引路人的資源表', ' data-id="' + APP.GUIDE + '"', 'go') : '') + (APP.tut().step === 5 ? btn('myHouse', '去我的能量之家', '', 'go') : '') + (APP.isBlank() ? '' : btn('tutSkip', '跳過教學', '', 'o'));
+    if (APP.tutActive()) $('tutbar').innerHTML = '<span class="small">' + esc(APP.isBlank() ? '新手教學 ① 創角色：資源表那張紙第一行固定是「空的」，填名字、選地區，勾要不要展示資源表、設家規，按「建立」' : st.hint) + '</span>' + (!APP.isBlank() && APP.tut().step === 2 && (o || UI.sheet !== 'cards') ? btn('open', '去看需要', ' data-s="cards"', 'go') : '') + (!APP.isBlank() && APP.tut().step === 3 && !(o && o.serial === APP.GUIDE) && !(tk() && !o && UI.sheet === 'res') && UI.sheet !== 'find' ? btn('tickGo', '去引路人的資源表', ' data-id="' + APP.GUIDE + '"', 'go') : '') + (APP.tut().step === 5 ? btn('myHouse', '去我的能量之家', '', 'go') : '') + (APP.isBlank() ? '' : btn('tutSkip', '跳過教學', '', 'o'));
     var cur = o ? null : (MORE.some(function (x) { return x[0] === UI.sheet; }) ? 'more' : UI.sheet === 'tree' || UI.sheet === 'cards' ? 'find' : UI.sheet);
     $('ttabs').innerHTML = TABS.map(function (t) { return '<button type="button" class="tab' + (cur === t[0] ? ' on' : '') + '" data-act="tab" data-s="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' + esc(t[1]) + '</button>'; }).join('');
     var key = o ? UI.osheet : UI.sheet, scroll = window.scrollY, same = render.last === (o ? o.serial + ':' + (UI.ochar || '') : '') + key;

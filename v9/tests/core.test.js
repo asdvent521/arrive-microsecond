@@ -466,11 +466,11 @@ ok('一起成交：判定照那一微秒還沒寫帳時的事實，寫帳不再�
   circle(s2, true); C.judge(s2, T0 + 60e6);
   assert.ok(s2.dockings.length === 3 && s2.dockings.every(function (d) { return d.traded; }), s2.dockings.map(function (d) { return d.reason; }).join(' | '));
   assert.strictEqual(s2.holds.length, 4); [J1, J2, J3].forEach(function (x) { assert.strictEqual(C.dockCount(s2, x), 2); });
-  // 還沒有人選東西／還差誰／樣數不一樣／都選好了
+  // 還沒有人約好／還差誰／樣數不一樣／都約好了
   var s3 = base(), sl = C.addSlot(s3, J1, T0 + 60e6, 5, T0, true); C.book(s3, J2, sl.id, T0);
-  assert.strictEqual(C.togetherStatus(s3, sl), '還沒有人選東西'); C.setWants(s3, sl.id, J2, J1, ['y']); assert.strictEqual(C.togetherStatus(s3, sl), '一起成交：還差 甲 選 乙 的東西');
+  assert.strictEqual(C.togetherStatus(s3, sl), '還沒有人約好'); C.setWants(s3, sl.id, J2, J1, ['y']); assert.strictEqual(C.togetherStatus(s3, sl), '一起成交：還差 甲 勾 乙 的東西');
   C.setWants(s3, sl.id, J1, J2, [E, E]); assert.strictEqual(C.togetherStatus(s3, sl), '一起成交：甲 和 乙 樣數不一樣（2 樣、1 樣）');
-  C.setWants(s3, sl.id, J1, J2, [E]); assert.strictEqual(C.togetherStatus(s3, sl), '都選好了');
+  C.setWants(s3, sl.id, J1, J2, [E]); assert.strictEqual(C.togetherStatus(s3, sl), '都約好了');
 });
 ok('一起成交：有一對只有一邊選，整個時段不成交，樣數、貨、保留都沒動，紀錄寫是哪一對', function () {
   var s = base(), slot = circle(s, true); C.setWants(s, slot.id, J3, J2, []); var before = snapshot(s);
@@ -515,7 +515,7 @@ ok('一起成交：有一對兩邊都沒選對方的東西（沒約好），不�
 });
 ok('一起成交：那一微秒之前列得出還差誰；同樣的情況沒勾，照舊只成交兩邊都選了的那幾對', function () {
   var s = base(), slot = circle(s, true); C.setWants(s, slot.id, J3, J2, []);
-  assert.deepStrictEqual(C.togetherMissing(s, slot), ['還差 丙 選 乙 的東西']);
+  assert.deepStrictEqual(C.togetherMissing(s, slot), ['還差 丙 勾 乙 的東西']);
   var s2 = base(), slot2 = circle(s2, false); C.setWants(s2, slot2.id, J3, J2, []); C.judge(s2, T0 + 60e6, {});
   assert.strictEqual(s2.dockings.filter(function (d) { return d.traded; }).length, 2); assert.strictEqual(s2.holds.length, 2); assert.ok(!slot2.together);
 });
@@ -2505,7 +2505,7 @@ ok('勾和按好（2026-12-20）：送出不約、不留紀錄；他按好才進
   assert.deepStrictEqual([sl.wants[J1][J2], sl.wants[J2][J1]], [['p'], [E]]);
   throws(function () { C.acceptOffer(s, J2, o3.id, T0 + 6e6); }, /名額滿了/);
   C.judge(s, sl.atUs); var d = lastDock(s); assert.ok(d.traded && d.by === J1, d.reason); assert.strictEqual(C.expireOffers(s, sl.atUs + 1), 1, '丙那一份：時間到了算了');
-  assert.deepStrictEqual(C.offerNotes(s, J3, sl.atUs + 1).map(function (x) { return TT(x.text); }), ['乙那邊的時段沒了，T 那一份算了']);
+  assert.deepStrictEqual(C.offerNotes(s, J3, sl.atUs + 1).map(function (x) { return TT(x.text); }), ['乙沒按好，T 那一份算了']);
 });
 ok('不要、收回、改、時間到（2026-12-20）：不要和沒按好都不留紀錄、不算沒成，送的人事件簿最上面寫一句（按知道了拿掉）；收回只有送的人；收到的人改了換成他送、等原本送的人按好，誰約的不變', function () {
   var s = base(), sl = C.addSlot(s, J2, T0 + 600e6, 3, T0);

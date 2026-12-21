@@ -86,7 +86,12 @@ async function open(pagePath, opts) {
     // 事件簿上跟某人那一行
     entryRow: function (slotId, other) { return "(function(){var m=APP.me().serial,e=CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + slotId + "'&&((e.a===m&&e.b==='" + other + "')||(e.b===m&&e.a==='" + other + "'));});return e?document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]'):null;})()"; },
     // 勾（2026-12-20）：在現在這張資源表勾一樣（side：get＝他的、give＝我的）；同一樣再按一次就多一份
-    tickOne: async function (side, id) { await H.click('#tmain [data-act="tick"][data-side="' + side + '"][data-id="' + id + '"]'); },
+    tickOne: async function (side, id) {
+      var sel = '#tmain [data-act="tick"][data-side="' + side + '"][data-id="' + id + '"]';
+      // 一張紙放不下的翻到那一張（‹ 第 1／2 張 ›）
+      for (var k = 0; k < 6 && !(await pg.evaluate(function (s) { return !!document.querySelector(s); }, sel)); k++) { var nx = await pg.evaluate("(function(){var b=document.querySelector('#tmain [data-act=\"pageNext\"]');return !!b&&!b.disabled;})()"); if (!nx) break; await H.click('#tmain [data-act="pageNext"]'); }
+      await H.click(sel);
+    },
     // 跟他換：序號框到他的資源表（code 可以是 J3 或 J3-2），勾他的、下一步勾我的、勾我的、下一步選時間，選一個時間送出。
     // when：{ slot: 時段 id }｜{ at: 幾秒後 }｜{ key: '早安' }；回送出的那一份 id（密鑰回 greet id）
     trade: async function (code, getIds, giveIds, when) {

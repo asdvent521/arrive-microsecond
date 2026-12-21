@@ -1,7 +1,7 @@
 // 五張紙：事件簿、日曆、資源表、公告欄、更多都是 A4 橫式（297:210），一打開是今天的事件簿，780×360 看整張、360×780 可以左右滑、有「轉橫看整張紙」；
 // 序號或密鑰框（簡寫、11 位數、找不到、自己；沒有骰子）、回我自己；事件簿翻天、點日期到日曆紙（前後一個月、每格跟磚一樣、點一格翻到那天、他的日曆照藏）、空白那一行寫時間開時段；
-// 用手指走一遍（2026-12-18 一樣換一樣）：公告欄約他 → 事件簿那一行選他的東西（約了就是會到，沒有會到的勾）、取消再約 → 兩邊樣數不一樣標紅、選「空的」補 → 那一微秒白光、那一行成交、誰約的、紅字簽名、今天給了幾樣 → 那一行兌現 → 下面那張（以前收到的）兌現；
-// 資源表：第一行固定「空的」、空白行寫名字再勾種類加一樣、補／減、下架、沒有價錢；更多 → 每天最多給幾樣、條件（打開了規則表才有對接條件）、規則表；他的規則不用接受；他的那張紙不能改、約他；讀 v8 存檔。
+// 用手指走一遍（2026-12-20 勾）：公告欄列表跟他換 → 勾他的、勾我的（樣數不一樣按不了選時間，回他的再勾「空的」補）→ 選時間送出 → 等他按好、收回、再送、他按好 → 約好了（沒有會到的勾）、取消再約 → 那一微秒白光、那一行成交、誰約的、紅字簽名、今天給了幾樣 → 那一行兌現 → 下面那張（以前收到的）兌現；
+// 資源表：第一行固定「空的」、空白行寫名字再勾種類加一樣、補／減、下架、沒有價錢；更多 → 每天最多給幾樣、條件（打開了規則表才有對接條件）、規則表；他的規則不用接受；他的那張紙不能改；讀 v8 存檔。
 // node v9/tests/t_sheets.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
 var OUT = process.argv[3] || path.join(__dirname, 'shots'); require('fs').mkdirSync(OUT, { recursive: true });
@@ -13,7 +13,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.ev("typeof GAME")) === 'undefined' && (await H.ev("typeof TABLE !== 'undefined' && TABLE === SHEETS")) && (await H.ev("document.getElementById('view-house').hidden")) === true, '做事都在表格世界（五張紙）：沒有裡世界；3D 只畫能量之家（沒打開）');
   assert((await H.ev("Array.from(document.querySelectorAll('#ttabs .tab')).map(b=>b.textContent).join(',')")) === '事件簿,日曆,資源表,公告欄,更多' && (await H.ev("document.getElementById('serialIn').placeholder")) === '序號或密鑰' && (await H.ev("!document.getElementById('diceBtn') && !document.getElementById('energyText') && !!document.getElementById('serialGo') && !!document.getElementById('homeBtn')")), '最上面一列：「序號或密鑰」框、去、五張紙的分頁、返回首頁；沒有骰子、沒有今天還剩幾點');
   await pg.reload(); await pg.waitForTimeout(500);
-  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#hhome')) && (await pg.isHidden('#view-table')) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')), '一打開是自己的能量之家（補二十二），最上面有滑卡片、事件簿、公告欄的鈕');
+  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#hhome')) && (await pg.isHidden('#view-table')) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')), '一打開是自己的能量之家（補二十二），最上面有看需要、事件簿、公告欄的鈕');
   await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿'); await pg.waitForTimeout(300);
   assert((await H.sheetName()) === 'log' && (await H.ev("SHEETS.ui.day")) === null && (await H.main()).indexOf('事件簿') >= 0 && (await pg.isVisible('#view-table')), '按「事件簿」到今天的事件簿');
   // 1. 五張紙都是 A4 橫式，780×360 整張放得下
@@ -25,7 +25,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
     else assert(a && a.fits && Math.abs(a.r - 297 / 210) < 0.06, '「' + H.NAME[k] + '」是一張 A4 橫式（' + a.w + '×' + a.h + '，比例 ' + a.r.toFixed(3) + '），780 寬整張放得下');
     await pg.screenshot({ path: OUT + '/v9_sheet_' + k + '.png', fullPage: true });
   }
-  assert((await H.ev("SHEETS.MORE.map(function(x){return x[1];}).join()")) === '我的角色,規則表,每天最多給幾樣,家規頁,滑卡片,交友簿,能量模式,條件,一起成交,打招呼密鑰,我開的時段,我的能量之家,鄰居和村子,交換關係,聯絡方式和不玩了,說明', '更多那張清單：多了每天最多給幾樣、能量模式、條件；沒有「我接受過的規則」');
+  assert((await H.ev("SHEETS.MORE.map(function(x){return x[1];}).join()")) === '我的角色,規則表,每天最多給幾樣,家規頁,交友簿,能量模式,條件,一起成交,打招呼密鑰,我開的時段,我的能量之家,鄰居和村子,交換關係,聯絡方式和不玩了,說明', '更多那張清單：多了每天最多給幾樣、能量模式、條件；沒有「我接受過的規則」');
   for (var m of ['chars', 'rules', 'daily', 'gpage', 'book', 'emode', 'cond', 'together', 'greet', 'slots', 'house', 'village', 'role', 'help']) { await H.nav(m); var a2 = await H.ev(ASPECT); assert(a2 && a2.fits && a2.r <= 297 / 210 + 0.06, '更多 →「' + H.NAME[m] + '」也是一張紙（' + a2.w + '×' + a2.h + '）'); }
   // 2. 360×780 直放：有「轉橫看整張紙」、紙可以左右滑、還是同一個比例
   await pg.setViewportSize({ width: 360, height: 780 }); await pg.waitForTimeout(200); await H.nav('log');
@@ -40,7 +40,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J2 阿澄 的那張紙') >= 0, '序號框輸入 J2 → 阿澄的資源表那張紙，最上面寫是誰（名字後面有括弧）');
   var om = await H.main();
   assert(om.indexOf('換點比例') < 0 && om.indexOf('給收比例') < 0 && om.indexOf('對接過') >= 0 && om.indexOf('只跟這樣的人換') >= 0 && om.indexOf('一樣換一樣') >= 0 && om.indexOf('他的時段') >= 0 && om.indexOf('不能改') >= 0 && (await H.ev("document.querySelector('#tmain tr.emptyrow').textContent")).indexOf('空的') >= 0 && (await H.ev("document.querySelectorAll('#tmain input:not([type=checkbox]), #tmain textarea, #tmain select').length")) === 0, '他的資源表：第一行「空的」、對接過幾次、只跟這樣的人換（阿澄打開了條件）、他的時段；沒有換點比例；格子不能改');
-  assert(['看他的規則', '看他的能量之家', '跟他設打招呼密鑰', '回我自己'].every(function (t) { return om.indexOf(t) >= 0; }), '下面有看他的規則、看他的能量之家、跟他設打招呼密鑰、回我自己');
+  assert(['看他的規則', '看他的能量之家', '回我自己'].every(function (t) { return om.indexOf(t) >= 0; }) && om.indexOf('打招呼密鑰') < 0 && om.indexOf('約他') < 0, '下面有看他的規則、看他的能量之家、回我自己（打招呼密鑰改在選時間那一步，沒有「約他」）');
   await H.clickText('看他的規則', '#tmain'); assert((await H.sheetName()) === 'other:orules' && (await H.main()).indexOf('沒有家規頁') >= 0 && (await H.main()).indexOf('家規網站') < 0 && (await H.main()).indexOf('不用按接受') >= 0 && (await H.ev("!document.querySelector('#tmain [data-act=\"accept\"]')")) && (await H.ev("document.querySelector('#tmain tr[data-id=\"c0\"]').textContent")).indexOf('我通') >= 0, '看他的規則：出問題怎麼辦、家規、家規頁（沒寫就寫沒有家規頁）、他打開的對接條件（標我通）；不用按接受，沒有「接受」的鈕');
   await H.clickText('‹ 他的資源表', '#tmain'); assert((await H.sheetName()) === 'other:res', '回他的資源表');
   await H.clickText('回我自己', '#tother'); assert((await H.ev("SHEETS.ui.other")) === null && (await pg.textContent('#tother')).indexOf('我是 J1 我') >= 0, '「回我自己」');
@@ -70,30 +70,41 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   var openRow = await H.ev("document.querySelector('#tmain tr[data-id=\"" + opened.id + "\"]').textContent"); assert(openRow.indexOf('我開的') >= 0 && openRow.indexOf('0／2') >= 0, '那一行：我開的、等人來約（0／2）');
   await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + opened.id + "\"] [data-act=\"delSlot\"]'); }", '取消這個時段'); assert((await H.ev("APP.me().slots.some(function(x){return x.id==='" + opened.id + "';})")) === false && !(await H.popOpen()) && (await H.msg()) === '取消了這個時段', '取消沒人約的時段（不用問）');
   await H.clickText('今天', '#tmain');
-  // 6. 用手指走一遍：公告欄約他 → 事件簿那一行（淡黃、倒數、選他的東西、取消）
+  // 6. 用手指走一遍（2026-12-20 勾）：公告欄列表「跟他換」→ 勾他的、勾我的、選時間送出 → 事件簿「等他按好」（改、收回）→ 他按好 → 「約好了」（淡黃、倒數、取消）
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.addSlot(S,'" + J2 + "',t+40e6,1,t);APP.changed();})()");
+  var sid = await H.ev("CORE.roleOf(APP.state(),'" + J2 + "').slots.filter(function(s){return !s.judged&&s.bookings.length===0&&s.atUs<APP.now()+60e6;})[0].id");
   await H.nav('find');
-  assert((await H.main()).indexOf('誰的資源表裡有東西') >= 0 && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + J2 + "\"][data-char=\"" + J2 + "-1\"]').textContent")).indexOf('條件通') >= 0 && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + J3 + "\"]').textContent")).indexOf('通') < 0, '公告欄下半：誰的資源表裡有東西；阿澄打開了條件，標「條件通」；小樂沒打開條件，不寫通不通');
-  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + J2 + "\"][data-char=\"" + J2 + "-1\"] [data-act=\"bookNext\"]'); }", '阿澄的「約他」');
-  var sid = await H.ev("CORE.roleOf(APP.state(),'" + J2 + "').slots.filter(function(s){return !s.judged&&s.bookings.indexOf('" + J1 + "')>=0;})[0].id");
-  var eid = await H.ev("CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "';}).id");
-  assert((await H.sheetName()) === 'log' && (await H.msg()).indexOf('約好了（約了就是會到，不去就取消）') >= 0 && (await H.msg()).indexOf('兩邊樣數要一樣多') >= 0, '約好了：跳到事件簿那天；約了就是會到');
-  var row = "document.querySelector('#tmain tr[data-id=\"" + eid + "\"]')";
-  assert((await H.ev(row + ".className")).indexOf('future') >= 0 && (await H.ev(row + ".querySelector('[data-left]').textContent")).indexOf('還有') >= 0 && (await H.ev("!" + row + ".querySelector('input[type=checkbox]')")) && (await H.ev(row + ".textContent")).indexOf('會到') < 0 && (await H.ev(row + ".textContent")).indexOf('到時候自動簽') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我', '那一行淡黃：倒數、「到時候自動簽」、誰約的圈「我」；沒有「會到」的勾');
-  assert((await H.ev(row + ".querySelector('small.cnt').textContent")) === '你選 0 樣、他選 0 樣' && (await H.ev(row + ".textContent")).indexOf('條件都通') >= 0, '那一行先寫兩邊各選了幾樣（你選 0 樣、他選 0 樣）；阿澄打開了條件：寫「條件都通」');
-  await H.finger("function(){ return " + row + ".querySelector('[data-act=\"cancelBook\"]'); }", '取消'); assert((await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.bookings.length")) === 0 && (await H.msg()) === '取消了，不留紀錄' && (await H.ev("CORE.entriesOf(APP.state()).filter(function(e){return e.slot==='" + sid + "';}).length")) === 0, '取消：那一行不見，不留紀錄');
-  await H.serial('J2'); await H.finger("function(){ return document.querySelector('#tmain [data-act=\"book\"][data-id=\"" + sid + "\"]'); }", '他的時段旁邊的「約他」');
+  assert((await H.main()).indexOf('誰的資源表裡有東西') >= 0 && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + J2 + "\"][data-char=\"" + J2 + "-1\"]').textContent")).indexOf('條件通') >= 0 && (await H.ev("document.querySelector('#tmain tr[data-id=\"" + J3 + "\"]').textContent")).indexOf('通') < 0, '公告欄列表下半：誰的資源表裡有東西；阿澄打開了條件，標「條件通」；小樂沒打開條件，不寫通不通');
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + J2 + "\"][data-char=\"" + J2 + "-1\"] [data-act=\"tickGo\"]'); }", '阿澄的「跟他換」');
+  assert((await H.sheetName()) === 'other:res' && (await H.ev("SHEETS.ui.other")) === J2 && (await H.ev("!!document.querySelector('#tmain [data-act=\"tick\"][data-side=\"get\"][data-id=\"r2a\"]')")), '按「跟他換」：到阿澄的資源表，每一行多一顆「勾」');
+  await H.tickOne('get', 'r2a');
+  assert((await pg.textContent('#tickBar')).indexOf('勾了阿澄 1 樣') >= 0, '勾了阿澄的改履歷：最下面寫「勾了阿澄 1 樣」、下一步：勾我的');
+  await H.click('#tickBar [data-act="tickNext"]');
+  assert((await H.sheetName()) === 'res' && (await H.ev("!document.querySelector('#tmain [data-act=\"addRes\"]')")) && (await H.ev("document.querySelectorAll('#tmain input:not([type=checkbox]), #tmain textarea, #tmain select').length")) === 0, '下一步到我的資源表：勾的時候不能打字改');
+  await H.tickOne('give', 'r1b'); await H.tickOne('give', 'r1a');
+  assert((await pg.textContent('#tickBar')).indexOf('多了 1 樣') >= 0 && (await H.ev("document.querySelector('#tickBar [data-act=\"tickTime\"]').disabled")), '我勾了早餐和陪跑、他的只勾一樣：「多了 1 樣」，選時間按不了');
+  await H.click('#tickBar [data-act="tickBack"]');
+  assert((await H.sheetName()) === 'other:res' && (await H.ev("!!document.querySelector('#tmain [data-act=\"tickSub\"][data-side=\"get\"][data-id=\"r2a\"]')")), '‹ 回他的：剛剛勾的改履歷還勾著');
+  await H.tickOne('get', 'empty'); await H.click('#tickBar [data-act="tickNext"]');
+  assert((await pg.textContent('#tickBar')).indexOf('一樣多了') >= 0, '再勾他的「空的」補：一樣多了');
+  await H.click('#tickBar [data-act="tickTime"]');
+  assert((await H.popTitle()).indexOf('選時間') >= 0 && (await H.popBody()).indexOf('出問題怎麼辦') >= 0 && (await H.popBody()).indexOf('改好的那一份用 LINE 傳過去') >= 0 && (await H.popBody()).indexOf('東恆家規') >= 0 && (await H.popBody()).indexOf('他給你：改履歷、空的') >= 0 && (await H.popBody()).indexOf('你給他：早餐一頓、陪跑一小時') >= 0 && (await H.popBody()).indexOf('點') < 0 && (await H.ev("!!document.querySelector('#popBody input[name=tw][value=\"s:" + sid + "\"]')")) && (await H.ev("!!document.getElementById('twAt') && !!document.getElementById('twKey')")), '選時間：上面列他那一版的出問題怎麼辦和家規、兩邊勾了什麼；可以選他的時段、自己寫一個時間、見面的時候（密鑰）；沒有價錢');
+  await H.click('#popBody input[name="tw"][value="s:' + sid + '"]'); await H.popOk('送出'); await pg.waitForTimeout(200);
+  var oid = await H.ev("(function(){var o=CORE.offersOf(APP.state()).filter(function(x){return x.from==='" + J1 + "'&&x.slot==='" + sid + "';});return o.length?o[0].id:null;})()"), orow = "document.querySelector('#tmain tr[data-id=\"" + oid + "\"]')";
+  assert(oid && (await H.sheetName()) === 'log' && (await H.msg()).indexOf('等 阿澄 按好') >= 0 && (await H.ev(orow + ".textContent")).indexOf('等他按好') >= 0 && (await H.ev(orow + ".querySelector('[data-act=\"offerEdit\"]') && " + orow + ".querySelector('[data-act=\"offerBack\"]') && true")) && (await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.bookings.length")) === 0, '送出：到事件簿那一行「等他按好」，旁邊「改」「收回」；還沒占名額');
+  await H.finger("function(){ return " + orow + ".querySelector('[data-act=\"offerBack\"]'); }", '收回');
+  assert((await H.ev(orow + " === null")) && (await H.msg()) === '收回了', '收回：那一行不見');
+  oid = await H.trade('J2', ['r2a', 'empty'], ['r1b', 'r1a'], { slot: sid });
+  await H.agreeNow(); await pg.waitForTimeout(200); await H.nav('log');
+  var eid = await H.ev("CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "';}).id"), row = "document.querySelector('#tmain tr[data-id=\"" + eid + "\"]')";
+  assert((await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.bookings.join()")) === J1 && (await H.ev(row + ".textContent")).indexOf('約好了') >= 0, '阿澄按好：名額算我，那一行「約好了」');
+  assert((await H.ev(row + ".className")).indexOf('future') >= 0 && (await H.ev(row + ".querySelector('[data-left]').textContent")).indexOf('還有') >= 0 && (await H.ev("!" + row + ".querySelector('input[type=checkbox]')")) && (await H.ev(row + ".textContent")).indexOf('會到') < 0 && (await H.ev(row + ".textContent")).indexOf('到時候自動簽') >= 0 && (await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我', '那一行淡黃：倒數、「到時候自動簽」、誰約的圈「我」（我先勾的）；沒有「會到」的勾');
+  assert((await H.ev(row + ".querySelector('small.cnt').textContent")) === '你給 2 樣、收 2 樣' && (await H.ev(row + ".textContent")).indexOf('條件都通') >= 0 && (await H.ev(row + ".querySelectorAll('td')[2].textContent")).indexOf('約 40 大卡') >= 0 && (await H.ev(row + ".querySelectorAll('td')[3].textContent")).indexOf('改履歷') >= 0, '那一行：我給他早餐、陪跑（我打開了能量模式，寫大卡），我收到改履歷、空的；「你給 2 樣、收 2 樣」；阿澄打開了條件：寫「條件都通」');
+  await H.finger("function(){ return " + row + ".querySelector('[data-act=\"pairCancel\"]'); }", '取消'); await H.popOk('取消');
+  assert((await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.bookings.length")) === 0 && (await H.ev("CORE.entriesOf(APP.state()).filter(function(e){return e.slot==='" + sid + "';}).length")) === 0, '取消：那一行不見，不留紀錄');
+  await H.trade('J2', ['r2a', 'empty'], ['r1b', 'r1a'], { slot: sid }); await H.agreeNow(); await pg.waitForTimeout(200); await H.nav('log');
   eid = await H.ev("CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "'&&e.status==='booked';}).id"); row = "document.querySelector('#tmain tr[data-id=\"" + eid + "\"]')";
-  assert((await H.sheetName()) === 'log' && (await H.ev(row + " !== null")), '從他的那張紙再約：事件簿多一行');
-  await H.finger("function(){ return " + row + ".querySelector('[data-act=\"pick\"]'); }", '選他的東西');
-  assert((await H.popOpen()) && (await H.popTitle()).indexOf('選 阿澄 的東西') >= 0 && (await H.popBody()).indexOf('出問題怎麼辦') >= 0 && (await H.popBody()).indexOf('改好的那一份用 LINE 傳過去') >= 0 && (await H.popBody()).indexOf('東恆家規') >= 0 && (await H.popBody()).indexOf('點') < 0, '跳出選阿澄的東西：框上面列他那一版的出問題怎麼辦和家規；沒有價錢');
-  await H.click('#popBody [data-add="r2a"]'); await H.popOk('選好了');
-  assert((await H.ev("CORE.wantsOf(CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J2 + "').join()")) === 'r2a' && (await H.ev(row + ".querySelectorAll('td')[3].textContent")).indexOf('改履歷') >= 0 && (await H.msg()).indexOf('你選 1 樣、他選 0 樣，要一樣多才成交') >= 0, '選了阿澄的改履歷，寫在我收到那格；提醒兩邊要一樣多');
-  // 兩邊樣數要一樣多（2026-12-18）：他選了我的兩樣、我只選一樣 → 標紅；我再選他的「空的」補成兩樣
-  await H.ev("(function(){var S=APP.state();CORE.setWants(S,'" + sid + "','" + J2 + "','" + J1 + "',['r1b','r1a']);APP.changed();})()");
-  assert((await H.ev(row + ".querySelectorAll('td')[2].textContent")).indexOf('早餐一頓') >= 0 && (await H.ev(row + ".querySelectorAll('td')[2].textContent")).indexOf('陪跑一小時') >= 0 && (await H.ev(row + ".querySelectorAll('td')[2].textContent")).indexOf('約 40 大卡') >= 0 && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你選 1 樣、他選 2 樣' && (await H.ev(row + ".querySelector('small.cnt').classList.contains('warn')")), '他選了我的早餐和陪跑，寫在我給他那格（我打開了能量模式，寫大卡）；「你選 1 樣、他選 2 樣」標紅');
-  await H.pick(sid, J2, ['empty']);
-  assert((await H.ev("CORE.wantsOf(CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J2 + "').join()")) === 'r2a,empty' && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你選 2 樣、他選 2 樣' && !(await H.ev(row + ".querySelector('small.cnt').classList.contains('warn')")) && (await H.msg()).indexOf('兩邊一樣多') >= 0 && (await H.ev(row + ".querySelectorAll('td')[3].textContent")).indexOf('空的') >= 0, '我再選他的「空的」補成兩樣：「你選 2 樣、他選 2 樣」不紅了');
+  assert((await H.ev(row + " !== null")) && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你給 2 樣、收 2 樣', '再勾一次、他按好：事件簿又是那一行');
   // 7. 那一微秒：白光、那一行成交、誰約的、紅字簽名、今天給了幾樣
   var before = await H.ev("CORE.givenToday(APP.state(),'" + J1 + "',APP.now())");
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
@@ -135,7 +146,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   // 9. 資源表：第一行固定「空的」、空白行寫名字再勾種類加一樣（能量模式開著的先寫大卡）、補／減、下架；沒有價錢
   await H.nav('res'); var n0 = await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).resources.length");
   var er = await H.ev("(function(){var tr=document.querySelector('#tmain tbody tr');return {cls:tr.className,t:tr.textContent,ctl:tr.querySelectorAll('input,button,select,textarea').length};})()");
-  assert(er.cls.indexOf('emptyrow') >= 0 && er.t.indexOf('空的') >= 0 && er.t.indexOf('空的・不用交') >= 0 && er.t.indexOf('沒有份數，可以選好幾次') >= 0 && er.ctl === 0 && (await pg.textContent('#motto')).indexOf('一樣換一樣；換得滿意，可以再送他一樣') >= 0, '資源表第一行固定是「空的」（空的・不用交、沒有份數、不能改不能刪）；紙上面寫「一樣換一樣；換得滿意，可以再送他一樣。」');
+  assert(er.cls.indexOf('emptyrow') >= 0 && er.t.indexOf('空的') >= 0 && er.t.indexOf('空的・不用交') >= 0 && er.t.indexOf('沒有份數，可以勾好幾份') >= 0 && er.ctl === 0 && (await pg.textContent('#motto')).indexOf('一樣換一樣；換得滿意，可以再送他一樣') >= 0, '資源表第一行固定是「空的」（空的・不用交、沒有份數、不能改不能刪）；紙上面寫「一樣換一樣；換得滿意，可以再送他一樣。」');
   await H.setIn('resNewName', '修水管'); await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="act"]');
   assert((await H.msg()).indexOf('要寫能量') >= 0 && (await H.ev("(CORE.pending(CORE.firstChar(APP.me()),APP.now())||CORE.version(CORE.firstChar(APP.me()),APP.now())).resources.length")) === n0 && (await H.ev("document.getElementById('resNewName').value")) === '修水管', '我打開了能量模式：還沒寫大卡就勾種類，擋下來說要寫能量；打到一半的名字還在');
   await H.setIn('resNewUse', '30'); await H.setIn('resNewBring', '60'); await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="act"]');

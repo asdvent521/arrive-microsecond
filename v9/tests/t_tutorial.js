@@ -1,5 +1,5 @@
-// 新手教學（DESIGN 7-4，五步；2026-12-18 第 2 步從骰子改成滑卡片）：創角色（第一行固定是「空的」，不用寫每天的點）→ 滑卡片（按首頁的「滑卡片」大鈕，2026-12-19；教學那一條的「去滑卡片」也到得了；那一疊最上面一定是引路人，翻一張或撕一張就過關）
-// → 公告欄打「空的」找到引路人按「約他」、事件簿那一行選他的空的（誰約的那一格圈「我」）→ 那一微秒白光、那一行成交、紅字「引路人」、兌現那格寫「不用交」→ 去我的能量之家（你 0 歲，第一塊磚變彩色了，鏡頭靠近）。
+// 新手教學（DESIGN 7-4，五步；2026-12-21 第 2 步改成看需要、第 3 步改成勾）：創角色（第一行固定是「空的」，不用寫每天的點）→ 看需要（按首頁的「看需要」大鈕；教學那一條的「去看需要」也到得了；那一疊最上面一定是引路人那條需要，翻一張或撕一張就過關）
+// → 公告欄列表打「空的」找到引路人按「跟他換」、勾他的空的、勾我的空的、選時間（引路人這時開時段）、送出，引路人馬上按好（誰約的那一格圈「我」）→ 那一微秒白光、那一行成交、紅字「引路人」、兌現那格寫「不用交」→ 去我的能量之家（你 0 歲，第一塊磚變彩色了，鏡頭靠近）。
 // 教學的對接不算數、標「教學」；可以跳過（只做創角色）；教學中跳過；全部還原又從創角色開始；舊存檔的八步、七步、六步、骰子那一版都對到五步。
 // node v9/tests/t_tutorial.js <test9.html>
 var lib = require('./lib'), assert = lib.assert;
@@ -21,36 +21,45 @@ var J1 = '00000000001', J4 = '00000000004';
   await waitStep(2); await pg.waitForTimeout(300);
   assert((await H.ev("CORE.nameWith(APP.state(),'" + J1 + "',APP.now())")) === '小明' && (await H.ev("CORE.version(CORE.firstChar(APP.me()),APP.now()).rules.problem")) === (await H.ev("CORE.PROBLEM_DEFAULT")), '建好的角色：小明（能量模式關，沒有括弧）、出問題怎麼辦先放那一句');
   assert((await H.ev("JSON.stringify((function(){var v=CORE.version(CORE.firstChar(APP.me()),APP.now());return [v.resources.length,v.resources[0].id===CORE.EMPTY_ID,v.resources[0].name,!!v.emode,!!v.cond];})())")) === '[1,true,"空的",false,false]', '資源表只有固定的那一行「空的」；能量模式、條件都關著');
-  assert((await H.ev("APP.me().serial")) === J1 && (await pg.isVisible('#view-house')) && (await pg.isHidden('#view-table')) && (await pg.textContent('#htut')).indexOf('② 找陌生人：滑卡片') >= 0 && (await pg.textContent('#hhome')).indexOf('前情提要') < 0 && (await pg.textContent('#hhome')).indexOf('今天還剩') < 0, '建立：J1 當下生效，到自己的能量之家（首頁沒有「今天還剩」），教學到 ② 滑卡片');
-  assert((await pg.isVisible('#tutbar')) === false && (await pg.isVisible('#htut [data-hact="tutSkip"]')) && (await pg.isVisible('#htut [data-hact="toCards"]')) && (await pg.textContent('#htut')).indexOf('按首頁的「滑卡片」大鈕') >= 0 && (await pg.isVisible('#hhome [data-hact="toCards"]')), '能量之家上面有教學提示（寫按首頁的「滑卡片」大鈕）、「去滑卡片」和「跳過教學」；首頁那顆「滑卡片」大鈕也在');
+  assert((await H.ev("APP.me().serial")) === J1 && (await pg.isVisible('#view-house')) && (await pg.isHidden('#view-table')) && (await pg.textContent('#htut')).indexOf('② 找陌生人：看需要') >= 0 && (await pg.textContent('#hhome')).indexOf('前情提要') < 0 && (await pg.textContent('#hhome')).indexOf('今天還剩') < 0, '建立：J1 當下生效，到自己的能量之家（首頁沒有「今天還剩」），教學到 ② 看需要');
+  assert((await pg.isVisible('#tutbar')) === false && (await pg.isVisible('#htut [data-hact="tutSkip"]')) && (await pg.isVisible('#htut [data-hact="toCards"]')) && (await pg.textContent('#htut')).indexOf('按首頁的「看需要」大鈕') >= 0 && (await pg.isVisible('#hhome [data-hact="toCards"]')), '能量之家上面有教學提示（寫按首頁的「看需要」大鈕）、「去看需要」和「跳過教學」；首頁那顆「看需要」大鈕也在');
   assert((await H.ev("CORE.houseOf(APP.me()).blocks.length")) > 50 && (await H.ev("CORE.houseOf(APP.me()).cal.blocks.length")) === 1, '建好角色就有一間預設小屋和第一塊日曆');
   assert((await H.ev("CORE.dailyMax(APP.me(),APP.now()) + '/' + CORE.givenToday(APP.state(),'" + J1 + "',APP.now()) + '/' + CORE.remainingToday(APP.state(),APP.me(),APP.now())")) === '2000/0/2000', '每天最多給 2000 樣（預設，不用填），今天給了 0 樣');
-  // ② 滑卡片：那一疊最上面一定是引路人（兩個勾都沒勾也看得到）；看他的資源表不算過關，翻一張或撕一張才算
-  await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '首頁的「滑卡片」大鈕'); await pg.waitForTimeout(300);
-  assert((await pg.isVisible('#view-table')) && (await H.sheetName()) === 'cards' && (await pg.textContent('#tutbar')).indexOf('② 找陌生人：滑卡片') >= 0 && (await pg.isVisible('#tutbar [data-act="tutSkip"]')) && (await H.ev("!document.querySelector('#tutbar [data-act=\"open\"][data-s=\"cards\"]')")), '按首頁的「滑卡片」大鈕（2026-12-19）到表格世界的滑卡片那一張，上面一行教學 ②、有「跳過教學」（已經在滑卡片，不再放「去滑卡片」）');
-  var top = JSON.parse(await H.ev("JSON.stringify((function(){var c=document.getElementById('swCard');return c?{of:c.dataset.of,t:c.textContent,deck:document.querySelector('#tmain .deck .small').textContent}:null;})())"));
-  assert(top && top.of === 'J4-1'.replace('J4', J4) && top.t.indexOf('引路人') >= 0 && top.t.indexOf('空的') >= 0 && top.deck.indexOf('還有 1 張') >= 0, '那一疊最上面是引路人的卡片（上面列他需要的「空的」）；我兩個勾都沒勾，這一疊只有他這 1 張');
-  await H.clickText('看他的資源表', '#tmain'); await pg.waitForTimeout(200);
-  assert((await H.sheetName()) === 'other:res' && (await H.ev("SHEETS.ui.other")) === J4 && (await H.ev("document.querySelector('#tmain tr.emptyrow').textContent")).indexOf('空的') >= 0 && (await step()) === 2 && (await pg.isVisible('#tutbar [data-act="open"][data-s="cards"]')), '按「看他的資源表」到引路人的資源表（第一行「空的」），還在 ②（看一看不算過關），上面有「去滑卡片」');
-  await H.clickText('去滑卡片', '#tutbar'); await pg.waitForTimeout(200);
-  assert((await H.sheetName()) === 'cards' && (await H.ev("SHEETS.ui.other")) === null && (await H.ev("document.getElementById('swCard').dataset.of")) === top.of, '按「去滑卡片」回到那一疊，引路人還在最上面');
+  // ② 看需要（2026-12-21）：那一疊最上面一定是引路人那條需要（兩個勾都沒勾也看得到）；點卡片到他的資源表不算過關，翻一張或撕一張才算
+  await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '首頁的「看需要」大鈕'); await pg.waitForTimeout(300);
+  assert((await pg.isVisible('#view-table')) && (await H.sheetName()) === 'cards' && (await pg.textContent('#tutbar')).indexOf('② 找陌生人：看需要') >= 0 && (await pg.isVisible('#tutbar [data-act="tutSkip"]')) && (await H.ev("!document.querySelector('#tutbar [data-act=\"open\"][data-s=\"cards\"]')")) && (await H.ev("document.querySelector('#ttabs .tab.on').textContent")) === '公告欄', '按首頁的「看需要」大鈕到公告欄的卡片看法，上面一行教學 ②、有「跳過教學」（已經在看需要，不再放「去看需要」）');
+  var top = JSON.parse(await H.ev("JSON.stringify((function(){var c=document.getElementById('swCard');return c?{of:c.dataset.of,ser:c.dataset.ser,role:c.dataset.role,t:c.textContent,deck:document.querySelector('#tmain .deck .small').textContent}:null;})())"));
+  assert(top && top.ser === J4 && top.role === J4 + '-1' && top.t.indexOf('空的') >= 0 && top.t.indexOf('引路人') >= 0 && top.deck.indexOf('還有 1 張') >= 0 && !(await H.ev("!!document.querySelector('#swCard img')")), '那一疊最上面是引路人的需要（「空的」，卡片沒有頭像）；我兩個勾都沒勾，這一疊只有這 1 張');
+  await H.clickText('跟他換', '#tmain .deck'); await pg.waitForTimeout(200);
+  assert((await H.sheetName()) === 'other:res' && (await H.ev("SHEETS.ui.other")) === J4 && (await H.ev("!!document.querySelector('#tmain tr.emptyrow [data-act=\"tick\"][data-side=\"get\"]')")) && (await step()) === 2 && (await pg.isVisible('#tutbar [data-act="open"][data-s="cards"]')), '按「跟他換」到引路人的資源表，「空的」那一行有「勾」；還在 ②（看一看不算過關），上面有「去看需要」');
+  await H.clickText('去看需要', '#tutbar'); await pg.waitForTimeout(200);
+  assert((await H.sheetName()) === 'cards' && (await H.ev("SHEETS.ui.other")) === null && (await H.ev("document.getElementById('swCard').dataset.of")) === top.of, '按「去看需要」回到那一疊，引路人的需要還在最上面');
   await H.clickText('撕下來 ›', '#tmain'); await waitStep(3); await pg.waitForTimeout(200);
-  assert((await H.msg()).indexOf('引路人的卡片是教學用的，不存進交友簿') >= 0 && (await H.ev("(APP.me().book||[]).length")) === 0 && (await H.ev("APP.tut().cards")) === true && (await pg.textContent('#tutbar')).indexOf('③ 約引路人') >= 0, '撕下來：引路人的卡片是教學用的，不存進交友簿；教學到 ③');
-  assert((await H.ev("!document.getElementById('swCard')")) && (await pg.textContent('#tmain')).indexOf('沒有找得到的人') >= 0, '走完 ② 以後引路人的卡片不再出現（我兩個勾都沒勾，滑不到別人）');
-  // ③ 公告欄打「空的」找到引路人，按「約他」；事件簿那一行選他的「空的」
+  assert((await H.msg()).indexOf('引路人的卡片是教學用的，不存進交友簿') >= 0 && (await H.ev("(APP.me().book||[]).length")) === 0 && (await H.ev("APP.tut().cards")) === true && (await pg.textContent('#tutbar')).indexOf('③ 勾引路人的「空的」') >= 0, '撕下來：引路人的卡片是教學用的，不存進交友簿；教學到 ③');
+  assert((await H.ev("!document.getElementById('swCard')")) && (await pg.textContent('#tmain')).indexOf('沒有找得到的需要') >= 0, '走完 ② 以後引路人的卡片不再出現（我兩個勾都沒勾，看不到別人的需要）');
+  // ③ 公告欄列表打「空的」找到引路人，按「跟他換」：勾他的「空的」、下一步勾我的「空的」、下一步選時間（引路人這時才開時段）、送出；引路人馬上按好
+  assert((await pg.isVisible('#tutbar [data-act="tickGo"][data-id="' + J4 + '"]')), '教學 ③ 上面有「去引路人的資源表」');
   await H.nav('find'); await H.setIn('kwIn', '空的'); await H.clickText('找', '#tmain');
-  var row4 = await H.ev("(function(){var tr=document.querySelector('#tmain tr[data-row] [data-act=\"bookNext\"][data-id=\"" + J4 + "\"]');tr=tr&&tr.closest('tr');return tr?tr.textContent:'';})()");
-  assert(row4.indexOf('J4') >= 0 && row4.indexOf('引路人') >= 0 && row4.indexOf('空的') >= 0 && row4.indexOf('教學用') >= 0, '公告欄打「空的」找到引路人的需要（空的；教學用，不會過時）');
-  await pg.waitForFunction("APP.tut().slot !== null", null, { timeout: 5000 });
+  var row4 = await H.ev("(function(){var b=document.querySelector('#tmain tr[data-row] [data-act=\"tickGo\"][data-id=\"" + J4 + "\"]');var tr=b&&b.closest('tr');return tr?tr.textContent:'';})()");
+  assert(row4.indexOf('J4') >= 0 && row4.indexOf('引路人') >= 0 && row4.indexOf('空的') >= 0 && row4.indexOf('教學用') >= 0 && row4.indexOf('約他') < 0, '列表打「空的」找到引路人的需要（教學用，不會過時），旁邊是「跟他換」（沒有「約他」）');
+  assert((await H.ev("APP.tut().slot")) === null, '還沒走到選時間，引路人還沒開時段');
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-row] [data-act=\"tickGo\"][data-id=\"" + J4 + "\"]'); }", '引路人那一條旁邊的「跟他換」');
+  assert((await H.sheetName()) === 'other:res' && (await H.ev("!document.getElementById('tickBar')")), '到引路人的資源表；還沒勾，最下面沒有那一條');
+  await H.tickOne('get', 'empty');
+  assert((await pg.textContent('#tickBar')).indexOf('勾了引路人 1 樣') >= 0, '勾了他的「空的」，最下面寫「勾了引路人 1 樣」');
+  await H.click('#tickBar [data-act="tickNext"]');
+  assert((await H.sheetName()) === 'res' && (await H.ev("SHEETS.ui.other")) === null && (await pg.textContent('#tickBar')).indexOf('還差 1 樣') >= 0 && (await H.ev("document.querySelector('#tickBar [data-act=\"tickTime\"]').disabled")), '下一步到我的資源表：「還差 1 樣」，選時間按不了');
+  await H.tickOne('give', 'empty');
+  assert((await pg.textContent('#tickBar')).indexOf('一樣多了') >= 0 && !(await H.ev("document.querySelector('#tickBar [data-act=\"tickTime\"]').disabled")), '勾了我的「空的」：一樣多了');
+  await H.click('#tickBar [data-act="tickTime"]');
   var sid = await H.ev("APP.tut().slot");
-  await H.finger("function(){ return document.querySelector('#tmain tr[data-row] [data-act=\"bookNext\"][data-id=\"" + J4 + "\"]'); }", '引路人那一條旁邊的「約他」');
+  assert(sid && (await H.popTitle()).indexOf('選時間、送出') >= 0 && (await H.popBody()).indexOf('出問題怎麼辦') >= 0 && (await H.ev("!!document.querySelector('#popBody input[name=tw][value=\"s:" + sid + "\"]:checked')")) && (await H.ev("!document.querySelector('#popBody input[name=tw][value=\"key\"]')")) && (await H.ev("CORE.slotOf(APP.state(),'" + sid + "').slot.atUs - APP.now()")) > 50e6, '選時間：引路人這時開了一個大約一分鐘後的時段，已經選好；上面列他的出問題怎麼辦；教學沒有打招呼密鑰那一項');
+  await H.popOk('送出'); await pg.waitForTimeout(300);
+  assert((await H.sheetName()) === 'log' && (await H.msg()).indexOf('引路人馬上按好') >= 0, '送出：到事件簿，寫「引路人馬上按好」');
+  await waitStep(4); await pg.waitForTimeout(200);
   var eid = await H.ev("CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "';}).id"), row = "document.querySelector('#tmain tr[data-id=\"" + eid + "\"]')";
-  assert((await H.sheetName()) === 'log' && (await H.ev(row + " !== null")) && (await H.ev(row + ".textContent")).indexOf('教學') >= 0 && (await H.msg()).indexOf('約了就是會到') >= 0 && (await H.ev("!" + row + ".querySelector('input[type=checkbox]')")) && (await H.ev("!!" + row + ".querySelector('[data-act=\"cancelBook\"]')")), '約好了：事件簿多一行（標教學）；約了就是會到，沒有「會到」的勾，旁邊是「取消」');
-  assert((await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你選 0 樣、他選 1 樣' && (await H.ev(row + ".querySelector('small.cnt').classList.contains('warn')")), '誰約的那一格圈「我」（我是來約的人）；引路人已經選了我的「空的」，我還沒選：「你選 0 樣、他選 1 樣」標紅');
-  await H.finger("function(){ return " + row + ".querySelector('[data-act=\"pick\"]'); }", '選他的東西');
-  assert((await H.popBody()).indexOf('出問題怎麼辦') >= 0 && (await H.popBody()).indexOf('接受') < 0 && (await H.ev("!!document.querySelector('#popBody [data-add=\"empty\"]')")), '選的框上面列出他那一版的出問題怎麼辦（不用按接受）；第一樣是他的「空的」');
-  await H.click('#popBody [data-add="empty"]'); await H.popOk('選好了'); await waitStep(4);
-  assert((await H.ev("CORE.wantsValid(APP.state(),CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J4 + "','" + J1 + "').join()")) === 'empty' && (await H.ev("CORE.wantsValid(APP.state(),CORE.slotOf(APP.state(),'" + sid + "').slot,'" + J1 + "','" + J4 + "').join()")) === 'empty' && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你選 1 樣、他選 1 樣' && !(await H.ev(row + ".querySelector('small.cnt').classList.contains('warn')")) && (await H.msg()).indexOf('兩邊一樣多') >= 0 && (await pg.textContent('#tutbar')).indexOf('④ 那一微秒') >= 0, '兩邊各選對方的「空的」：「你選 1 樣、他選 1 樣」不紅了；教學到 ④');
+  assert((await H.ev(row + " !== null")) && (await H.ev(row + ".textContent")).indexOf('教學') >= 0 && (await H.ev(row + ".textContent")).indexOf('約好了') >= 0 && (await H.ev("!" + row + ".querySelector('input[type=checkbox]')")) && (await H.ev("!!" + row + ".querySelector('[data-act=\"pairCancel\"]')")) && (await pg.textContent('#tutbar')).indexOf('④ 那一微秒') >= 0, '引路人按好：事件簿那一行「約好了」（標教學），旁邊是「取消」；教學到 ④');
+  assert((await H.ev(row + ".querySelector('.lead b.on').textContent")) === '我' && (await H.ev(row + ".querySelector('small.cnt').textContent")) === '你給 1 樣、收 1 樣' && !(await H.ev(row + ".querySelector('small.cnt').classList.contains('warn')")), '誰約的那一格圈「我」（我先勾、先送出）；「你給 1 樣、收 1 樣」');
   assert((await H.ev(row + ".querySelectorAll('td')[3].textContent")).indexOf('空的') >= 0 && (await H.ev(row + ".querySelectorAll('td')[3].textContent")).indexOf('不用交') >= 0 && (await H.ev(row + ".textContent")).indexOf('點') < 0 && (await H.ev(row + ".textContent")).indexOf('接受') < 0, '那一行我收到寫「空的・不用交」，沒有點數、沒有「接受」');
   // ④ 那一微秒：白光、那一行成交、紅字「引路人」
   await H.ev("window.__flashed=false;new MutationObserver(function(){if(document.getElementById('flash').classList.contains('go'))window.__flashed=true;}).observe(document.getElementById('flash'),{attributes:true})");
@@ -83,11 +92,11 @@ var J1 = '00000000001', J4 = '00000000004';
   // 教學中按「跳過教學」（在能量之家上面）；翻頁也算過 ②
   await H.fresh({ raw: true }); await H.edit('#cCity', '臺北市'); await H.clickText('建立', '#tmain'); await waitStep(2); await pg.waitForTimeout(300);
   await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿'); await pg.waitForTimeout(300);
-  assert((await H.sheetName()) === 'log' && (await pg.isVisible('#tutbar [data-act="open"][data-s="cards"]')), '教學 ② 時在事件簿，上面那一條有「去滑卡片」');
-  await H.clickText('去滑卡片', '#tutbar'); await pg.waitForTimeout(200); await H.clickText('‹ 翻頁', '#tmain'); await waitStep(3);
-  assert((await H.ev("(APP.me().book||[]).length")) === 0 && (await pg.textContent('#tutbar')).indexOf('③ 約引路人') >= 0, '翻一張也過關：教學到 ③');
+  assert((await H.sheetName()) === 'log' && (await pg.isVisible('#tutbar [data-act="open"][data-s="cards"]')), '教學 ② 時在事件簿，上面那一條有「去看需要」');
+  await H.clickText('去看需要', '#tutbar'); await pg.waitForTimeout(200); await H.clickText('‹ 翻頁', '#tmain'); await waitStep(3);
+  assert((await H.ev("(APP.me().book||[]).length")) === 0 && (await pg.textContent('#tutbar')).indexOf('③ 勾引路人') >= 0, '翻一張也過關：教學到 ③');
   await H.click('#homeBtn'); await pg.waitForTimeout(400);
-  assert((await pg.isVisible('#view-house')) && (await pg.textContent('#htut')).indexOf('③ 約引路人') >= 0 && (await H.ev("!document.querySelector('#htut [data-hact=\"toCards\"]')")), '回到能量之家：上面寫教學 ③（不再放「去滑卡片」）');
+  assert((await pg.isVisible('#view-house')) && (await pg.textContent('#htut')).indexOf('③ 勾引路人') >= 0 && (await H.ev("!document.querySelector('#htut [data-hact=\"toCards\"]')")), '回到能量之家：上面寫教學 ③（不再放「去看需要」）');
   await H.finger("function(){ return document.querySelector('#htut [data-hact=\"tutSkip\"]'); }", '跳過教學'); assert((await step()) === 'done' && (await pg.textContent('#hmsg')).indexOf('跳過了教學') >= 0 && (await pg.textContent('#hmsg')).indexOf('選對方的「空的」') >= 0 && (await pg.isHidden('#htut')) && (await pg.isHidden('#tutbar')), '教學中按「跳過教學」（在能量之家上面）：提醒想只給不收就選對方的「空的」');
   await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿'); await pg.waitForTimeout(300);
   // 全部還原成預設 → 又從創角色開始
@@ -101,11 +110,11 @@ var J1 = '00000000001', J4 = '00000000004';
   await H.ev("(function(){var st=CORE.fresh();CORE.demoMe(st,APP.now());st.tutorial={six:true,step:3,skipped:false,slot:null,dice:true,went:false,house:false};CORE.save(st);})()"); await pg.reload(); await pg.waitForTimeout(500);
   assert((await step()) === 3, '更舊的六步存檔第 3 步（約引路人）讀進來是第 3 步');
   await H.ev("(function(){var st=CORE.fresh();CORE.demoMe(st,APP.now());st.tutorial={six:true,seven:true,v12:true,step:2,skipped:false,slot:null,dice:false,went:false,house:false,nature:false};CORE.save(st);})()"); await pg.reload(); await pg.waitForTimeout(500);
-  assert((await step()) === 2 && (await H.ev("'nature' in APP.tut()")) === false && (await H.ev("'dice' in APP.tut()")) === false && (await pg.textContent('#htut')).indexOf('② 找陌生人：滑卡片') >= 0, '停在「寫前情提要」的存檔讀進來接到 ② 滑卡片');
+  assert((await step()) === 2 && (await H.ev("'nature' in APP.tut()")) === false && (await H.ev("'dice' in APP.tut()")) === false && (await pg.textContent('#htut')).indexOf('② 找陌生人：看需要') >= 0, '停在「寫前情提要」的存檔讀進來接到 ② 看需要');
   await H.ev("(function(){var st=CORE.fresh();CORE.demoMe(st,APP.now());st.tutorial={six:true,seven:true,v12:true,v14:true,step:2,skipped:false,slot:null,dice:true,went:false,house:false};CORE.save(st);})()"); await pg.reload(); await pg.waitForTimeout(500);
-  assert((await step()) === 2 && (await H.ev("APP.tut().cards")) === false && (await H.ev("'dice' in APP.tut()")) === false, '停在「骰子」那一步的存檔（已經骰過、還沒按去）讀進來還是 ②：重新滑一張');
-  await H.finger("function(){ return document.querySelector('#htut [data-hact=\"toCards\"]'); }", '去滑卡片'); await pg.waitForTimeout(300);
-  assert((await H.ev("(function(){var c=document.getElementById('swCard');return c?c.dataset.of:'';})()")) === top.of, '示範的「我」兩個勾都勾了、滑得到別人，教學 ② 那一疊最上面還是引路人');
+  assert((await step()) === 2 && (await H.ev("APP.tut().cards")) === false && (await H.ev("'dice' in APP.tut()")) === false, '停在「骰子」那一步的存檔（已經骰過、還沒按去）讀進來還是 ②：重新看一張');
+  await H.finger("function(){ return document.querySelector('#htut [data-hact=\"toCards\"]'); }", '去看需要'); await pg.waitForTimeout(300);
+  assert((await H.ev("(function(){var c=document.getElementById('swCard');return c?c.dataset.ser:'';})()")) === J4, '示範的「我」兩個勾都勾了、看得到別人的需要，教學 ② 那一疊最上面還是引路人');
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');
 })().catch(function (e) { console.error(e); process.exit(1); });

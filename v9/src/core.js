@@ -1072,8 +1072,8 @@ var CORE = (function () {
     offersOf(state).slice().forEach(function (o) {
       var gone = !roleOf(state, o.from) || !roleOf(state, o.to), at = offerAt(state, o), why = null;
       if (o.re) { var rx = slotOf(state, o.re.slot); if (!rx || rx.slot.judged || rx.slot.atUs <= now) gone = true; }
-      if (!gone && o.slot) { var x = slotOf(state, o.slot); if (!x || x.slot.judged) why = 'gone'; else { var own = x.owner.serial, ps = participants(state, x.slot).map(pk); if (own !== o.from && own !== o.to && (ps.indexOf(o.from) < 0 || ps.indexOf(o.to) < 0)) why = 'gone'; } }
-      if (!gone && !why && at != null && at <= now) why = 'late';
+      if (!gone && at != null && at <= now) why = 'late';   // 時間到了（時段判過了也算時間到，不算時段沒了）
+      if (!gone && !why && o.slot) { var x = slotOf(state, o.slot); if (!x || x.slot.judged) why = 'gone'; else { var own = x.owner.serial, ps = participants(state, x.slot).map(pk); if (own !== o.from && own !== o.to && (ps.indexOf(o.from) < 0 || ps.indexOf(o.to) < 0)) why = 'gone'; } }
       if (!gone && !why) return;
       state.offers = offersOf(state).filter(function (y) { return y !== o; }); n++;
       if (!gone) noteTo(state, o.from, nameOfP(state, o.to) + (why === 'late' ? '沒按好，' + (at != null ? shortTime(at) + ' ' : '') + '那一份算了' : '那邊的時段沒了，' + (at != null ? shortTime(at) + ' ' : '') + '那一份算了'), at, now);
@@ -1299,14 +1299,14 @@ var CORE = (function () {
     selectedPairs(state, slot).forEach(function (p) {
       var nm = function (x) { var r = roleOf(state, x); return r ? r.name : abbrev(x); };
       var n0 = wantCount(state, slot, p[0], p[1]), n1 = wantCount(state, slot, p[1], p[0]);
-      if (!n0) out.push('還差 ' + nm(p[0]) + ' 選 ' + nm(p[1]) + ' 的東西');
-      if (!n1) out.push('還差 ' + nm(p[1]) + ' 選 ' + nm(p[0]) + ' 的東西');
+      if (!n0) out.push('還差 ' + nm(p[0]) + ' 勾 ' + nm(p[1]) + ' 的東西');
+      if (!n1) out.push('還差 ' + nm(p[1]) + ' 勾 ' + nm(p[0]) + ' 的東西');
       if (n0 && n1 && n0 !== n1) out.push(nm(p[0]) + ' 和 ' + nm(p[1]) + ' 樣數不一樣（' + n0 + ' 樣、' + n1 + ' 樣）');
     });
     return out;
   }
-  // 那一微秒之前一起成交的狀態一句話：還沒有人選東西／還差誰／都選好了
-  function togetherStatus(state, slot) { if (!selectedPairs(state, slot).length) return '還沒有人選東西'; var m = togetherMissing(state, slot); return m.length ? '一起成交：' + m.join('；') : '都選好了'; }
+  // 那一微秒之前一起成交的狀態一句話：還沒有人約好／還差誰／都約好了（2026-12-20 勾：按好的一對兩邊一定一樣多，還差誰只在舊存檔出現）
+  function togetherStatus(state, slot) { if (!selectedPairs(state, slot).length) return '還沒有人約好'; var m = togetherMissing(state, slot); return m.length ? '一起成交：' + m.join('；') : '都約好了'; }
   // 一起成交：有選東西的每一對都要各自照上面判得過（兩邊都選了、樣數一樣多、條件通、都給得出），同一個人給的樣數、同一樣東西的份數合起來算，才全部一起成交；
   // 只要有一對不成，整個時段不成交，貨都不動。兩邊都沒選的那一對照舊記「兩邊都沒選」，不影響
   function judgeTogether(state, owner, s, present, atUs, out) {
