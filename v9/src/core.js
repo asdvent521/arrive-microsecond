@@ -764,13 +764,13 @@ var CORE = (function () {
    * 順序：可能過時的排最後；他缺的我有的排前面，再來是在篩的地區的，其他每天一個亂數。往左翻、往右撕下來存進交友簿（記那條需要）。 */
   function myMatches(state, mc, n, atUs) {
     var t = n.need, out = [];
-    version(mc, atUs).resources.forEach(function (x) { if (isEmptyItem(x) || x.needsEnergy) return; if (matchText(x.name, t) || matchText(t, x.name) || (n.cat && x.cat === n.cat)) { if (out.indexOf(x.name) < 0) out.push(x.name); } });
+    version(mc, atUs).resources.forEach(function (x) { if (isEmptyItem(x) || x.needsEnergy) return; if (matchText(x.name, t) || matchText(t, x.name) || (n.cat && x.cat === n.cat)) { if (!out.some(function (y) { return y.id === x.id; })) out.push({ id: x.id, name: x.name }); } });
     return out;
   }
   function needCardOf(state, mc, n, atUs) {
     atUs = atUs || nowUs(); var c = noticeChar(state, n); if (!c) return null; var p = personOf(state, c); if (!p) return null;
-    var v = version(c, atUs), see = mc ? canSee(state, mc, c, atUs) : false, cat = catOf(n.cat), mine = mc ? myMatches(state, mc, n, atUs) : [];
-    return { id: n.id, need: n.need, make: n.make || '', cat: cat ? cat.name : '', of: c.id, serial: p.serial, name: nameWith(state, p.serial, atUs, c.id), area: areaText(v.area), confirmedDay: n.confirmedDay, stale: staleNeed(n, atUs), mine: mine, kind: see ? 'show' : 'gate', guide: p.serial === GUIDE, gone: !!p.quit };
+    var v = version(c, atUs), see = mc ? canSee(state, mc, c, atUs) : false, cat = catOf(n.cat), mine = mc && p.serial !== GUIDE ? myMatches(state, mc, n, atUs) : [];
+    return { id: n.id, need: n.need, make: n.make || '', cat: cat ? cat.name : '', of: c.id, serial: p.serial, name: nameWith(state, p.serial, atUs, c.id), area: areaText(v.area), confirmedDay: n.confirmedDay, stale: staleNeed(n, atUs), mine: mine.map(function (x) { return x.name; }), mineIds: mine.map(function (x) { return x.id; }), kind: see ? 'show' : 'gate', guide: p.serial === GUIDE, gone: !!p.quit };
   }
   // 篩選：areas [{city, dist}]（照那個角色的地區）、q（找東西：需要和給了我就能做出一起查）、needMine（他需要的我有）、gender [m,f,o]、ages [20, 30…]、esrc（能量源）
   function needMatch(state, mc, c, n, f, atUs) {
@@ -781,6 +781,7 @@ var CORE = (function () {
     if ((f.ages || []).length && (p.age == null || f.ages.indexOf(p.age) < 0)) return null;
     if (f.esrc && !(v.emode && v.bg && matchText(f.esrc, v.bg))) return null;
     if (f.q && String(f.q).trim()) { var qq = { kw: normText(String(f.q).trim()), raw: String(f.q).trim() }; if (!matchItem(qq, [n.need, n.make || ''].concat(n.tags || []), n.cat)) return null; }
+    if (f.cat && !inCat(n.cat, f.cat)) return null;   // 公告欄的大類、小類鈕（兩種看法共用）
     var needHit = myMatches(state, mc, n, atUs).length > 0;
     if (f.needMine && !needHit) return null;
     return { areaHit: areaHit, needHit: needHit };
@@ -1468,7 +1469,7 @@ var CORE = (function () {
       var names = function (x, ids) { return x ? ids.map(function (id) { return resourceName(x.char, id); }) : ids; };
       var last = null; state.dockings.forEach(function (d) { if (d.greet === g.id && d.traded) last = d.atUs; });
       var give = g.a === me ? src.itemsA : src.itemsB, get = g.a === me ? src.itemsB : src.itemsA;
-      return { id: g.id, other: other, otherName: ro ? nameWith(state, other, now, otherRole) : abbrev(other), otherRole: otherRole, myRole: myRole, gone: !ro, status: g.status, key: src.key, give: names(cm, give), get: names(co, get), lastDay: last == null ? null : dayNum(last), pending: g.pending ? { by: g.pending.by, mine: g.pending.by === me, key: g.pending.key, give: names(cm, g.a === me ? g.pending.itemsA : g.pending.itemsB), get: names(co, g.a === me ? g.pending.itemsB : g.pending.itemsA) } : null };
+      return { id: g.id, other: other, otherName: ro ? nameWith(state, other, now, otherRole) : abbrev(other), otherRole: otherRole, myRole: myRole, gone: !ro, status: g.status, key: src.key, give: names(cm, give), get: names(co, get), giveIds: (give || []).slice(), getIds: (get || []).slice(), lastDay: last == null ? null : dayNum(last), pending: g.pending ? { by: g.pending.by, mine: g.pending.by === me, key: g.pending.key, give: names(cm, g.a === me ? g.pending.itemsA : g.pending.itemsB), get: names(co, g.a === me ? g.pending.itemsB : g.pending.itemsA) } : null };
     });
   }
   function expireGreetWaits(state, now) { var w = state.greetWaits || {}, n = 0; Object.keys(w).forEach(function (k) { if (now - w[k].at > GREET_WAIT_US) { delete w[k]; n++; } }); return n; }

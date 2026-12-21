@@ -55,7 +55,7 @@ var APP = (function () {
     me = r;
     if (skip) { tut().step = 'done'; tut().skipped = true; }
     changed(); emit('me'); tutTick();
-    if (!skip) goHouse(r.serial);   // 創完角色到能量之家（首頁）：教學第 2 步在上面那一條按「去滑卡片」
+    if (!skip) goHouse(r.serial);   // 創完角色到能量之家（首頁）：教學第 2 步在上面那一條按「去看需要」
     return r;
   }
   // 測試和示範用：放一個示範的「我」（J1），教學算跳過
@@ -71,8 +71,8 @@ var APP = (function () {
 
   /* ---------- 新手教學的那一條提示（教學做完就沒有） ---------- */
   function steps() { return tutActive() ? tutSteps() : { rows: [], next: null, hint: '' }; }
-  /* ---------- 新手教學（DESIGN 7-4）：五步（2026-12-18 第 2 步從骰子改成滑卡片）；最後一步看自己的能量之家 ---------- */
-  var GUIDE = CORE.GUIDE, TUT_SLOT_US = 60e6;   // 引路人的時段：走到約他那一步才開，大約一分鐘後
+  /* ---------- 新手教學（DESIGN 7-4）：五步（2026-12-18 第 2 步從骰子改成滑卡片；2026-12-21 改成看需要；2026-12-20 第 3 步改成勾）；最後一步看自己的能量之家 ---------- */
+  var GUIDE = CORE.GUIDE, TUT_SLOT_US = 60e6;   // 引路人的時段：玩家走到選時間那一步才開，大約一分鐘後
   function tut() { return state.tutorial; }
   function tutActive() { return tut().step !== 'done'; }
   function guide() { return CORE.roleOf(state, GUIDE); }
@@ -81,10 +81,10 @@ var APP = (function () {
   // 每一步：名字、怎麼做、在哪一張紙、做完沒
   var TUT = [
     { id: 't1', name: '創角色', how: '資源表那張紙第一行固定是「空的」，填名字、選地區，勾要不要展示資源表、設家規，按「建立」。出問題怎麼辦也先寫好一句，可以改', sheet: 'res', done: function () { return !isBlank(); } },
-    { id: 't2', name: '找陌生人：滑卡片', how: '按首頁的「滑卡片」大鈕（或這一條旁邊的「去滑卡片」）：往左翻一張、往右撕一張，翻一張或撕一張就過關；最上面那一張是引路人，按「看他的資源表」可以先看看', sheet: 'cards', done: function () { return !!tut().cards; } },
-    { id: 't3', name: '約引路人、選他的「空的」', how: '到「公告欄」打「空的」找到引路人的需要，按「約他」；事件簿多一行（約了就是會到），在那一行按「選他的東西」選他的「空的」，選的框上面看得到他的出問題怎麼辦。引路人一定會選你的「空的」，兩邊各一樣。你是來約的人，「誰約的」那一格圈「我」', sheet: 'find',
-      done: function () { var s = tutSlot(); if (!s || s.bookings.indexOf(me.serial) < 0) return false; return CORE.wantsValid(state, s, me.serial, GUIDE).indexOf(CORE.EMPTY_ID) >= 0; } },
-    { id: 't4', name: '那一微秒', how: '你和引路人都選了對方的「空的」，一樣換一樣。大約一分鐘後，白光一閃，跳出成交結果：「我給他：空的；我收到：引路人的空的；誰約的：我」；那一行變成成交，對方簽名出現紅字「引路人」，兌現那格寫「不用交」。跟人換到東西時，到手可以用了再按『兌現』；空的不用。不用守著', sheet: 'log', done: function () { return !!tutDocking(); } },
+    { id: 't2', name: '找陌生人：看需要', how: '按首頁的「看需要」大鈕（或這一條旁邊的「去看需要」）：一張卡片是別人缺的一樣東西，往左翻一張、往右撕一張，翻一張或撕一張就過關；最上面那一張是引路人的需要，點卡片可以看他的資源表', sheet: 'cards', done: function () { return !!tut().cards; } },
+    { id: 't3', name: '勾引路人的「空的」、再勾你的「空的」', how: '點引路人那張卡片（或在公告欄切到列表打「空的」，按「跟他換」），到他的資源表勾「空的」，按「下一步：勾我的」，勾你的「空的」，按「下一步：選時間」，選他剛開的時段，按「送出」。引路人馬上按好，事件簿多一行「約好了」。你是先勾的人，「誰約的」那一格圈「我」', sheet: 'find',
+      done: function () { var s = tutSlot(); return !!(s && !s.judged && CORE.pairHas(s, me.serial, GUIDE)); } },
+    { id: 't4', name: '那一微秒', how: '你和引路人都勾了對方的「空的」，一樣換一樣。大約一分鐘後，白光一閃，跳出成交結果：「我給他：空的；我收到：引路人的空的；誰約的：我」；那一行變成成交，對方簽名出現紅字「引路人」，兌現那格寫「不用交」。跟人換到東西時，到手可以用了再按『兌現』；空的不用。不用守著', sheet: 'log', done: function () { return !!tutDocking(); } },
     { id: 't5', name: '看自己的能量之家', how: '按「去我的能量之家」：你 0 歲，第一塊磚變彩色了。彩色＝今天跟人換過', sheet: 'house', done: function () { return !!tut().house; } }
   ];
   var NO = ['①', '②', '③', '④', '⑤'];
@@ -93,23 +93,26 @@ var APP = (function () {
     var next = rows[T.step - 1] || null;
     return { rows: rows, next: next, hint: next ? '新手教學 ' + next.no + ' ' + next.name + '：' + next.status : '', tutorial: true };
   }
-  // 畫面告訴我發生了什麼：滑卡片翻了一張或撕了一張、到了自己的能量之家
+  // 畫面告訴我發生了什麼：看需要翻了一張或撕了一張、跟引路人走到選時間那一步、到了自己的能量之家
   function tutEvent(name) {
     var T = tut(); if (!tutActive()) return;
     if (name === 'card' && T.step === 2) T.cards = true;
+    if (name === 'time' && guide()) { var s0 = tutSlot(), t0 = now(); if (!s0 || s0.judged || s0.atUs - t0 < 30e6) { T.slot = CORE.addSlot(state, GUIDE, t0 + TUT_SLOT_US + Math.floor(Math.random() * 1000), 1, t0).id; changed(); } return; }   // 選時間那一步：引路人開一個大約一分鐘後的時段
     if (name === 'myHouse' && T.step === 5) { T.house = true; tutTick(); emit('firstBrick'); return; }
     tutTick();
   }
   function tutSkip() { var T = tut(); if (!tutActive() || isBlank()) return; T.step = 'done'; T.skipped = true; changed(); emit('tut', 'done'); }
-  // 每格：步驟做完就往下走；引路人的自動化（開時段、選玩家的「空的」；空的不用兌現）
+  // 每格：步驟做完就往下走；引路人的自動化（玩家走到選時間才開時段、收到勾好的那一份馬上按好，見 CORE.demoAgree）
   function tutTick() {
     var T = tut(); if (!tutActive() || typeof T.step !== 'number' || isBlank()) return;
     var g = guide(); if (!g) { T.step = 'done'; return; }
     var dirty = false, t = now();
     if (T.step >= 3 && T.step <= 4) {
       var s = tutSlot();
-      if (!s || (s.judged && !tutDocking())) { s = CORE.addSlot(state, GUIDE, t + TUT_SLOT_US + Math.floor(Math.random() * 1000), 1, t); T.slot = s.id; if (T.step === 4) T.step = 3; dirty = true; }   // 走到約他那一步才開；那一次沒成就再開一個
-      if (s.bookings.indexOf(me.serial) >= 0 && !s.judged && CORE.wantsValid(state, s, GUIDE, me.serial).indexOf(CORE.EMPTY_ID) < 0) { CORE.setWants(state, s.id, GUIDE, me.serial, [CORE.EMPTY_ID]); dirty = true; }   // 引路人一定選玩家的「空的」
+      if (T.step === 3 && !(s && !s.judged && CORE.pairHas(s, me.serial, GUIDE))) {   // 跟引路人約好的那個時段（玩家自己寫時間的話，是引路人按好時開的那一個）
+        g.slots.forEach(function (x) { if (!x.judged && x.atUs > t && CORE.pairHas(x, me.serial, GUIDE)) { T.slot = x.id; s = x; dirty = true; } });
+      }
+      if (T.step === 4 && (!s || (s.judged && !tutDocking()))) { T.step = 3; T.slot = null; dirty = true; }   // 那一次沒成：回到第 3 步再勾一次
     }
     var guard = 0;
     while (typeof T.step === 'number' && T.step <= TUT.length && TUT[T.step - 1].done() && guard++ < 10) {
@@ -123,7 +126,9 @@ var APP = (function () {
   setInterval(function () {
     var t = now();
     tutTick();
-    var res = CORE.judge(state, t), dirty = res.length > 0;
+    var dirty = CORE.demoAgree(state, me.serial, t) > 0;   // 示範的人幾秒內自己按好，引路人馬上（2026-12-20）
+    if (dirty) tutTick();
+    var res = CORE.judge(state, t); if (res.length) dirty = true;
     if (CORE.expire(state, t)) dirty = true;
     if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 每個月第一天換日：每間屋的日曆長一塊
     if (CORE.runStandings(state, t)) dirty = true;   // 固定約：換日補到今天，一天一筆

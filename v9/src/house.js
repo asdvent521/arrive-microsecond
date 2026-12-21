@@ -72,7 +72,7 @@ var HOUSE = (function () {
     if (WORLD.available) { var fb = document.querySelector('.hfoot').getBoundingClientRect(); WORLD.setInsets(box.getBoundingClientRect().bottom - vb.top, vb.bottom - fb.top); WORLD.show(data(), { resetCamera: opts && opts.resetCamera }); }
     else { $('hcal').innerHTML = ''; }
   }
-  /* ---------- 首頁（補二十二）：自己的能量之家最上面一排：滑卡片／事件簿／公告欄三個大鈕、交換關係（滑卡片 2026-12-19 東恆定放上首頁，排第一顆；「今天還剩 N 點」那一行 2026-12-18 拿掉，前情提要 2026-11-20 拿掉）。3D 畫好之前就看得到、點得到 ---------- */
+  /* ---------- 首頁（補二十二）：自己的能量之家最上面一排：看需要／事件簿／公告欄三個大鈕、交換關係（滑卡片 2026-12-19 東恆定放上首頁，排第一顆，2026-12-21 改名看需要、到公告欄的需要卡片；「今天還剩 N 點」那一行 2026-12-18 拿掉，前情提要 2026-11-20 拿掉）。3D 畫好之前就看得到、點得到 ---------- */
   function home(own, v) {
     var box = $('hhome'); box.hidden = !own || !!st.pick || st.building || st.peek;
     if (box.hidden) { box.innerHTML = ''; return; }
@@ -81,14 +81,14 @@ var HOUSE = (function () {
     var cs = CORE.charsOf(m), cur = CORE.curChar(m);
     var roles = cs.length < 2 ? '' : '<div class="hroles" id="hRoles"><span class="small">現在用</span>' + cs.map(function (c) { var bg = CORE.bgText(CORE.version(c, t)); return '<button type="button" class="btn sm' + (c === cur ? ' on' : '') + '" data-hact="useChar" data-id="' + c.id + '"' + (c === cur ? ' aria-current="true"' : '') + '>' + esc(CORE.abbrevChar(c.id) + (bg ? ' ' + bg : '')) + '</button>'; }).join('') + '</div>';
     html += '<div class="hrow">' + roles;
-    html += '<div class="hbig"><button type="button" class="btn big pri" data-hact="toCards">滑卡片</button><button type="button" class="btn big pri" data-hact="toLog">事件簿</button><button type="button" class="btn big pri" data-hact="toFind">公告欄</button><button type="button" class="btn sm" data-hact="toMap">交換關係</button></div></div>';   // 橫放時角色那一排和大鈕同一列，直放自動換行
+    html += '<div class="hbig"><button type="button" class="btn big pri" data-hact="toCards">看需要</button><button type="button" class="btn big pri" data-hact="toLog">事件簿</button><button type="button" class="btn big pri" data-hact="toFind">公告欄</button><button type="button" class="btn sm" data-hact="toMap">交換關係</button></div></div>';   // 橫放時角色那一排和大鈕同一列，直放自動換行
     box.innerHTML = html;
     var hb = document.querySelector('.hbar').getBoundingClientRect(), vb = $('view-house').getBoundingClientRect(); box.style.top = (hb.bottom - vb.top + 4) + 'px';
   }
   function tutBar() {
     var on = APP.tutActive() && !APP.isBlank(), stp = on ? APP.steps() : null;
     $('htut').hidden = !on;
-    if (on) $('htut').innerHTML = '<span class="small">' + esc(stp.hint) + '</span>' + (APP.tut().step === 2 ? '<button type="button" class="btn sm pri" data-hact="toCards">去滑卡片</button>' : '') + (APP.tut().step === 5 ? '<button type="button" class="btn sm pri" data-hact="myHouse">去我的能量之家</button>' : '') + '<button type="button" class="btn sm warn" data-hact="tutSkip">跳過教學</button>';
+    if (on) $('htut').innerHTML = '<span class="small">' + esc(stp.hint) + '</span>' + (APP.tut().step === 2 ? '<button type="button" class="btn sm pri" data-hact="toCards">去看需要</button>' : '') + (APP.tut().step === 5 ? '<button type="button" class="btn sm pri" data-hact="myHouse">去我的能量之家</button>' : '') + '<button type="button" class="btn sm warn" data-hact="tutSkip">跳過教學</button>';
   }
   function onTap(hit) {
     if (!hit || APP.isBlank()) return;
