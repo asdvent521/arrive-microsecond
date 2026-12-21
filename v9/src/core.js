@@ -979,7 +979,7 @@ var CORE = (function () {
   function declineOffer(state, me, id, now, why) {
     me = pk(me); now = now || nowUs(); var o = offerOf(state, id); if (o.to !== me) bad(o.from === me ? '這是你送的，要拿掉就按「收回」' : '這不是給你的');
     state.offers = offersOf(state).filter(function (x) { return x !== o; });
-    noteTo(state, o.from, nameOfP(state, me) + '不要 ' + (o.re ? '你改的那一份，照原本的' : whenText(state, o) + ' 那一份') + (why ? '（' + why + '）' : ''), offerAt(state, o), now);
+    noteTo(state, o.from, nameOfP(state, me) + '不要' + (o.re ? '你改的那一份，照原本的' : ' ' + whenText(state, o) + ' 那一份') + (why ? '（' + why + '）' : ''), offerAt(state, o), now);
     return true;
   }
   // 把一對拿掉（取消、改約到別的時間）：來約的人離開時段（他在這個時段的每一對都拿掉）；兩個來約的人之間只拿掉這一對；只給這兩個人的時段空了就收掉

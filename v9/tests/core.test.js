@@ -2464,4 +2464,124 @@ ok('存檔：改版前的存檔（沒有 model 3）讀進來時，原樣另外�
   full = false; store = { 'arrive-v9': '{"v":9,"roles":[{"serial":"bad"}]}' }; st = C.load(); assert.ok(C.io.loadIssue && store[BK] === undefined && Object.keys(store).some(function (k) { return /^arrive-v9-backup-/.test(k); }), '讀不進來的照舊另外留一份');
   delete global.localStorage;
 });
+/* ---------- 2026-12-20（草稿二十）：先勾他的、再勾自己一樣多、最後選時間，他按好才算 ---------- */
+var TT = function (t) { return t.replace(/\d+\/\d+ \d\d:\d\d/g, 'T'); };
+ok('勾和按好（2026-12-20）：送出不約、不留紀錄；他按好才進時段、事件簿多一行、記按好那一刻和誰約的；樣數要一樣、不超過可換的份數、要先勾他的；名額照按好的算；成交了照樣判', function () {
+  var s = base(), sl = C.addSlot(s, J2, T0 + 600e6, 1, T0);
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: [], give: [], slot: sl.id }, T0); }, /先勾他的東西/);
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y', 'y'], slot: sl.id }, T0); }, /兩邊要一樣多：他的 1 樣、你的 2 樣/);
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p', 'p', 'p'], give: ['y', 'y', 'y'], slot: sl.id }, T0); }, /「一首歌」可換 2 份，勾了 3 份/);
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'] }, T0); }, /選一個時間/);
+  throws(function () { C.sendOffer(s, J1, { to: J1, get: ['y'], give: ['x'], slot: sl.id }, T0); }, /用另一個角色換/);
+  var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: [E], slot: sl.id }, T0);   // 甲勾乙的一首歌、自己的空的（只收不給）
+  assert.deepStrictEqual([o.from, o.to, o.fromRole, o.toRole, o.get, o.give, o.slot, o.by], [J1, J2, J1 + '-1', J2 + '-1', ['p'], [E], sl.id, J1]);
+  assert.deepStrictEqual([sl.bookings.length, C.entriesOf(s).length, C.offersFor(s, J2).length], [0, 0, 1], '送出：還沒約，也沒有那一行');
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p'], give: [E], slot: sl.id }, T0); }, /已經有一份等著按好/);
+  throws(function () { C.acceptOffer(s, J1, o.id, T0); }, /要等他按好/);
+  var o3 = C.sendOffer(s, J3, { to: J2, get: [E], give: ['q'], slot: sl.id }, T0 + 1);   // 丙也勾了同一個時段（名額 1）：勾不佔名額
+  C.acceptOffer(s, J2, o.id, T0 + 5e6);
+  assert.deepStrictEqual([sl.bookings, C.entriesOf(s).length, C.offersOf(s).length, sl.okAt[C.pairKey(J1, J2)], C.pairBy(s, sl, J1, J2)], [[J1], 1, 1, T0 + 5e6, J1], '按好：進時段、多一行、記按好那一刻、誰約的是先送的人');
+  assert.deepStrictEqual([sl.wants[J1][J2], sl.wants[J2][J1]], [['p'], [E]]);
+  throws(function () { C.acceptOffer(s, J2, o3.id, T0 + 6e6); }, /名額滿了/);
+  C.judge(s, sl.atUs); var d = lastDock(s); assert.ok(d.traded && d.by === J1, d.reason); assert.strictEqual(C.expireOffers(s, sl.atUs + 1), 1, '丙那一份：時間到了算了');
+  assert.deepStrictEqual(C.offerNotes(s, J3, sl.atUs + 1).map(function (x) { return TT(x.text); }), ['乙那邊的時段沒了，T 那一份算了']);
+});
+ok('不要、收回、改、時間到（2026-12-20）：不要和沒按好都不留紀錄、不算沒成，送的人事件簿最上面寫一句（按知道了拿掉）；收回只有送的人；收到的人改了換成他送、等原本送的人按好，誰約的不變', function () {
+  var s = base(), sl = C.addSlot(s, J2, T0 + 600e6, 3, T0);
+  var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl.id }, T0);
+  throws(function () { C.withdrawOffer(s, J2, o.id); }, /只有送的人能收回/); throws(function () { C.declineOffer(s, J1, o.id, T0); }, /按「收回」/);
+  C.declineOffer(s, J2, o.id, T0 + 1); assert.deepStrictEqual(C.offerNotes(s, J1, T0 + 2).map(function (x) { return TT(x.text); }), ['乙不要 T 那一份']);
+  C.ackOfferNote(s, J1); assert.strictEqual(C.offerNotes(s, J1, T0 + 2).length, 0, '知道了：拿掉');
+  var o2 = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl.id }, T0 + 3); assert.ok(C.withdrawOffer(s, J1, o2.id)); assert.strictEqual(C.offersOf(s).length, 0);
+  var o4 = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl.id }, T0 + 4);
+  C.reviseOffer(s, J2, o4.id, { get: ['x'], give: ['p', 'p'].slice(0, 1), slot: sl.id }, T0 + 5);   // 乙改：要甲的畫一張圖、給一首歌
+  assert.deepStrictEqual([o4.from, o4.to, o4.get, o4.give, o4.by], [J2, J1, ['x'], ['p'], J1], '改了換成乙送，等甲按好；誰約的還是甲');
+  throws(function () { C.acceptOffer(s, J2, o4.id, T0 + 6); }, /要等他按好/);
+  C.acceptOffer(s, J1, o4.id, T0 + 7); assert.deepStrictEqual([sl.bookings, sl.wants[J1][J2], sl.wants[J2][J1], C.pairBy(s, sl, J1, J2)], [[J1], ['p'], ['x'], J1]);
+  var sl2 = C.addSlot(s, J3, T0 + 900e6, 3, T0); C.sendOffer(s, J1, { to: J3, get: ['q'], give: ['y'], slot: sl2.id }, T0 + 8);
+  assert.strictEqual(C.expireOffers(s, sl2.atUs - 1), 0, '時間還沒到：還在');
+  assert.strictEqual(C.expireOffers(s, sl2.atUs), 1); C.judge(s, sl2.atUs + 1);
+  assert.deepStrictEqual([C.offerNotes(s, J1, sl2.atUs).map(function (x) { return TT(x.text); }), sl2.bookings.length, s.dockings.filter(function (d) { return d.slot === sl2.id; }).length, C.entriesOf(s).filter(function (e) { return e.slot === sl2.id; }).length], [['丙沒按好，T 那一份算了'], 0, 0, 0], '沒按好：算了，不留紀錄、不算沒成');
+  assert.strictEqual(C.offerNotes(s, J1, sl2.atUs + 8 * DAY).length, 0, '過了 7 天自己拿掉');
+});
+ok('自己寫一個時間（2026-12-20）：至少 1 分鐘以後；按好開一個只給這兩個人的時段（主人是按好的人）；別人約不進來；取消了時段收掉、對方看到誰取消；約好以後改時間，對方按好才換、不要就照原本的', function () {
+  var s = base();
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], at: T0 + 30e6 }, T0); }, /1 分鐘以後/);
+  var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], at: T0 + 120e6 }, T0); assert.deepStrictEqual([o.slot, o.at], [null, T0 + 120e6]);
+  var r = C.acceptOffer(s, J2, o.id, T0 + 1e6), sl = r.slot;
+  assert.deepStrictEqual([C.slotOf(s, sl.id).owner.serial, sl.priv, sl.capacity, sl.bookings, sl.atUs], [J2, true, 1, [J1], T0 + 120e6]);
+  throws(function () { C.book(s, J3, sl.id, T0 + 2e6); }, /只給約好的兩個人/);
+  throws(function () { C.sendOffer(s, J3, { to: J2, get: ['p'], give: ['q'], slot: sl.id }, T0 + 2e6); }, /不能選/);
+  // 改時間：乙送一份改的；甲不要 → 照原本的
+  var re = C.sendOffer(s, J2, { to: J1, get: ['y'], give: ['p'], at: T0 + 300e6, re: { slot: sl.id } }, T0 + 3e6); assert.strictEqual(re.by, J1, '改的那一份：誰約的不變');
+  C.declineOffer(s, J1, re.id, T0 + 4e6); assert.deepStrictEqual(C.offerNotes(s, J2, T0 + 4e6).map(function (x) { return x.text; }), ['甲不要你改的那一份，照原本的']);
+  assert.ok(C.slotOf(s, sl.id), '原本的還在');
+  var re2 = C.sendOffer(s, J2, { to: J1, get: ['y'], give: ['p'], at: T0 + 300e6, re: { slot: sl.id } }, T0 + 5e6);
+  var r2 = C.acceptOffer(s, J1, re2.id, T0 + 6e6);
+  assert.ok(!C.slotOf(s, sl.id), '換到新的時間：原本那個只給兩個人的時段收掉'); assert.deepStrictEqual([r2.slot.atUs, C.slotOf(s, r2.slot.id).owner.serial, r2.slot.bookings, C.pairBy(s, r2.slot, J1, J2)], [T0 + 300e6, J1, [J2], J1]);
+  assert.strictEqual(C.entriesOf(s).length, 1, '事件簿還是一行');
+  C.cancelPair(s, J2, r2.slot.id, J1, T0 + 7e6);
+  assert.ok(!C.slotOf(s, r2.slot.id), '取消：時段收掉'); assert.deepStrictEqual([C.entriesOf(s).length, C.cancelNotices(s, J1, T0 + 7e6).map(function (x) { return TT(x.text); })], [0, ['乙取消了 T']]);
+});
+ok('取消那一筆（2026-12-20）：開時段的人取消一個人、來約的人自己取消都可以，跟他約好的人都知道；那一微秒過了不能取消', function () {
+  var s = base(), sl = C.addSlot(s, J1, T0 + 600e6, 3, T0);
+  [J2, J3].forEach(function (v, i) { var o = C.sendOffer(s, v, { to: J1, get: [E], give: [E], slot: sl.id }, T0 + i); C.acceptOffer(s, J1, o.id, T0 + 10 + i); });
+  var o23 = C.sendOffer(s, J2, { to: J3, get: ['q'], give: ['p'], slot: sl.id }, T0 + 20); assert.strictEqual(o23.slot, sl.id, '同一個時段的兩個人：兩個都約好了才選得到');
+  C.acceptOffer(s, J3, o23.id, T0 + 21); assert.deepStrictEqual([C.entriesOf(s).length, C.pairBy(s, sl, J2, J3)], [3, J2], '兩個來約的人之間：誰約的是先送的人');
+  C.cancelPair(s, J3, sl.id, J1, T0 + 30);
+  assert.deepStrictEqual([sl.bookings, C.entriesOf(s).length, C.cancelNotices(s, J1, T0 + 30).length, C.cancelNotices(s, J2, T0 + 30).length], [[J2], 1, 1, 1], '丙離開：甲、乙都知道');
+  C.cancelPair(s, J1, sl.id, J2, T0 + 31); assert.deepStrictEqual([sl.bookings, C.entriesOf(s).length], [[], 0]); assert.ok(C.slotOf(s, sl.id), '一般的時段沒人約了還在');
+  throws(function () { C.cancelPair(s, J1, sl.id, J2, sl.atUs + 1); }, /已經過了/);
+});
+ok('規則照按好那一刻、條件在送出和按好各判一次（2026-12-20）', function () {
+  var s = base(), sl = C.addSlot(s, J2, T0 + 3 * DAY, 3, T0);
+  var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl.id }, T0);
+  var v2 = C.tomorrow(s, C.charId(J2, 1), T0); v2.rules.conditions.push({ field: 'avail', op: '>=', value: 100 }); v2.cond = true;   // 乙明天起：對方可換要 ≥ 100
+  C.acceptOffer(s, J2, o.id, T0 + 1e6); assert.strictEqual(sl.okAt[C.pairKey(J1, J2)], T0 + 1e6);
+  C.judge(s, sl.atUs); assert.ok(lastDock(s).traded, '照按好那一刻（今天）那一版：沒有條件，成交：' + lastDock(s).reason);
+  var sl2 = C.addSlot(s, J2, T0 + 4 * DAY, 3, T0); var o2 = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl2.id }, T0 + 2e6);
+  throws(function () { C.acceptOffer(s, J2, o2.id, T0 + DAY + 1); }, /條件不通/);
+  throws(function () { C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], at: T0 + 5 * DAY }, T0 + DAY + 2); }, /條件不通/);
+});
+ok('引路人和示範的人（2026-12-20）：引路人只收「空的」、不設密鑰、送給他馬上按好；示範的人 3 秒後自己按好，按不成就不要、寫原因；換成示範的人來玩時送他的等他自己按', function () {
+  var s = base(), G = C.GUIDE; C.createRole(s, { serial: G, name: '引路人', dailyMax: 100, rules: {}, resources: [] }, T0);
+  var gs = C.addSlot(s, G, T0 + 120e6, 5, T0);
+  throws(function () { C.sendOffer(s, J1, { to: G, get: [E], give: ['y'], slot: gs.id }, T0); }, /引路人只收「空的」/);
+  throws(function () { C.sendOffer(s, J1, { to: G, get: [E], give: [E], key: '早安' }, T0); }, /引路人不設打招呼密鑰/);
+  C.sendOffer(s, J1, { to: G, get: [E], give: [E], slot: gs.id }, T0); assert.strictEqual(C.demoAgree(s, J1, T0), 1); assert.deepStrictEqual(gs.bookings, [J1], '引路人：馬上按好');
+  var sl = C.addSlot(s, J2, T0 + 600e6, 1, T0); var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], slot: sl.id }, T0);
+  var o3 = C.sendOffer(s, J3, { to: J2, get: ['p'], give: ['q'], slot: sl.id }, T0 + 1e6);   // 丙也勾了同一個時段（名額 1）
+  assert.strictEqual(C.demoAgree(s, J1, T0 + 2e6), 0, '還沒 3 秒'); assert.strictEqual(C.demoAgree(s, J2, T0 + 4e6), 0, '換成乙來玩：等乙自己按');
+  assert.strictEqual(C.demoAgree(s, J1, T0 + 3e6), 1); assert.deepStrictEqual(sl.bookings, [J1]);
+  C.demoAgree(s, J1, T0 + 9e6);
+  assert.deepStrictEqual([C.offersOf(s).length, C.offerNotes(s, J3, T0 + 9e6).map(function (x) { return TT(x.text); })], [0, ['乙不要 T 那一份（名額滿了）']], '按不成：不要，寫原因');
+});
+ok('自己的角色之間（2026-12-20）：在開時段那個角色的那一行按「用另一個角色換」，兩邊勾一樣多就約好，不用按好；誰約的是另一個角色', function () {
+  var s = base(), c2 = C.openChar(s, J1, { bg: '相機' }, T0 - DAY), ph = C.addResource(s, c2.id, { name: '一張照片', kind: 'thing', eUse: 10, keepDays: 3 }, T0 - DAY); C.restock(s, c2.id, ph.id, 3);
+  var sl = C.addSlot(s, J1, T0 + 60e6, 3, T0, false, J1 + '-1');
+  throws(function () { C.selfTrade(s, J1, sl.id, c2.id, ['y'], [ph.id, ph.id], T0); }, /兩邊要一樣多/);
+  throws(function () { C.selfTrade(s, J2, sl.id, c2.id, ['y'], [ph.id], T0); }, /不是你的時段/);
+  C.selfTrade(s, J1, sl.id, c2.id, ['y'], [ph.id], T0);
+  assert.deepStrictEqual([sl.bookings, C.entriesOf(s).length, C.pairBy(s, sl, J1, c2.id), C.offersOf(s).length], [[c2.id], 1, c2.id, 0]);
+  C.judge(s, sl.atUs); var d = lastDock(s); assert.ok(d.traded, d.reason); assert.deepStrictEqual([d.ra, d.rb], [J1 + '-1', c2.id]);
+});
+ok('見面的時候（打招呼密鑰併進選時間，2026-12-20）：送出就是等他按好；按好照判條件；不要的話送的人事件簿最上面寫一句', function () {
+  var s = base();
+  var r = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], key: '早安' }, T0); assert.ok(r.greet && r.greet.pending && r.greet.status !== 'active');
+  C.noGreet(s, J2, r.greet.id, T0 + 1); assert.deepStrictEqual(C.offerNotes(s, J1, T0 + 1).map(function (x) { return x.text; }), ['乙不要配打招呼密鑰「早安」']);
+  var r2 = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], key: '午安' }, T0 + 2); C.okGreet(s, J2, r2.greet.id, T0 + 3); assert.strictEqual(r2.greet.status, 'active');
+});
+ok('存檔（model 4）：還沒按好的那幾份、事件簿最上面那幾句、按好那一刻、誰約的、只給兩個人的時段都讀得回來；model 3 的存檔讀進來原樣另外留一份', function () {
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } };
+  var s = base(); s.tutorial = { step: 'done' }; var sl = C.addSlot(s, J2, T0 + 600e6, 3, T0);
+  var o = C.sendOffer(s, J1, { to: J2, get: ['p'], give: ['y'], at: T0 + 300e6 }, T0); var pr = C.acceptOffer(s, J2, o.id, T0 + 1).slot;
+  var o2 = C.sendOffer(s, J3, { to: J2, get: ['p'], give: ['q'], slot: sl.id }, T0 + 2); var o3 = C.sendOffer(s, J1, { to: J3, get: ['q'], give: ['y'], at: T0 + 400e6 }, T0 + 3); C.declineOffer(s, J3, o3.id, T0 + 4);
+  assert.ok(C.save(s)); var st = C.load(); assert.ok(st && !C.io.loadIssue, JSON.stringify(C.io.loadIssue)); assert.strictEqual(st.model, 4);
+  assert.deepStrictEqual(st.offers, JSON.parse(JSON.stringify(s.offers))); assert.deepStrictEqual(st.offerNotes, JSON.parse(JSON.stringify(s.offerNotes)));
+  var p2 = C.slotOf(st, pr.id).slot; assert.deepStrictEqual([p2.priv, p2.okAt, p2.byOf], [true, pr.okAt, pr.byOf]);
+  assert.strictEqual(store['arrive-v9-before-model4'], undefined, '新版自己的存檔不另外留');
+  var raw = JSON.parse(store['arrive-v9']); raw.model = 3; delete raw.offers; delete raw.offerNotes; var txt = JSON.stringify(raw); store['arrive-v9'] = txt;
+  var st3 = C.load(); assert.ok(st3 && !C.io.loadIssue); assert.strictEqual(store['arrive-v9-before-model4'], txt, 'model 3 的存檔原樣留一份');
+  delete global.localStorage;
+});
 console.log('core.test.js ok（' + n + ' 項）');
