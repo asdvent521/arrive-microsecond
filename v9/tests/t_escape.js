@@ -1,5 +1,5 @@
 // 打進去的字一律當普通字：每個能打字的地方（名字、區、聯絡方式、家規、家規頁、資源名稱和定義、需要和標籤（公告欄那一行、資源表那一塊）、找、門牌、打招呼密鑰、出問題怎麼辦、出問題那一句）都填 <i class=xx>Z</i>，
-// 自己看、換人看，每一張紙（五張、更多裡的每一張、他的那張紙、他的規則、他的日曆、找、滑卡片、那天的明細）、事件簿最上面的提醒（人情鏈、取消、改了規則）、成交結果、選他的東西、改需要、接上去、送他一樣這幾個框，
+// 自己看、換人看，每一張紙（五張、更多裡的每一張、他的那張紙、勾的時候、他的規則、他的日曆、找、看需要、那天的明細）、事件簿最上面的提醒（人情鏈、取消、改了規則）、成交結果、按好、選時間、寫需要（給了我就能做出）、改需要、接上去、送他一樣這幾個框，
 // 和能量之家（最上面一行、點磚的明細）都走一遍：畫面上不能出現 i.xx 這個標籤。（2026-12-18：沒有用途、家規網站、出價；多了需要那一塊、人情鏈、取消和改規則的提醒）
 // node v9/tests/t_escape.js <test9.html>
 var lib = require('./lib'), assert = lib.assert;
@@ -10,8 +10,8 @@ var X = '<i class=xx>Z</i>', BG = '<i>Z<', J1 = '00000000001', J2 = '00000000002
   var check = async function (where) { seenN++; var n = await H.ev("document.querySelectorAll('i.xx, [class*=\"xx\"] i, #view-table i, #view-house i, #pop i').length"); if (n) bad.push(where); return n === 0; };   // 能量源只能 6 個字：填 <i>Z<，不能跑出 <i> 標籤
   var shows = function () { return H.ev("document.body.innerText.indexOf(" + JSON.stringify(X) + ") >= 0"); };
   await H.fresh({ raw: true });
-  var ALL = ['log', 'cal', 'res', 'find', 'more'].concat(await H.ev("SHEETS.MORE.map(function(x){return x[0];})"));
-  assert(['rules', 'daily', 'gpage', 'cards', 'book', 'emode', 'cond', 'greet', 'slots', 'house', 'role', 'help'].every(function (k) { return ALL.indexOf(k) >= 0; }), '要走的紙：五張＋更多裡的 ' + (ALL.length - 5) + ' 張');
+  var ALL = ['log', 'cal', 'res', 'find', 'cards', 'more'].concat(await H.ev("SHEETS.MORE.map(function(x){return x[0];})"));
+  assert(['cards', 'rules', 'daily', 'gpage', 'book', 'emode', 'cond', 'greet', 'slots', 'house', 'role', 'help'].every(function (k) { return ALL.indexOf(k) >= 0; }), '要走的紙：五張＋公告欄的卡片看法＋更多裡的 ' + (ALL.length - 6) + ' 張');
   // 1. 每個能打字的地方都填
   await H.setIn('cName', X); await H.check('#cShow', true); await H.edit('#cCity', '臺北市'); await H.setIn('cDist', BG); await H.ev("document.getElementById('cProblem').value=" + JSON.stringify(X)); await H.click('[data-act="createSkip"]'); await pg.waitForTimeout(300);
   await H.ev("(function(){var v=CORE.firstChar(APP.me()).versions[0];v.emode=true;v.bg=" + JSON.stringify(BG) + ";APP.changed();})()");   // 能量模式打開、能量源填怪字（直接改今天這一版）
@@ -26,17 +26,21 @@ var X = '<i class=xx>Z</i>', BG = '<i>Z<', J1 = '00000000001', J2 = '00000000002
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(x){return x.id==='" + rid + "';}).deliver")) === X, '舊的交什麼照原樣存起來、照原樣顯示');
   await H.setIn('ndNew', X); await H.click('#tmain [data-act="needAdd"]'); await check('資源表那一塊需要');
   await H.nav('find'); await H.setIn('ntNeed', '二' + X); await H.setIn('ntTags', X.slice(0, 20)); await H.click('#tmain [data-act="post"]'); await check('公告欄');
+  await H.nav('cards'); await H.clickText('寫需要', '#tmain'); await H.setIn('nnNeed', '三' + X); await H.setIn('nnMake', X); await H.popOk('掛上去'); await check('寫需要（給了我就能做出）');
+  await H.nav('find'); await check('公告欄列表（給了我就能做出）');
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"needEdit\"]'); }", '改'); await check('改需要的框'); var seenEdit = (await H.ev("document.getElementById('neNeed').value")).indexOf(X) >= 0; await H.popOk('不改了');
   await H.nav('house'); await H.edit('#tmain input[data-id="sign"]', X); await check('我的能量之家');
   var me = JSON.parse(await H.ev("JSON.stringify({c:APP.me().contact,s:CORE.houseOf(APP.me()).sign,n:APP.state().notices.filter(function(n){return n.need.indexOf(" + JSON.stringify(X) + ")>=0;}).length})"));
-  assert(me.c === X && me.s === X && me.n === 2 && seenEdit, '聯絡方式、門牌、兩條需要都照原樣存起來');
+  assert(me.c === X && me.s === X && me.n === 3 && seenEdit && (await H.ev("APP.state().notices.some(function(n){return n.make===" + JSON.stringify(X) + ";})")), '聯絡方式、門牌、三條需要、給了我就能做出都照原樣存起來');
   // 打招呼密鑰也填這些字（阿澄那邊的提醒和密鑰那張紙都會寫出來）
   await H.ev("(function(){var S=APP.state();CORE.proposeGreet(S,'" + J1 + "','" + J2 + "',{key:" + JSON.stringify(X) + ",give:[CORE.EMPTY_ID],get:['r2b']},APP.now());APP.changed();})()");
   await H.nav('greet'); await check('打招呼密鑰');
   // 明天起生效的改動提前到今天（當作過了一天），再跟阿澄成交一次：紀錄裡也有這些字
-  await H.ev("(function(){var S=APP.state(),r=APP.me(),t=CORE.dayNum(APP.now());CORE.firstChar(r).versions.forEach(function(v){if(v.fromDay>t)v.fromDay=t;});CORE.restock(S,r.serial,'" + rid + "',3,APP.now());var s=CORE.addSlot(S,'" + J1 + "',APP.now()+600e6,1,APP.now());CORE.book(S,'" + J2 + "',s.id,APP.now());CORE.setWants(S,s.id,'" + J2 + "','" + J1 + "',['" + rid + "']);CORE.setWants(S,s.id,'" + J1 + "','" + J2 + "',['r2b']);APP.changed();window.__sid=s.id;})()");
-  await H.nav('log'); await check('事件簿（還沒到的那一行）');
-  await H.becomeMe(J2); await H.nav('log'); await H.finger("function(){ return document.querySelector('#tmain [data-act=\"pick\"]'); }", '阿澄選我的東西'); await check('選他的東西的框'); var seenPick = await shows(); await H.popOk('取消'); await H.becomeMe(J1);
+  await H.ev("(function(){var S=APP.state(),r=APP.me(),t=CORE.dayNum(APP.now());CORE.firstChar(r).versions.forEach(function(v){if(v.fromDay>t)v.fromDay=t;});CORE.restock(S,r.serial,'" + rid + "',3,APP.now());var s=CORE.addSlot(S,'" + J1 + "',APP.now()+600e6,1,APP.now());window.__oid=CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['" + rid + "'],give:['r2b'],slot:s.id},APP.now()).id;APP.changed();window.__sid=s.id;})()");
+  await H.nav('log'); await check('事件簿（等你按好的那一行）');
+  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"offerOk\"]'); }", '好'); await check('按好的框'); var seenPick = await shows(); await H.popOk('好'); await check('事件簿（約好了的那一行）');
+  await H.becomeMe(J2); await H.serial('J1'); await H.tickOne('get', rid); await check('阿澄勾 J1 的東西'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('give', 'empty'); await check('阿澄勾我的');
+  await H.click('#tickBar [data-act="tickTime"]'); await check('選時間的框'); var seenTime = await shows(); await H.popOk('不送了'); await H.clickText('不換了', '#tickBar'); await H.becomeMe(J1);
   await H.ev("(function(){var x=CORE.slotOf(APP.state(),window.__sid);x.slot.atUs=APP.now()+1.5e6;APP.changed();})()");
   await pg.waitForFunction("APP.state().entries.some(function(e){return e.status==='traded'&&(e.a==='" + J1 + "'||e.b==='" + J1 + "');})", null, { timeout: 15000 }); await pg.waitForTimeout(300);
   await check('成交結果'); if (await H.popOpen()) await H.popOk();
@@ -58,7 +62,7 @@ var X = '<i class=xx>Z</i>', BG = '<i>Z<', J1 = '00000000001', J2 = '00000000002
   await H.ev("KIT.dayPop(APP.me().serial," + today + ")"); await check('那天的明細'); var seen5 = await shows(); await H.popOk();
   await H.ev("APP.goHouse(APP.me().serial)"); await pg.waitForTimeout(400); await check('自己的能量之家'); var seen3 = (await pg.textContent('#hwho')).indexOf(X) >= 0;
   await H.ev("KIT.dayPop(APP.me().serial," + today + ")"); await check('自己的能量之家點磚'); await H.popOk();
-  assert(seen1 && seen2 && seen3 && seen5 && seenPick && seenFav, '這些字照原樣當普通字顯示（找、事件簿、明細、能量之家最上面一行、選東西和送他一樣的框）');
+  assert(seen1 && seen2 && seen3 && seen5 && seenPick && seenTime && seenFav, '這些字照原樣當普通字顯示（找、事件簿、明細、能量之家最上面一行、按好、選時間和送他一樣的框）');
   // 3. 換人（阿澄）看：事件簿最上面的提醒（人情鏈、取消、改了規則）、他的那張紙、他的規則、需要、找、滑卡片、能量之家、點磚
   await H.becomeMe(J2);
   await H.nav('log'); await check('阿澄的事件簿（三種提醒）'); var seen6 = await shows();
@@ -78,8 +82,8 @@ var X = '<i class=xx>Z</i>', BG = '<i>Z<', J1 = '00000000001', J2 = '00000000002
   for (var sh2 of ALL) { await H.nav(sh2); await check('阿澄的「' + sh2 + '」'); }
   // 滑卡片：一張一張翻到 J1 那一張
   await H.nav('cards'); var seenCard = false;
-  for (var i = 0; i < 8 && !seenCard; i++) { var of = await H.ev("(document.getElementById('swCard')||{dataset:{}}).dataset.of||''"); if (!of) break; await check('阿澄滑卡片第 ' + (i + 1) + ' 張'); if (of.indexOf(J1) === 0) seenCard = await shows(); else await H.click('#tmain [data-act="flip"]'); }
-  assert(seenCard, '滑卡片滑得到 J1 那一張，名字和需要照原樣寫');
+  for (var i = 0; i < 12 && !seenCard; i++) { var of = await H.ev("(document.getElementById('swCard')||{dataset:{}}).dataset.ser||''"); if (!of) break; await check('阿澄看需要第 ' + (i + 1) + ' 張'); if (of === J1 && (await H.ev("!!document.querySelector('#swCard .cmake')"))) seenCard = await shows(); else await H.click('#tmain [data-act="flip"]'); }
+  assert(seenCard, '看需要翻得到 J1 寫了「給了我就能做出」的那一張，名字、需要和那一句照原樣寫');
   // 小樂（陌生人）看
   await H.becomeMe(J3);
   await H.serial('J1'); await check('小樂看 J1 的那張紙'); await H.clickText('看他的規則', '#tmain'); await check('小樂看 J1 的規則');

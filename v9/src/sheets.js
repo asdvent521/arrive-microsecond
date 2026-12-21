@@ -311,7 +311,7 @@ var SHEETS = (function () {
     });
     [t0k.re && t0k.re.slot, orig && orig.slot].forEach(function (id) { if (!id || opts.some(function (x) { return x.v === 's:' + id; })) return; var x = CORE.slotOf(S(), id); if (x && !x.slot.judged && x.slot.atUs > t) opts.push({ v: 's:' + id, label: CORE.dayLabel(CORE.dayNum(x.slot.atUs)).slice(5).replace('-', '/') + ' ' + hhmm(x.slot.atUs) + '<small>原本的時間</small>', off: false }); });
     var def = opts.find(function (x) { return !x.off && /原本的時間/.test(x.label); }) || opts.find(function (x) { return !x.off; }), atDef = orig && orig.at ? orig.at : t + 600e6, canKey = !t0k.re && !orig && t0k.to !== APP.GUIDE;
-    var html = ruleBox(oc, '他') + '<div class="small"><b>他給你</b>：' + esc(tickNames(oc, t0k.get)) + '<br><b>你給他</b>：' + esc(tickNames(mc, t0k.give)) + (multi() ? '<br>' + useLine('換') : '') + '</div>' +
+    var html = ruleBox(oc, '他') + '<div class="small"><b>他給你</b>：' + esc(tickNames(oc, t0k.get)) + '<br><b>你給他</b>：' + esc(tickNames(mc, t0k.give)) + (multi() ? '<br><small class="use">用（' + esc(bgNow(mc) || CORE.abbrevChar(mc.id)) + '）換</small>' : '') + '</div>' +
       '<div class="lab">選時間</div>' + (opts.length ? '' : '<div class="small dim">他這個角色沒開時段，自己寫一個時間</div>') + opts.map(function (x) { return '<label class="opt tw' + (x.off ? ' off' : '') + '"><input type="radio" name="tw" value="' + x.v + '"' + (x.off ? ' disabled' : '') + (def === x ? ' checked' : '') + '><span>' + x.label + '</span></label>'; }).join('') +
       '<label class="opt tw"><input type="radio" name="tw" value="at"' + (def ? '' : ' checked') + '><span>自己寫一個時間<small>寫到分，至少 1 分鐘以後；他按好就開一個只給你們兩個的時段</small><input type="datetime-local" id="twAt" value="' + localAt(atDef) + '" aria-label="自己寫一個時間"></span></label>' +
       (canKey ? '<label class="opt tw"><input type="radio" name="tw" value="key"><span>見面的時候（打招呼密鑰）<small>兩個人見面時都在上面的框輸入，1 分鐘內都輸入了就當場換</small><input type="text" id="twKey" autocapitalize="off" autocomplete="off" maxlength="' + CORE.KEY_MAX + '" value="' + esc(t0k.key || '') + '" placeholder="例如：早安（不能像序號）" aria-label="打招呼密鑰"></span></label>' : '') +
@@ -440,7 +440,7 @@ var SHEETS = (function () {
     if (tkg && !tickChar()) { UI.tick = null; tkg = null; }
     var side = tkg || (!mine() && !APP.isBlank() ? 'get' : null);
     var c = tkg ? tickChar() : vchar(), todayV = cver(r, c), p = tkg ? null : cpend(r, c), own = mine() && !tkg, ed = p || todayV, list = own ? ed.resources : todayV.resources.slice();
-    var elig = side === 'get' && c ? CORE.canBook(S(), r, m, t, c.id, myChar().id) : null, off = !!(elig && !elig.ok);
+    var elig = side === 'get' && !tkg && c ? CORE.canBook(S(), r, m, t, c.id, myChar().id) : null, off = !!(elig && !elig.ok);
     if (!own && p) p.resources.forEach(function (y) { if (!CORE.resourceOf(todayV, y.id)) list.push(Object.assign({ _new: true }, y)); });
     var nblk = tkg ? '' : needsBlock(c, own, t), tabs = own ? charTabs(multi()) : tkg ? (t0k.self ? '' : charTabs(false)) : theirChars(r, c), ROWS = (own ? PAGE_ROWS - 2 - (tabs ? 1 : 0) : (tabs ? 3 : 6)) - (nblk ? 1 : 0), pages = Math.max(1, Math.ceil((list.length + (own ? 1 : 0)) / ROWS)); if (UI.page >= pages) UI.page = pages - 1;   // 他的那張紙下面還有他的時段，表短一點；自己的最後一行是出問題怎麼辦
     var all = list.map(function (x, i) {
@@ -493,7 +493,7 @@ var SHEETS = (function () {
       var act = agreed ? '<span class="tagp">約好了</span> ' + btn('goLog', '去事件簿', ' data-day="' + CORE.dayNum(s.atUs) + '" data-id="' + s.id + '"', 'o') : of ? '<span class="tagp">' + (of.from === m.serial ? '你勾了，等他按好' : '等你按好') + '</span> ' + btn('goLog', '去事件簿', ' data-day="' + CORE.dayNum(s.atUs) + '" data-id="' + of.id + '"', 'o') : full ? '<span class="tagp off">滿了</span>' : !e.ok ? '<span class="tagp bad">條件不通</span>' : '<span class="dim">勾好東西，選時間時可以選</span>';
       return '<tr data-row data-id="' + s.id + '"' + rowH(8) + '><td>' + CORE.dayLabel(CORE.dayNum(s.atUs)).slice(5) + ' ' + hhmm(s.atUs) + '<small>' + CORE.fmtUs(s.atUs).slice(17) + '</small>' + (s.together ? '<span class="cd">一起成交 ' + esc(CORE.togetherStatus(S(), s)) + '</span>' : '') + '</td><td>' + s.bookings.length + '／' + s.capacity + '</td><td>' + act + '</td></tr>';
     }).join('') + pad(Math.max(0, 3 - up.length), 3, 8) + (up.length > 3 ? '<tr' + rowH(5) + '><td colspan="3" class="dim">還有 ' + (up.length - 3) + ' 個時段</td></tr>' : '');
-    return '<div class="lab">他的時段（' + (up.length ? up.length + ' 個' : '沒有開放的時段；勾好東西可以自己寫一個時間') + '）</div><table>' + cols([46, 14, 40]) + th([['那一微秒'], ['名額', '按好的才算'], ['你們', '勾了、約好了、滿了']]) + '<tbody>' + trs + '</tbody></table>' +
+    return '<div class="lab">他的時段（' + (up.length ? up.length + ' 個' : '沒有開放的時段；勾好東西可以自己寫一個時間') + '）' + useLine('去換') + '</div><table>' + cols([46, 14, 40]) + th([['那一微秒'], ['名額', '按好的才算'], ['你們', '勾了、約好了、滿了']]) + '<tbody>' + trs + '</tbody></table>' +
       '<div class="acts">' + btn('orules', '看他的規則', ' data-id="' + r.serial + '"' + (c ? ' data-role="' + c.id + '"' : '')) + btn('ocal', '看他的日曆', ' data-id="' + r.serial + '"') + btn('house', '看他的能量之家', ' data-id="' + r.serial + '"') + villageBtn(r, m) + btn('home', '回我自己', '', 'o') + '</div>';
   }
   // 邀他當鄰居／邀他搬進來／申請搬去他那個村子（照兩邊住不住村子）
