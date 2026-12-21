@@ -29,7 +29,7 @@ var APP = (function () {
   var roleOf = function (serial) { return CORE.roleOf(state, serial); };
   var ver = function (r) { return CORE.version(r, now()); };   // 人的版本：每天最多給幾樣
   var pend = function (r) { return CORE.pending(r, now()); };
-  // 角色的版本：生產背景、規則表、資源表。自己的是現在用的角色（第 13 輪：首頁切換），別人的沒指定就是他的第一個
+  // 角色的版本：生產背景、規則表、資源表。自己的是現在用的角色，別人的沒指定就是他的第一個
   function charFor(r, c) { return c || (r === me ? CORE.curChar(r) : CORE.firstChar(r)); }
   var cver = function (r, c) { c = charFor(r, c); return c ? CORE.version(c, now()) : { bg: '', tool: '', rules: { uses: [], conditions: [], problem: '', village: '' }, resources: [] }; };
   var cpend = function (r, c) { c = charFor(r, c); return c ? CORE.pending(c, now()) : null; };
@@ -71,7 +71,7 @@ var APP = (function () {
 
   /* ---------- 新手教學的那一條提示（教學做完就沒有） ---------- */
   function steps() { return tutActive() ? tutSteps() : { rows: [], next: null, hint: '' }; }
-  /* ---------- 新手教學（DESIGN 7-4）：五步（2026-12-18 第 2 步從骰子改成滑卡片；2026-12-21 改成看需要；2026-12-20 第 3 步改成勾）；最後一步看自己的能量之家 ---------- */
+  /* ---------- 新手教學（DESIGN 7-4）：五步（創角色、看需要、跟引路人勾和按好、那一微秒、看自己的能量之家） ---------- */
   var GUIDE = CORE.GUIDE, TUT_SLOT_US = 60e6;   // 引路人的時段：玩家走到選時間那一步才開，大約一分鐘後
   function tut() { return state.tutorial; }
   function tutActive() { return tut().step !== 'done'; }
@@ -126,7 +126,7 @@ var APP = (function () {
   setInterval(function () {
     var t = now();
     tutTick();
-    var dirty = CORE.demoAgree(state, me.serial, t) > 0;   // 示範的人幾秒內自己按好，引路人馬上（2026-12-20）
+    var dirty = CORE.demoAgree(state, me.serial, t) > 0;   // 示範的人幾秒內自己按好，引路人馬上
     if (dirty) tutTick();
     var res = CORE.judge(state, t); if (res.length) dirty = true;
     if (CORE.expire(state, t)) dirty = true;
@@ -141,7 +141,7 @@ var APP = (function () {
   }, 50);
 
   /* ---------- 表格世界和能量之家之間的切換（兩邊都只聽事件） ---------- */
-  var view = me.blank ? { name: 'table', serial: null } : { name: 'house', serial: me.serial, home: true };   // 一打開是自己的能量之家（補二十二）；還沒創角色就先到資源表那張紙
+  var view = me.blank ? { name: 'table', serial: null } : { name: 'house', serial: me.serial, home: true };   // 一打開是自己的能量之家；還沒創角色就先到資源表那張紙
   // extra：travel（從村裡別間滑過去）、pick（挑地：{ village, pending }，pending 空的就是換位置）
   function goHouse(serial, build, extra) { extra = extra || {}; view = { name: 'house', serial: serial || me.serial, build: !!build, travel: !!extra.travel, pick: extra.pick || null }; emit('view', view); if (view.serial === me.serial && !extra.pick) tutEvent('myHouse'); }
   function goTable(serial, sheet, how) { view = { name: 'table', serial: serial && serial !== me.serial ? serial : null, sheet: sheet || null, how: how || null }; emit('view', view); }

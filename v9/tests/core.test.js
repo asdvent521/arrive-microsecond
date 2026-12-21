@@ -589,9 +589,9 @@ ok('舊存檔的時段：到達的勾、錯過、每人最多給、出價讀進�
   assert.deepStrictEqual([sl.bookings, sl.wants[J2][J1], sl.capacity, sl.atUs], [[J2], ['y'], 5, T0 + 60e6]);
   assert.strictEqual(C.autoConfirm, undefined, '沒有站上終點台自動確認了');
 });
-ok('家規網站拿掉（2026-12-14）：不放外部連結，setSite 寫網址擋下、清掉可以；規則表、舊存檔的家規網站讀進來都不留', function () {
+ok('家規網站拿掉（2026-12-14）：不放外部連結，沒有 setSite；規則表、舊存檔的家規網站讀進來都不留', function () {
   var s = base();
-  throws(function () { C.setSite(s, J1, 'https://example.com/rules', T0); }, /家規不放外部連結/); assert.strictEqual(C.setSite(s, J1, '', T0), '');
+  assert.strictEqual(C.setSite, undefined, '沒有改家規網站的函式了');
   C.setRules(s, J1, { site: 'https://example.com' }, T0); assert.strictEqual(cp(s.roles[0], T0).rules.site, '', '規則表存不進網址');
   var raw = JSON.parse(JSON.stringify(s.roles[0])); raw.chars[0].versions[0].rules.site = 'https://example.com'; assert.strictEqual(C.cleanRole(raw).chars[0].versions[0].rules.site, '', '舊存檔的家規網站讀進來不留');
 });

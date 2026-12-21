@@ -1,5 +1,5 @@
 /* ===== v9 能量之家（3D）：只畫 CORE.viewHouse／viewVillage 回傳的資料 =====
- * 村子（第 6 輪）：每一間照村子的格子座標和朝向放（一格 CORE.VILLAGE_CELL）；看的那一間畫全部，其他間畫簡單（外形、日曆方塊、門，全村合成幾個網格）；
+ * 村子：每一間照村子的格子座標和朝向放（一格 CORE.VILLAGE_CELL）；看的那一間畫全部，其他間畫簡單（外形、日曆方塊、門，全村合成幾個網格）；
  * 點別間畫面滑過去（約一秒）；挑地時把能放的地畫框，點一塊就放。
  * 兩部分：日曆（一個月一塊 2×2×1 的方塊，全部在 z＝0 那一面、正面朝前；正面畫月份和一天一塊磚，位置照 CORE 算好的清單）和自己蓋的方塊（門也是一塊）。
  * 同一種東西一次畫完：磚用 InstancedMesh；所有日曆方塊的正面合成一個網格、月份字和日子的空位畫在同一張貼圖上；方塊同一種合成一個網格，被擋住的面不畫。沒在動就不重畫。
@@ -47,7 +47,7 @@ var WORLD = (function () {
     return new T.CanvasTexture(c);
   }
   // 所有月份的正面畫在同一張貼圖上：一塊一格（月份字、每一天的空位），正面的網格用 UV 對過去
-  // 貼圖大小（第 8 輪）：任何歲數都不超過 2048×2048。256 塊以內一格 128、一排 16 格（最多 2048×2048）；
+  // 貼圖大小：任何歲數都不超過 2048×2048。256 塊以內一格 128、一排 16 格（最多 2048×2048）；
   // 1024 塊以內一格 64、一排 32 格（60 年 720 塊是 2048×1472）；再多一格 32、一排 64 格。格子小時月份字放大一點，照樣看得清楚
   var TILE = 128, ATLAS_COLS = 16, lastAtlas = null;
   function atlasSize(n) { n = Math.max(1, n); var tile = n <= 256 ? 128 : n <= 1024 ? 64 : 32, cols = 2048 / tile, rows = Math.ceil(n / cols); return { tile: tile, cols: cols, w: tile * Math.min(cols, n), h: tile * rows }; }
@@ -70,7 +70,7 @@ var WORLD = (function () {
     lastAtlas = { w: c.width, h: c.height };
     var tex = new T.CanvasTexture(c); tex.anisotropy = 4; tex.flipY = false; return tex;
   }
-  // 磚的顏色：跟人成交越多顏色越深（1～3 級）；不分亮暗（2026-11-20 前情提要拿掉）
+  // 磚的顏色：跟人成交越多顏色越深（1～3 級）
   function darkColor(level) { return new T.Color(level >= 3 ? '#8A5E16' : level === 2 ? '#B07F2A' : '#C9A14A'); }
 
   /* ---------- 建場景 ---------- */
@@ -157,7 +157,7 @@ var WORLD = (function () {
     put(fut, new T.MeshBasicMaterial({ map: dashed(), transparent: true, opacity: 0.95, depthWrite: false }), 'future');
     var mk = inst(new T.BoxGeometry(BS * 0.36, BS * 0.36, 0.02), new T.MeshBasicMaterial({ color: '#2B2520' }), mark.length, 'mark');
     mark.forEach(function (b, i) { var p = brickPos(b._p, b.g); setM(mk, i, { x: p.x, y: p.y, z: p.z + BD / 2 + 0.011 }); }); mk.instanceMatrix.needsUpdate = true; counts.mark = mark.length;
-    // 人情鏈收下那天（送的、收的兩邊都算）：磚的右上角另一個小記號，不改顏色（2026-12-16）；蓋著的、還沒到的不畫
+    // 人情鏈收下那天（送的、收的兩邊都算）：磚的右上角另一個小記號，不改顏色；蓋著的、還沒到的不畫
     var fav = view.bricks.filter(function (b) { return b._p && !closed && b.favor && !b.future && !b.cover; });
     var fk = inst(new T.BoxGeometry(BS * 0.24, BS * 0.24, 0.02), new T.MeshBasicMaterial({ color: '#9C4450' }), fav.length, 'favor');
     fav.forEach(function (b, i) { var p = brickPos(b._p, b.g); setM(fk, i, { x: p.x + BS * 0.3, y: p.y + BS * 0.3, z: p.z + BD / 2 + 0.012 }); }); fk.instanceMatrix.needsUpdate = true; counts.favor = fav.length;
@@ -335,12 +335,12 @@ var WORLD = (function () {
     if (spots) spots.forEach(function (p) { pts.push([p[0] * CELL, p[1] * CELL]); });
     var xs = pts.map(function (p) { return p[0]; }), zs = pts.map(function (p) { return p[1]; }), cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, cz = (Math.min.apply(null, zs) + Math.max.apply(null, zs)) / 2;
     var r = Math.max(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, zs) - Math.min.apply(null, zs)) / 2 + CELL * 0.45;
-    // 日曆比地皮高（補十七）：從這個月那塊的高度、接近水平看過去，全村的塔頭並排、這個月那塊在畫面中間附近（不是從上面把整座塔縮成細線）
+    // 日曆比地皮高：從這個月那塊的高度、接近水平看過去，全村的塔頭並排、這個月那塊在畫面中間附近（不是從上面把整座塔縮成細線）
     var mb = monthBlock(), tall = current && mb[1] + CH > current.plot.height;
     if (tall) return tallVillagePose(mb);
     return { target: new T.Vector3(cx, 0, cz), theta: rotRad(), phi: 0.42, dist: fitDist(r) };
   }
-  // 日曆比地皮高時看村子（第 8 輪）：跟看屋差不多近，這個月那塊在前面、看得清楚；鏡頭順著「這一塊 → 最近那一間的塔頭」那條線往後退一點、偏一點，
+  // 日曆比地皮高時看村子：跟看屋差不多近，這個月那塊在前面、看得清楚；鏡頭順著「這一塊 → 最近那一間的塔頭」那條線往後退一點、偏一點，
   // 隔壁的塔頭就落在後面、同一個畫面裡（直放也放得下）；鏡頭盡量從日曆正面那一側看（先挑在背後或旁邊的鄰居）
   function tallVillagePose(mb) {
     var A = toWorld(new T.Vector3(mb[0] + CW / 2, mb[1] + CH / 2, ZF)), f = new T.Vector3(0, 0, 1).transformDirection(hgM).setY(0).normalize();
