@@ -1,5 +1,5 @@
-// 自己的角色之間也可以換（2026-11-21；2026-12-18 改成一樣換一樣）：J1 開第二個角色（相機），在事件簿空白那一行開時段（用第一個角色），那一行有「用另一個角色約」；
-// 約了以後事件簿同一筆寫兩行（各從一個角色看，寫「我自己的另一個角色」），兩行各選另一個角色的東西，選的框上面列「這個角色的出問題怎麼辦」；「誰約的」圈來約的那個角色；
+// 自己的角色之間也可以換（2026-11-21；2026-12-20 改成勾）：J1 開第二個角色（相機），在事件簿空白那一行開時段（用第一個角色），那一行有「用另一個角色換」；
+// 先勾開時段那個角色要給的、再勾另一個角色要給的一樣多，送出就約好（不用按好）；事件簿同一筆寫兩行（各從一個角色看，寫「我自己的另一個角色」）；「誰約的」圈另一個角色；
 // 那一微秒成交：兩個角色給的都算進今天給的樣數、背包兩樣東西、成交結果寫「自己的兩個角色」、沒有「送他一樣」；交換關係圖多一個自己的另一個角色；可以取消；截圖
 // node v9/tests/t_self.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
@@ -11,29 +11,27 @@ var J1 = '00000000001', J12 = '00000000001-2';
   await H.ev("(function(){var s=APP.state(),t=APP.now()-86400e6,c=CORE.openChar(s,'" + J1 + "',{bg:'相機'},t),r=CORE.addResource(s,c.id,{name:'一張照片',kind:'thing',eUse:5,eBring:0},t);CORE.restock(s,c.id,r.id,3);APP.changed();})()");
   assert((await H.ev("CORE.charsOf(APP.me()).length")) === 2, '有兩個角色');
   var left0 = await H.ev("CORE.remainingToday(APP.state(),APP.me(),APP.now())");
-  // 開時段（用第一個角色），那一行有「用另一個角色約」
+  // 開時段（用第一個角色），那一行有「用另一個角色換」
   var slotId = await H.openSlot(120);
   var openRow = "document.querySelector('#tmain tr[data-id=\"" + slotId + "\"]')";
-  assert((await H.ev("!!" + openRow + ".querySelector('[data-act=\"selfBook\"]')")), '我開的、還沒人約的那一行有「用另一個角色約」');
-  await H.finger("function(){ return " + openRow + ".querySelector('[data-act=\"selfBook\"]'); }", '用另一個角色約');
+  assert((await H.ev("!!" + openRow + ".querySelector('[data-act=\"selfTick\"]')")), '我開的、還沒人約的那一行有「用另一個角色換」');
+  await H.finger("function(){ return " + openRow + ".querySelector('[data-act=\"selfTick\"]'); }", '用另一個角色換');
+  // 先勾開時段那個角色要給的（早餐），下一步勾另一個角色（相機）要給的（一張照片），送出就約好（兩邊都是自己，不用按好）
+  assert((await H.sheetName()) === 'res' && (await pg.textContent('#tickBar')).indexOf('勾了 0 樣') >= 0 && (await H.ev("document.querySelector('#tickBar [data-act=\"tickNext\"]').disabled")) && (await H.main()).indexOf('先勾這個角色要給另一個角色的') >= 0, '到自己（開時段那個角色）的資源表：先勾這個角色要給另一個角色的；還沒勾，下一步按不了');
+  await H.tickOne('give', 'r1b'); await H.click('#tickBar [data-act="tickNext"]');
+  var photo = await H.ev("(function(){var c=CORE.charOf(APP.state(),'" + J12 + "').char;return CORE.version(c,APP.now()).resources.find(function(r){return r.name==='一張照片';}).id;})()");
+  assert((await H.main()).indexOf('一張照片') >= 0 && (await H.main()).indexOf('再勾這個角色要給前一個角色的') >= 0 && (await pg.textContent('#tickBar')).indexOf('還差 1 樣') >= 0, '下一步：換到另一個角色（相機）的資源表，還差 1 樣');
+  await H.tickOne('get', photo);
+  assert((await pg.textContent('#tickBar')).indexOf('一樣多了') >= 0, '勾了一張照片：一樣多了');
+  await H.click('#tickBar [data-act="selfSend"]');
   var sl = JSON.parse(await H.ev("JSON.stringify(CORE.slotOf(APP.state(),'" + slotId + "').slot)"));
-  assert(sl.bookings.length === 1 && sl.bookings[0] === J12 && sl.roles[J12] === J12, '用（相機）約了自己開的時段：這一方記成 J1-2');
+  assert(sl.bookings.length === 1 && sl.bookings[0] === J12 && sl.roles[J12] === J12 && (await H.sheetName()) === 'log' && (await H.msg()).indexOf('約好了：自己的兩個角色') === 0, '送出（約好）：用（相機）約了自己開的時段，這一方記成 J1-2，不用按好');
   // 事件簿：同一筆兩行
   var rows = await H.ev("(function(){var e=CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + slotId + "';});return Array.from(document.querySelectorAll('#tmain tr[data-id=\"'+e.id+'\"]')).map(function(tr){return tr.textContent;});})()");
-  assert(rows.length === 2 && rows.every(function (t) { return t.indexOf('我自己的另一個角色') >= 0; }) && rows.some(function (t) { return t.indexOf('相機') >= 0; }), '事件簿同一筆寫兩行，各寫「我自己的另一個角色」：' + JSON.stringify(rows.map(function (t) { return t.slice(0, 40); })));
-  // 兩行各選另一個角色的東西：J1-1 那行選相機的照片，J1-2 那行選 J1-1 的早餐
-  var pickIn = async function (mk, res) {
-    await H.finger("function(){ return document.querySelector('#tmain [data-act=\"pick\"][data-id=\"" + slotId + "\"][data-me=\"" + mk + "\"]'); }", '選他的東西（' + mk + '）');
-    assert((await H.popBody()).indexOf(mk === J1 ? '一張照片' : '早餐') >= 0, mk + ' 那一行選得到另一個角色的東西');
-    if (mk === J1) assert((await H.ev("document.getElementById('pickRules').textContent")).indexOf('這個角色的出問題怎麼辦') === 0 && (await H.popBody()).indexOf('接受') < 0, '選的框上面列「這個角色的出問題怎麼辦」，沒有「接受」');
-    await H.click('#popBody [data-add="' + res + '"]'); await H.popOk('選好了');
-  };
-  var photo;
-  photo = await H.ev("(function(){var c=CORE.charOf(APP.state(),'" + J12 + "').char;return CORE.version(c,APP.now()).resources.find(function(r){return r.name==='一張照片';}).id;})()");
-  await pickIn(J1, photo); await pickIn(J12, 'r1b');
-  var marks = JSON.parse(await H.ev("JSON.stringify(Array.from(document.querySelectorAll('#tmain [data-act=\"pick\"][data-id=\"" + slotId + "\"]')).map(function(b){var tr=b.closest('tr'),on=tr.cells[4].querySelector('.lead b.on');return [b.dataset.me,on?on.textContent:'',tr.querySelector('small.cnt').textContent,tr.querySelector('small.cnt').classList.contains('warn')];}))"));
-  assert(marks.length === 2 && marks.every(function (x) { return x[2] === '你選 1 樣、他選 1 樣' && !x[3]; }), '兩行都寫「你選 1 樣、他選 1 樣」，不標紅：' + JSON.stringify(marks));
-  assert(marks.find(function (x) { return x[0] === J1; })[1] === '他' && marks.find(function (x) { return x[0] === J12; })[1] === '我' && (await H.main()).indexOf('接受') < 0, '誰約的：開時段的那個角色那行圈「他」、來約的那個角色那行圈「我」；沒有「接受」');
+  assert(rows.length === 2 && rows.every(function (t) { return t.indexOf('我自己的另一個角色') >= 0 && t.indexOf('約好了') >= 0; }) && rows.some(function (t) { return t.indexOf('相機') >= 0; }), '事件簿同一筆寫兩行「約好了」，各寫「我自己的另一個角色」：' + JSON.stringify(rows.map(function (t) { return t.slice(0, 40); })));
+  var marks = JSON.parse(await H.ev("JSON.stringify(Array.from(document.querySelectorAll('#tmain [data-act=\"pairCancel\"][data-id=\"" + slotId + "\"]')).map(function(b){var tr=b.closest('tr'),on=tr.cells[4].querySelector('.lead b.on');return [b.dataset.me,on?on.textContent:'',tr.querySelector('small.cnt').textContent,!!tr.querySelector('[data-act=\"pairEdit\"]')];}))"));
+  assert(marks.length === 2 && marks.every(function (x) { return x[2] === '你給 1 樣、收 1 樣' && !x[3]; }), '兩行都寫「你給 1 樣、收 1 樣」，沒有「改」（要改就取消再勾）：' + JSON.stringify(marks));
+  assert(marks.find(function (x) { return x[0] === J1; })[1] === '他' && marks.find(function (x) { return x[0] === J12; })[1] === '我' && (await H.main()).indexOf('接受') < 0, '誰約的：開時段的那個角色那行圈「他」、另一個角色那行圈「我」；沒有「接受」');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_self_1_booked.png' });
   // 那一微秒
   await H.soon(slotId, 3);
@@ -58,9 +56,10 @@ var J1 = '00000000001', J12 = '00000000001-2';
   if (OUT) await pg.screenshot({ path: OUT + '/v9_self_3_map.png' });
   // 再開一個，約了再取消
   var slot2 = await H.openSlot(300);
-  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + slot2 + "\"] [data-act=\"selfBook\"]'); }", '用另一個角色約');
-  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"cancelBook\"][data-me=\"" + J12 + "\"]'); }", '取消');
-  assert((await H.ev("CORE.slotOf(APP.state(),'" + slot2 + "').slot.bookings.length")) === 0 && (await H.ev("!!document.querySelector('#tmain tr[data-id=\"" + slot2 + "\"] [data-act=\"selfBook\"]')")), '取消了：又是還沒人約的那一行');
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + slot2 + "\"] [data-act=\"selfTick\"]'); }", '用另一個角色換');
+  await H.tickOne('give', 'empty'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('get', 'empty'); await H.click('#tickBar [data-act="selfSend"]');
+  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"pairCancel\"][data-me=\"" + J12 + "\"]'); }", '取消'); await H.popOk('取消');
+  assert((await H.ev("CORE.slotOf(APP.state(),'" + slot2 + "').slot.bookings.length")) === 0 && (await H.ev("!!document.querySelector('#tmain tr[data-id=\"" + slot2 + "\"] [data-act=\"selfTick\"]')")), '空的換空的約好再取消：又是還沒人約的那一行');
   // 存檔讀回來
   await pg.reload(); await pg.waitForTimeout(600);
   assert((await H.ev("APP.state().dockings.some(function(d){return d.b==='" + J12 + "'&&d.traded;})")), '重新打開，自己換自己的紀錄還在');

@@ -62,7 +62,7 @@ var FIND = "(function(kind){var v=HOUSE.data(),list=v.bricks.filter(function(b){
   if (cday != null) { await H.tap3d({ day: cday }, '蓋布的磚'); assert((await H.popBody()).indexOf('筆蓋著') >= 0, '點蓋布的磚：寫還有幾筆蓋著'); await H.popOk(); }
   // 4b. 預告框：下個月約好的那天是框上的虛線磚，點得開
   var nextMonth = await H.ev("(function(){var v=HOUSE.data();return CORE.monthFirstDay(v.born,v.cal.blocks.length);})()");
-  await H.ev("(function(){var S=APP.state(),t=APP.now(),at=" + nextMonth + "*86400000*1000+40e9;var s=CORE.addSlot(S,'" + J2 + "',at,1,t);CORE.book(S,'" + J1 + "',s.id,t);APP.changed();})()"); await pg.waitForTimeout(300);
+  await H.ev("(function(){var S=APP.state(),t=APP.now(),at=" + nextMonth + "*86400000*1000+40e9;var s=CORE.addSlot(S,'" + J2 + "',at,1,t);CORE.book(S,'" + J1 + "',s.id,t);CORE.agreePair(S,s,'" + J1 + "','" + J2 + "',['empty'],['empty'],'" + J1 + "',t);APP.changed();})()"); await pg.waitForTimeout(300);
   assert((await H.ev("WORLD.info().future")) === 1 && (await H.ev("HOUSE.data().cal.preview")) !== null, '下個月約好了：預告框上一塊虛線磚');
   await H.ev("WORLD.setCamera({target:(function(){var p=HOUSE.data().cal.preview.pos;return [p[0]+1,p[1]+1,1];})(),theta:0,phi:1.4,dist:5});WORLD.renderNow()"); await pg.waitForTimeout(200);
   await H.tap3d({ day: nextMonth }, '預告框上的虛線磚');

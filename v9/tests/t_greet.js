@@ -1,4 +1,4 @@
-// 打招呼密鑰和固定約：到他的那張紙設密鑰、對方在事件簿最上面看到提醒、更多 → 打招呼密鑰同意才成立；
+// 打招呼密鑰和固定約：到他的那張紙勾好東西、選時間選「見面的時候」寫密鑰（2026-12-20）、對方在事件簿最上面看到提醒、更多 → 打招呼密鑰按「好」才成立；
 // 兩個人都在框裡輸入密鑰 → 後輸入的那一刻當場換一次（白光、事件簿那一行標「密鑰」）；只有一個人輸入，1 分鐘沒等到就取消、什麼都不記；第三個人輸入說找不到。
 // 密鑰不能跟第二個人重複、不分大小寫、框不自動大寫。固定約：成交結果裡兩邊都勾 → 成立，換日多一行標「每天」、按「停」結束。
 // 2026-12-18：一樣換一樣（各選一樣，沒有出價）；密鑰、固定約的「誰約的」空著；沒有「接受」，對方改了出問題怎麼辦或家規，事件簿最上面提醒，旁邊「看」「停掉」。
@@ -8,22 +8,24 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 (async function () {
   var H = await lib.open(process.argv[2]), pg = H.pg;
   await H.fresh();
-  // 1. 設密鑰：到阿澄的那張紙，按「跟他設打招呼密鑰」
-  await H.serial('J2'); await H.clickText('跟他設打招呼密鑰', '#tmain');
-  assert((await H.popOpen()) && (await H.popTitle()).indexOf('跟 阿澄 設打招呼密鑰') >= 0, '跳出設密鑰（他的名字後面是我在看的那個角色的生產背景）：密鑰、平常我給他、平常我拿他的');
-  await H.setIn('gKey', 'J5'); await H.popOk('送出'); assert((await H.popTitle()) === '設不了' && (await H.popBody()).indexOf('序號') >= 0, '密鑰不能長得像序號'); await H.popOk();
-  await H.clickText('跟他設打招呼密鑰', '#tmain'); await H.setIn('gKey', '早安'); await H.edit('#gGive', 'r1b'); await H.edit('#gGet', 'r2b');
-  assert((await H.ev("!document.getElementById('gGiveP') && !document.getElementById('gGetP')")) && (await H.popBody()).indexOf('一樣換一樣：各選一樣') >= 0 && (await H.popBody()).indexOf('出價') < 0 && (await H.ev("Array.from(document.getElementById('gGet').options).map(function(o){return o.textContent;}).join()")).indexOf('空的') === 0, '設密鑰的框：各選一樣、沒有出價的格子，「空的」也選得到');
-  await H.popOk('送出');
+  // 1. 設密鑰（2026-12-20 併進選時間）：到阿澄的那張紙勾她的諮詢、勾我的早餐，選時間選「見面的時候」寫密鑰送出
+  await H.serial('J2');
+  assert(!(await H.ev("[...document.querySelectorAll('#tmain button')].some(function(b){return b.textContent.indexOf('打招呼密鑰')>=0;})")), '他的那張紙下面沒有「跟他設打招呼密鑰」（併進選時間）');
+  await H.tickOne('get', 'r2b'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('give', 'r1b'); await H.click('#tickBar [data-act="tickTime"]');
+  assert((await H.ev("(function(){var i=document.querySelector('#popBody input[name=tw][value=\"key\"]');return i?i.closest('label').textContent:'';})()")).indexOf('見面的時候（打招呼密鑰）') >= 0 && (await H.ev("document.getElementById('twKey').getAttribute('autocapitalize')")) === 'off', '選時間有一項「見面的時候（打招呼密鑰）」，框不自動大寫');
+  await H.chooseTime({ key: 'J5' }); await H.popOk('送出');
+  assert((await H.popOpen()) && (await pg.textContent('#twErr')).indexOf('序號') >= 0, '密鑰不能長得像序號（框裡寫紅字，框不關）');
+  await H.setIn('twKey', '早安'); await H.popOk('送出');
   var g = await H.ev("(function(){var g=CORE.greetsOf(APP.state())[0];return g?{status:g.status,key:g.pending?g.pending.key:null,by:g.pending?g.pending.by:null}:null;})()");
-  assert(g && g.status !== 'active' && g.key === '早安' && (await H.msg()).indexOf('等 阿澄 同意') >= 0, '送出了，等阿澄同意');
+  assert(g && g.status !== 'active' && g.key === '早安' && (await H.sheetName()) === 'greet' && (await H.msg()).indexOf('等 阿澄 按好這組密鑰') >= 0, '送出了：到打招呼密鑰那張紙，等阿澄按好');
+  await H.ev("(function(){var g=CORE.greetsOf(APP.state())[0];g.pending.atUs+=3600e6;APP.changed();})()");   // 示範的阿澄幾秒內會自己按好；這裡要用手指按，先讓他不要自己按
   // 2. 阿澄：事件簿最上面一行提醒 → 更多 → 打招呼密鑰 → 同意
   await H.becomeMe(J2); await H.nav('log');
-  assert((await H.ev("(function(){var r=document.querySelector('#tmain .remind');return r?r.textContent:'';})()")).indexOf('要跟你配打招呼密鑰「早安」') >= 0, '阿澄的事件簿最上面：J1 要跟你配打招呼密鑰「早安」');
+  assert((await H.ev("(function(){var r=document.querySelector('#tmain .remind');return r?r.textContent:'';})()")).indexOf('想跟你配打招呼密鑰「早安」，按好才算') >= 0, '阿澄的事件簿最上面：J1 想跟你配打招呼密鑰「早安」，按好才算');
   await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"open\"][data-s=\"greet\"]'); }", '去看');
-  assert((await H.sheetName()) === 'greet' && (await H.main()).indexOf('提議「早安」') >= 0 && (await H.main()).indexOf('提議「早安」：我給 一小時諮詢，我拿 早餐一頓') >= 0 && (await H.main()).indexOf('出價') < 0, '打招呼密鑰那張紙：提議的密鑰、我給、我拿（沒有出價）');
-  await H.clickText('同意', '#tmain');
-  assert((await H.ev("CORE.greetsOf(APP.state())[0].status")) === 'active' && (await H.main()).indexOf('密鑰「早安」') >= 0 && (await H.main()).indexOf('用著') >= 0 && (await H.main()).indexOf('我給 一小時諮詢，我拿 早餐一頓') >= 0, '同意了：密鑰成立，平常換什麼跟著');
+  assert((await H.sheetName()) === 'greet' && (await H.main()).indexOf('提議「早安」') >= 0 && (await H.main()).indexOf('提議「早安」：我給 一小時諮詢，我拿 早餐一頓') >= 0 && (await H.main()).indexOf('出價') < 0, '打招呼密鑰那張紙：提議的密鑰、我給、我拿（沒有出價），旁邊「好」「不要」');
+  await H.clickText('好', '#tmain');
+  assert((await H.ev("CORE.greetsOf(APP.state())[0].status")) === 'active' && (await H.main()).indexOf('密鑰「早安」') >= 0 && (await H.main()).indexOf('用著') >= 0 && (await H.main()).indexOf('我給 一小時諮詢，我拿 早餐一頓') >= 0, '按好了：密鑰成立，平常換什麼跟著');
   // 3. 第三個人輸入：找不到
   await H.becomeMe(J3); await H.serial('早安'); assert((await H.msg()).indexOf('找不到序號或密鑰 早安') >= 0 && (await H.ev("Object.keys(APP.state().greetWaits).length")) === 0, '小樂輸入「早安」：找不到，什麼都沒記');
   // 4. 只有一個人輸入：等 1 分鐘，沒等到就取消、什麼都不記
@@ -48,10 +50,10 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.ev("APP.state().dockings.filter(function(x){return x.greet&&x.traded;}).length")) === 2 && (await H.ev("CORE.dockCount(APP.state(),'" + J1 + "')")) === 1, '同一對人一天第二次：照樣記一筆、不算進對接過幾次');
   await H.nav('greet'); assert((await H.main()).indexOf('上次') >= 0 && (await H.main()).indexOf('刪掉') >= 0, '打招呼密鑰那張紙：上次換的日子、可以改、刪掉');
   // 5b. 同一個密鑰不能跟第二個人用；不分大小寫、頭尾空白不算；框不會自動大寫
-  await H.serial('J3'); await H.clickText('跟他設打招呼密鑰', '#tmain'); await H.setIn('gKey', ' 早安 '); await H.popOk('送出');
-  assert((await H.popTitle()) === '設不了' && (await H.popBody()).indexOf('這個密鑰你已經跟 我 用了') >= 0, '阿澄跟 J1 用著「早安」：跟小樂再設「 早安 」擋下（頭尾空白不算）'); await H.popOk();
+  await H.serial('J3'); await H.tickOne('get', 'empty'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('give', 'empty'); await H.click('#tickBar [data-act="tickTime"]');
+  await H.chooseTime({ key: ' 早安 ' }); await H.popOk('送出');
+  assert((await H.popOpen()) && (await pg.textContent('#twErr')).indexOf('這個密鑰你已經跟 我 用了') >= 0, '阿澄跟 J1 用著「早安」：跟小樂再設「 早安 」擋下（頭尾空白不算）'); await H.popOk('不送了'); await H.clickText('不換了', '#tickBar');
   assert((await H.ev("document.getElementById('serialIn').getAttribute('autocapitalize')")) === 'off' && (await H.ev("document.getElementById('hSerialIn').getAttribute('autocapitalize')")) === 'off', '序號或密鑰框不自動大寫');
-  await H.clickText('回我自己', '#tother');
   await H.ev("(function(){var S=APP.state();CORE.proposeGreet(S,'" + J1 + "','" + J3 + "',{key:'hello',give:['r1b'],get:['r3a']},APP.now());CORE.agreeGreet(S,'" + J3 + "',CORE.greetPair(S,'" + J1 + "','" + J3 + "').id);APP.changed();})()");
   await H.becomeMe(J1); await H.serial('HELLO'); assert((await H.msg()).indexOf('等對方 1 分鐘內也輸入') >= 0, '輸入 HELLO 也配得到 hello（手機鍵盤自動大寫沒關係）');
   await H.becomeMe(J3); await H.serial(' hello '); await pg.waitForTimeout(300); assert((await H.popOpen()) && (await H.popTitle()) === '到達那微秒', '對方輸入「 hello 」：當場換一次'); await H.popOk();

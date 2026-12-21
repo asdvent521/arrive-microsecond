@@ -51,12 +51,12 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   var ln = await H.ev("JSON.stringify((function(){var n=APP.state().notices.find(function(x){return x.owner==='" + J1 + "';});return n?[n.need,n.cat,n.tags,n.parent.side,n.parent.item,n.once]:null;})())");
   assert(ln === JSON.stringify(['想找人練英文', 'lang', ['晚上'], 'need', 'r1b', true]), '接上去了：需要、類別自動（教學／語言）、標籤、接在需要下面、拿我的早餐一頓給他；我寫的這一條也是一條需要');
   await H.clickText('我在找', '#tmain'); await H.clickText('清掉', '#tmain');
-  // 4. 十幾條全部捲得到：阿明、阿澄、小樂再寫 10 條，需要全部列出來，紙往下長，最後一條的「約他」手指按得到
+  // 4. 十幾條全部捲得到：阿明、阿澄、小樂再寫 10 條，需要全部列出來，紙往下長，最後一條的「跟他換」手指按得到
   await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=1;i<=4;i++)CORE.postNotice(S,'" + J5 + "',{need:'第 '+i+' 條：想借梯子',cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J2 + "',{need:'阿澄第 '+i+' 條：想借梯子',cap:2},t);for(i=1;i<=3;i++)CORE.postNotice(S,'" + J3 + "',{need:'小樂第 '+i+' 條：想借梯子',cap:2},t);APP.changed();})()");
   var total = await H.ev("APP.state().notices.length");
   assert((await nrows()) === total && total >= 14 && (await H.main()).indexOf('需要 ' + total + ' 條') >= 0 && (await H.ev("document.querySelector('.page').classList.contains('grow')")), '沒打詞：' + total + ' 條需要全部列出來，紙往下長');
-  await H.finger("function(){ var bs=document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row] [data-act=\"bookNext\"]'); return bs[bs.length-1]; }", '最後一條的「約他」');
-  assert(H.errs.length === 0, '捲到最下面那一條，「約他」手指按得到（捲過去、沒被蓋住）');
+  await H.finger("function(){ var bs=document.querySelectorAll('#tmain table:nth-of-type(1) tr[data-row] [data-act=\"tickGo\"]'); return bs[bs.length-1]; }", '最後一條的「跟他換」');
+  assert(H.errs.length === 0, '捲到最下面那一條，「跟他換」手指按得到（捲過去、沒被蓋住）');
   await H.nav('find');
   // 5. 寫需要：打字時看得到自動選的小類；加標籤；掛上去以後按「改」換類別、標籤
   await H.setIn('ntNeed', '幫忙修水龍頭');

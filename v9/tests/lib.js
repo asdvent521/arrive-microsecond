@@ -5,7 +5,7 @@ var path = require('path');
 var fails = 0;
 function assert(c, m) { if (!c) { console.error('FAIL: ' + m); fails++; process.exitCode = 1; } else console.log('ok: ' + m); }
 var TABS = { log: '事件簿', cal: '日曆', res: '資源表', find: '公告欄', more: '更多' };
-var NAME = { chars: '我的角色', log: '事件簿', cal: '日曆', res: '資源表', find: '公告欄', more: '更多', rules: '規則表', daily: '每天最多給幾樣', gpage: '家規頁', cards: '滑卡片', book: '交友簿', emode: '能量模式', cond: '條件', together: '一起成交', greet: '打招呼密鑰', slots: '我開的時段', house: '我的能量之家', village: '鄰居和村子', map: '交換關係', role: '聯絡方式和不玩了', help: '說明', orules: '他的規則' };
+var NAME = { chars: '我的角色', log: '事件簿', cal: '日曆', res: '資源表', find: '公告欄', more: '更多', rules: '規則表', daily: '每天最多給幾樣', gpage: '家規頁', cards: '公告欄', book: '交友簿', emode: '能量模式', cond: '條件', together: '一起成交', greet: '打招呼密鑰', slots: '我開的時段', house: '我的能量之家', village: '鄰居和村子', map: '交換關係', role: '聯絡方式和不玩了', help: '說明', orules: '他的規則' };
 async function open(pagePath, opts) {
   opts = opts || {};
   var browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -48,7 +48,9 @@ async function open(pagePath, opts) {
     nav: async function (sheet) {
       // 一打開是自己的能量之家（補二十二）：在能量之家裡就先按首頁的「事件簿」（看別人的家就按「回我的表格世界」）回表格世界
       if (await pg.isVisible('#view-house')) { if (await pg.isVisible('#hhome [data-hact="toLog"]')) await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '首頁的「事件簿」'); else await H.clickText('回我的表格世界', '.hbar'); await pg.waitForTimeout(250); }
-      if (TABS[sheet]) await H.clickText(TABS[sheet], '#ttabs');
+      if (sheet === 'cards') await H.clickText('公告欄', '#ttabs');   // 公告欄打開先是卡片（2026-12-21 看需要）
+      else if (sheet === 'find') { await H.clickText('公告欄', '#ttabs'); await H.finger("function(){ return document.querySelector('#tmain .modes [data-act=\"open\"][data-s=\"find\"]'); }", '公告欄的「列表」'); }
+      else if (TABS[sheet]) await H.clickText(TABS[sheet], '#ttabs');
       else { await H.clickText('更多', '#ttabs'); await H.finger("function(){ return document.querySelector('#tmain tr[data-id=" + JSON.stringify(sheet) + "] [data-act=\"open\"]'); }", '更多裡的「' + NAME[sheet] + '」'); }
       if ((await H.sheetName()) !== sheet) throw new Error('換不到 ' + sheet + '（現在是 ' + (await H.sheetName()) + '）');
     },
@@ -83,8 +85,37 @@ async function open(pagePath, opts) {
     },
     // 事件簿上跟某人那一行
     entryRow: function (slotId, other) { return "(function(){var m=APP.me().serial,e=CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + slotId + "'&&((e.a===m&&e.b==='" + other + "')||(e.b===m&&e.a==='" + other + "'));});return e?document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]'):null;})()"; },
-    // 在事件簿那一行選他的東西（可以多樣）
-    pick: async function (slotId, other, resIds) { await H.finger("function(){ var tr=" + H.entryRow(slotId, other) + "; return tr && tr.querySelector('[data-act=\"pick\"]'); }", '選他的東西'); for (var r of resIds) await H.click('#popBody [data-add="' + r + '"]'); await H.popOk('選好了'); },
+    // 勾（2026-12-20）：在現在這張資源表勾一樣（side：get＝他的、give＝我的）；同一樣再按一次就多一份
+    tickOne: async function (side, id) {
+      var sel = '#tmain [data-act="tick"][data-side="' + side + '"][data-id="' + id + '"]';
+      // 一張紙放不下的翻到那一張（‹ 第 1／2 張 ›）
+      for (var k = 0; k < 6 && !(await pg.evaluate(function (s) { return !!document.querySelector(s); }, sel)); k++) { var nx = await pg.evaluate("(function(){var b=document.querySelector('#tmain [data-act=\"pageNext\"]');return !!b&&!b.disabled;})()"); if (!nx) break; await H.click('#tmain [data-act="pageNext"]'); }
+      await H.click(sel);
+    },
+    // 跟他換：序號框到他的資源表（code 可以是 J3 或 J3-2），勾他的、下一步勾我的、勾我的、下一步選時間，選一個時間送出。
+    // when：{ slot: 時段 id }｜{ at: 幾秒後 }｜{ key: '早安' }；回送出的那一份 id（密鑰回 greet id）
+    trade: async function (code, getIds, giveIds, when) {
+      if (code) await H.serial(code);
+      for (var g of getIds) await H.tickOne('get', g);
+      await H.click('#tickBar [data-act="tickNext"]');
+      for (var v of giveIds) await H.tickOne('give', v);
+      await H.click('#tickBar [data-act="tickTime"]');
+      await H.chooseTime(when || {});
+      await H.popOk('送出');
+      if (await H.popOpen()) throw new Error('送不出去：' + (await pg.evaluate("(document.getElementById('twErr')||{}).textContent||''")));
+      if (when && when.key) return pg.evaluate("(function(){var g=APP.state().greets||[];return g.length?g[g.length-1].id:null;})()");
+      return pg.evaluate("(function(){var o=CORE.offersOf(APP.state()).filter(function(x){return x.from===APP.me().serial;});return o.length?o[o.length-1].id:null;})()");
+    },
+    // 選時間那個框：挑一個
+    chooseTime: async function (when) {
+      if (when.slot) await H.click('#popBody input[name="tw"][value="s:' + when.slot + '"]');
+      else if (when.key != null) { await H.click('#popBody input[name="tw"][value="key"]'); await H.setIn('twKey', when.key); }
+      else if (when.at != null) { await H.click('#popBody input[name="tw"][value="at"]'); var v = await pg.evaluate("(function(){var d=new Date((APP.now()+" + when.at + "e6)/1000);var p=function(n){return String(n).padStart(2,'0');};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());})()"); await H.setIn('twAt', v); }
+    },
+    // 示範的人馬上按好（不用等 3 秒）
+    agreeNow: function () { return pg.evaluate("(function(){var n=CORE.demoAgree(APP.state(),APP.me().serial,APP.now()+4e6);APP.changed();return n;})()"); },
+    // 在事件簿那一行按「好」（收到的人），再按框裡的「好」
+    okOffer: async function (offerId) { await H.click('#tmain tr[data-id="' + offerId + '"] [data-act="offerOk"]'); await H.popOk('好'); },
     // 把時段的那一微秒拉到幾秒後（資料層直接改，省得等）
     // 能量之家：點 3D 裡的東西（'door'、{day}、{block:[x,y,z], n:[0,1,0]}、{block, prop:true}、{ground:[x,z]}、{house: 序號}（村裡別間屋）、{spot:[gx,gz]}（挑地）），，先確認那一點是畫布、打到的就是它，再點座標
     tap3d: async function (target, what) {

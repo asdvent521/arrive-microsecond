@@ -1,17 +1,17 @@
-// 能量之家當首頁、前情提要拿掉（2026-11-20）：打開是自己的能量之家；最上面一排只有滑卡片／事件簿／公告欄三個大鈕（滑卡片 2026-12-19 放上首頁，排第一顆）、交換關係，沒有前情提要，也沒有「今天還剩」（2026-12-18 點數整套拿掉）；
+// 能量之家當首頁、前情提要拿掉（2026-11-20）：打開是自己的能量之家；最上面一排只有看需要／事件簿／公告欄三個大鈕（2026-12-19 放上首頁，排第一顆；2026-12-21 滑卡片改名看需要）、交換關係，沒有前情提要，也沒有「今天還剩」（2026-12-18 點數整套拿掉）；
 // 事件簿沒有「已還自然」；日曆紙不分亮暗、合計沒有「寫了前情提要」；那天的明細沒有前情提要；跟自然換就是跟勾了自然的角色換（小樂（後山））；
-// 3D 用不了時一樣有這一排，滑卡片大鈕也點得到；畫面沒有「達秒屋」三個字；直放三個大鈕排同一列；直放和轉橫各截一張
+// 3D 用不了時一樣有這一排，看需要大鈕也點得到；畫面沒有「達秒屋」三個字；直放三個大鈕排同一列；直放和轉橫各截一張
 // node v9/tests/t_nature.js <test9.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J3 = '00000000003';
 (async function () {
   var H = await lib.open(process.argv[2]), pg = H.pg, OUT = process.argv[3];
   await H.fresh();
-  // 1. 重新打開：一打開是自己的能量之家，最上面一排：滑卡片／事件簿／公告欄、交換關係，沒有前情提要、沒有今天還剩
+  // 1. 重新打開：一打開是自己的能量之家，最上面一排：看需要／事件簿／公告欄、交換關係，沒有前情提要、沒有今天還剩
   await pg.reload(); await pg.waitForTimeout(600);
   assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#view-house')) && (await pg.isHidden('#view-table')), '一打開是自己的能量之家，不是事件簿');
   var home = await pg.textContent('#hhome');
-  assert((await pg.isVisible('#hhome')) && home.indexOf('前情提要') < 0 && home.indexOf('自然') < 0 && !(await H.ev("!!document.querySelector('#hhome .hnat')")) && home.indexOf('今天還剩') < 0 && home.indexOf('點') < 0 && !(await H.ev("!!document.getElementById('hLeft')")) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')) && (await pg.isVisible('#hhome [data-hact="toMap"]')) && (await H.ev("Array.from(document.querySelectorAll('#hhome button')).map(function(b){return b.textContent + (b.classList.contains('big') ? '*' : '');}).join()")) === '滑卡片*,事件簿*,公告欄*,交換關係', '最上面一排：滑卡片、事件簿、公告欄三個大鈕（滑卡片排第一顆）和小的交換關係；沒有前情提要那一格、沒有「今天還剩 N 點」');
+  assert((await pg.isVisible('#hhome')) && home.indexOf('前情提要') < 0 && home.indexOf('自然') < 0 && !(await H.ev("!!document.querySelector('#hhome .hnat')")) && home.indexOf('今天還剩') < 0 && home.indexOf('點') < 0 && !(await H.ev("!!document.getElementById('hLeft')")) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')) && (await pg.isVisible('#hhome [data-hact="toMap"]')) && (await H.ev("Array.from(document.querySelectorAll('#hhome button')).map(function(b){return b.textContent + (b.classList.contains('big') ? '*' : '');}).join()")) === '看需要*,事件簿*,公告欄*,交換關係', '最上面一排：看需要、事件簿、公告欄三個大鈕（看需要排第一顆）和小的交換關係；沒有前情提要那一格、沒有「今天還剩 N 點」');
   assert((await H.ev("CORE.remainingToday(APP.state(),APP.me(),APP.now())")) === 2000 && (await H.ev("CORE.dailyMax(APP.me(),APP.now())")) === 2000 && (await H.ev("document.body.innerText.indexOf('達秒屋')")) < 0 && (await pg.textContent('#hwho')).indexOf('的能量之家') >= 0, '每天最多給幾樣預設 2000（在更多裡，首頁不寫）；畫面沒有「達秒屋」三個字，叫能量之家');
   var land = await H.ev("(function(){var h=document.getElementById('hhome').getBoundingClientRect();return {bottom:h.bottom,vh:window.innerHeight};})()");
   assert(land.bottom <= land.vh / 2, '轉橫：首頁那一排下緣 ' + Math.round(land.bottom) + ' 不超過畫面一半（' + land.vh / 2 + '）');
@@ -34,7 +34,7 @@ var J1 = '00000000001', J3 = '00000000003';
   // 4. 3D 用不了：顯示日曆紙，上面一樣有這一排，點得到
   var N = await lib.open(process.argv[2], { noWebGL: true }); await N.fresh(); await N.pg.reload(); await N.pg.waitForTimeout(600);
   assert((await N.pg.isVisible('#hcal')) && (await N.pg.isVisible('#hhome')) && (await N.pg.textContent('#hhome')).indexOf('事件簿') >= 0 && (await N.pg.textContent('#hhome')).indexOf('公告欄') >= 0 && (await N.pg.textContent('#hhome')).indexOf('今天還剩') < 0 && (await N.pg.textContent('#hhome')).indexOf('前情提要') < 0, '3D 用不了：顯示日曆紙，上面一樣有那一排（沒有前情提要、沒有今天還剩）');
-  await N.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '滑卡片'); await N.pg.waitForTimeout(200); assert((await N.sheetName()) === 'cards' && (await N.pg.isVisible('#view-table')) && (await N.ev("!!document.getElementById('swCard')")), '3D 用不了：滑卡片大鈕點得到，到滑卡片那一張，有一張卡片');
+  await N.finger("function(){ return document.querySelector('#hhome [data-hact=\"toCards\"]'); }", '看需要'); await N.pg.waitForTimeout(200); assert((await N.sheetName()) === 'cards' && (await N.pg.isVisible('#view-table')) && (await N.ev("!!document.getElementById('swCard')")), '3D 用不了：看需要大鈕點得到，到公告欄的卡片看法，有一張卡片');
   await N.ev("APP.goHouse(APP.me().serial)"); await N.pg.waitForTimeout(300);
   await N.finger("function(){ return document.querySelector('#hhome [data-hact=\"toFind\"]'); }", '公告欄'); assert((await N.sheetName()) === 'find', '公告欄大鈕點得到：到公告欄');
   assert(N.errs.length === 0, '3D 用不了也沒有頁面錯誤'); await N.close();

@@ -80,7 +80,7 @@ var KIT = (function () {
     var mine = ownerSerial === me, who = mine ? '我' : d.owner.name;   // 看別人的屋：寫屋主的名字，不寫「我」
     var rows = d.entries.map(function (e) {
       var head = '<div class="ent-h"><b class="num">' + esc(e.time) + '</b> 跟 <button type="button" class="lk" data-goserial="' + esc(e.other.serial) + '"' + (e.other.gone ? ' disabled' : '') + '>' + esc(CORE.abbrev(e.other.serial)) + '</button> ' + esc(e.other.name) + (e.other.gone ? '（不玩了）' : '') + ' ' + tagFor(e) + (e.tutorial ? ' <span class="tag off">教學</span>' : '') + (e.together ? ' <span class="tag wait">一起成交</span>' : '') + '</div>';
-      // 誰約的（只是紀錄）、兩邊照哪一版規則（約的時候那一版）、這一筆下面的人情鏈
+      // 誰約的（只是紀錄）、兩邊照哪一版規則（按好那一刻那一版）、這一筆下面的人情鏈
       var byLine = e.by ? '<div class="small">誰約的：' + esc(e.by.mine ? who : e.by.name) + '</div>' : '';
       var verOne = function (label, x) { return x ? '<div>' + esc(label) + '（' + esc(x.label) + ' 那一版）出問題怎麼辦：' + esc(x.problem || '（沒寫）') + (x.village ? '；家規：' + esc(x.village) : '') + '</div>' : ''; };
       var verLine = e.ver && (e.ver.mine || e.ver.theirs) ? '<details class="small ver"><summary>照哪一版規則</summary>' + verOne(who, e.ver.mine) + verOne(mine ? '他' : e.other.name, e.ver.theirs) + '</details>' : '';
