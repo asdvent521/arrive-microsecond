@@ -79,7 +79,7 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   await H.ev("(function(){APP.me().flipped=[];APP.me().book=[];APP.changed();})()"); await H.nav('cards');
   var tap = await H.ev("(function(){var c=document.getElementById('swCard');return {ser:c.dataset.ser,role:c.dataset.role};})()");
   var bb = await pg.evaluate("(function(){var r=document.getElementById('swCard').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];})()"); await pg.mouse.click(bb[0], bb[1]); await pg.waitForTimeout(300);
-  assert(await H.sheetName() === 'other:res' && (await H.ev("SHEETS.ui.other")) === tap.ser && (await H.ev("SHEETS.ui.ochar")) === tap.role && (await H.ev("!!document.querySelector('#tmain [data-act=\"tick\"][data-side=\"get\"]')")), '點卡片：到他那個角色的資源表，每一行有「勾」');
+  assert(await H.sheetName() === 'other:res' && (await H.ev("SHEETS.ui.other")) === tap.ser && (await H.ev("SHEETS.ui.ochar")) === tap.role && (await H.ev("!!document.querySelector('#tmain [data-act=\"tick\"][data-side=\"get\"]')")), '點卡片：到他那個角色的資源表，每一行有「勾」' + JSON.stringify([await H.sheetName(), await H.ev('SHEETS.ui.other'), await H.ev('SHEETS.ui.ochar'), tap]));
   await H.clickText('回我自己', '#tother'); await H.ev("SHEETS.ui.tick=null");
   // 你的 ＿＿ 對得上：我的資源表有「修腳踏車」，小樂那張卡片排第一、寫「你的 修腳踏車 對得上」，跟他換時我的那一樣先勾好
   var rid = await H.ev("(function(){var v=CORE.version(CORE.firstChar(APP.me()),APP.now());var x={id:'rbike',name:'修腳踏車',kind:'act',avail:2,tags:[]};v.resources.push(x);APP.changed();return x.id;})()");
