@@ -1,0 +1,204 @@
+// 草稿二十二的規則測試：四個規則、目標和份數、沒公開的不外洩、舊存檔和舊訊息。node v10/tests/goals.test.js
+// ONLY＝只跑名字對得上的那幾項
+var assert = require('assert'), C = require('../src/core.js');
+var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
+function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('ok: ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('FAIL: ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 3).join('\n')); } }
+function throws(fn, re, why) { var hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); return hit; }
+var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), D = J(3), F = J(5), R = function (s) { return s + '-1'; };
+var DAY = C.DAY_US, T0 = (function () { var d = new Date(2026, 11, 1, 9, 0, 0); return d.getTime() * 1000; })(), E = C.EMPTY_ID;
+var thing = function (id, name, avail, extra) { return Object.assign({ id: id, name: name, kind: 'thing', avail: avail == null ? 5 : avail }, extra || {}); }, act = function (id, name, avail) { return { id: id, name: name, kind: 'act', avail: avail == null ? 5 : avail }; };
+// 一個世界：每個人 [序號, 名字, 東西]，都展示
+function world(people) { var s = C.emptyState(); people.forEach(function (p) { C.createRole(s, { serial: p[0], name: p[1], area: { city: '臺南市' }, show: true, resources: p[2] || [] }, T0 - 10 * DAY); }); s.me = 0; return s; }
+function avail(s, serial, id) { return C.stockOf(C.charOf(s, R(serial)).char, id).avail; }
+function send(s, from, to, get, give, at, now, extra) { var r = C.sendOffer(s, from, Object.assign({ to: to, get: get, give: give, at: at }, extra || {}), now); return r.id ? r : r.offer || r; }
+function trade(s, from, to, get, give, now, extra) { var o = send(s, from, to, get, give, now + 120e6, now, extra); C.acceptOffer(s, to, o.id, now + 1); C.judge(s, now + 120e6 + 1); var d = s.dockings[s.dockings.length - 1]; assert.ok(d.traded, d.reason); return d; }
+function holdsOf(s, who, name) { return s.holds.filter(function (h) { return h.holder === who && (!name || h.name === name); }); }
+function part(s, name, gname) { var g = s.goals.find(function (x) { return !gname || x.name === gname; }); return g.parts.find(function (p) { return p.name === name; }); }
+function nums(s, name, at, gname) { var g = s.goals.find(function (x) { return !gname || x.name === gname; }), r = C.partStat(s, g, part(s, name, gname), at); return [r.ready, r.way, r.find]; }
+function board(s) { return s.notices.map(function (x) { return x.need; }); }
+
+/* ---------- 1. 接成一圈：給到的需要收起來 ---------- */
+ok('兩人一圈：名字一樣和不一樣都收；圈主多寫的留著；圈外的不動', function () {
+  [['修腳踏車', '修腳踏車'], ['有人幫忙修腳踏車', '修腳踏車']].forEach(function (nm) {
+    var s = world([[A, '甲', [thing('a', '蘋果')]], [B, '乙', [act('b', nm[1])]]]);
+    var na = C.postNotice(s, A, { need: nm[0] }, T0), out = C.postNotice(s, A, { need: '別的東西' }, T0);
+    var lb = C.linkNotice(s, B, na.id, { side: 'need', item: 'b', need: '蘋果' }, T0 + 1).notice, own = C.linkNotice(s, A, lb.id, { side: 'need', item: 'a', need: '我還想要一本書' }, T0 + 2), c = own.circle; assert.ok(c, '接成一圈');
+    var sl = C.openCircleSlot(s, c.leader, c.id, T0 + 600e6, T0 + 3); c.members.filter(function (m) { return m !== c.leader; }).forEach(function (m) { C.bookCircle(s, m, c.id, T0 + 4); }); C.judge(s, sl.atUs + 1);
+    assert.strictEqual(c.status, 'done', c.why); assert.deepStrictEqual(board(s).sort(), ['別的東西', '我還想要一本書'].sort(), nm[0] + '：給到的兩條收起來，多寫的和圈外的留著');
+    assert.strictEqual(C.noticeOf(s, own.notice.id).parent, null);
+  });
+});
+ok('三人一圈：沒勾「做到了就拿掉」的照樣掛著、只更新確認日期；別人也在接同一條的，看到已經有人做到了', function () {
+  var s = world([[A, '甲', [thing('a', '蘋果')]], [B, '乙', [thing('b', '香蕉')]], [D, '丙', [thing('d', '鳳梨')]], [F, '戊', [thing('f', '香蕉')]]]);
+  var na = C.postNotice(s, A, { need: '香蕉', once: false }, T0 - 5 * DAY), nb = C.linkNotice(s, B, na.id, { side: 'need', item: 'b', need: '鳳梨' }, T0 + 1).notice;
+  var fork = C.linkNotice(s, F, na.id, { side: 'need', item: 'f', need: '一頂帽子' }, T0 + 2).notice;
+  var nd = C.linkNotice(s, D, nb.id, { side: 'need', item: 'd', need: '蘋果' }, T0 + 3).notice, last = C.linkNotice(s, A, nd.id, { side: 'need', item: 'a', need: '沒人給的' }, T0 + 4), c = last.circle; assert.strictEqual(c.members.length, 3);
+  var sl = C.openCircleSlot(s, c.leader, c.id, T0 + 600e6, T0 + 5); c.members.filter(function (m) { return m !== c.leader; }).forEach(function (m) { C.bookCircle(s, m, c.id, T0 + 6); }); C.judge(s, sl.atUs + 1);
+  assert.strictEqual(c.status, 'done', c.why); assert.deepStrictEqual(board(s).sort(), ['香蕉', '一頂帽子', '沒人給的'].sort());
+  assert.strictEqual(C.noticeOf(s, na.id).confirmedDay, C.dayNum(sl.atUs)); var f = C.noticeOf(s, fork.id); assert.ok(f.doneBy && f.doneBy.need === '香蕉' && f.parent === null); assert.strictEqual(C.doneByOf(s, F).length, 1);
+});
+
+/* ---------- 2. 談好的內容 ---------- */
+function eggs(n1) { return world([[A, '甲', [thing('r', '白米')]], [B, '乙', [thing('e', '雞蛋', n1 == null ? 5 : n1)]]]); }
+ok('按好以後只改說明、跨過換日：照原本的內容成交，問得到那一筆', function () {
+  var s = eggs(), o = send(s, A, B, ['e'], ['r'], T0 + DAY + 3600e6, T0); C.acceptOffer(s, B, o.id, T0 + 1);
+  var er = throws(function () { C.setResource(s, R(B), 'e', { def: '放山雞' }, T0 + 2); }, /有 1 筆照舊寫法談的，還能照原來的給嗎/); assert.strictEqual(er.deals.length, 1); assert.deepStrictEqual([er.deals[0].name, er.deals[0].changed[0].was.def, er.deals[0].changed[0].now.def], ['甲', '', '放山雞']);
+  assert.strictEqual(C.pending(C.charOf(s, R(B)).char, T0 + 2), null, '沒答以前先不改');
+  C.setResource(s, R(B), 'e', { def: '放山雞' }, T0 + 2, true); C.judge(s, T0 + DAY + 3600e6 + 1);
+  var d = s.dockings[0]; assert.ok(d.traded, d.reason); assert.strictEqual((d.a === B ? d.itemsA : d.itemsB)[0].def, '', '照談好那時候的說明'); assert.strictEqual(holdsOf(s, A)[0].name, '雞蛋');
+});
+ok('送出後「雞蛋」改成「鴨蛋」，隔天才按好：選能就給雞蛋；選不能，甲沒再按好就不成立', function () {
+  var s = eggs(), at = T0 + DAY + 3600e6, o = send(s, A, B, ['e'], ['r'], at, T0); C.setResource(s, R(B), 'e', { name: '鴨蛋' }, T0 + 2, true);
+  assert.deepStrictEqual([avail(s, B, 'e'), C.keepsOf(s).map(function (k) { return [k.name, k.n]; })], [4, [['雞蛋', 1]]], '答應照原來的給：那一份另外留');
+  C.acceptOffer(s, B, o.id, T0 + DAY + 1); C.judge(s, at + 1); assert.ok(s.dockings[0].traded, s.dockings[0].reason); assert.strictEqual(holdsOf(s, A)[0].name, '雞蛋'); assert.strictEqual(avail(s, B, 'e'), 4, '不吃掉鴨蛋的份數'); assert.strictEqual(C.keepsOf(s).length, 0);
+  var s2 = eggs(), o2 = send(s2, A, B, ['e'], ['r'], at, T0); C.setResource(s2, R(B), 'e', { name: '鴨蛋' }, T0 + 2, false);
+  var q = C.offersFor ? s2.offers[0] : null; assert.deepStrictEqual([q.from, q.to, q.terms[B].e.name, q.was[B].e.name], [B, A, '鴨蛋', '雞蛋'], '換成乙送的、列得出新舊，等甲按好');
+  throws(function () { C.acceptOffer(s2, B, q.id, T0 + 3); }, /./, '乙自己不能替甲按好'); C.judge(s2, at + 1); C.expireOffers(s2, at + 1); assert.strictEqual(holdsOf(s2, A).length, 0, '甲沒按好：不成立'); assert.strictEqual(s2.dockings.length, 0, '不算誰沒做到'); assert.strictEqual(avail(s2, B, 'e'), 5);
+  var s3 = eggs(), o3 = send(s3, A, B, ['e'], ['r'], at, T0); C.setResource(s3, R(B), 'e', { name: '鴨蛋' }, T0 + 2, false); C.acceptOffer(s3, A, s3.offers[0].id, T0 + 3); C.judge(s3, at + 1); assert.strictEqual(holdsOf(s3, A)[0].name, '鴨蛋', '甲按好了新的：給鴨蛋');
+});
+ok('按好後「雞蛋」改成「鴨蛋」：選能就給雞蛋；選不能，對方沒再按好就不成交、不算誰沒做到；按好就給鴨蛋；不要就取消', function () {
+  var at = T0 + DAY + 3600e6, mk = function (keep) { var s = eggs(), o = send(s, A, B, ['e'], ['r'], at, T0); C.acceptOffer(s, B, o.id, T0 + 1); C.setResource(s, R(B), 'e', { name: '鴨蛋' }, T0 + 2, keep); return s; };
+  var s = mk(true); C.judge(s, at + 1); assert.deepStrictEqual([s.dockings[0].traded, holdsOf(s, A)[0].name], [true, '雞蛋']);
+  var s2 = mk(false), ask = C.dealAsks(s2, A, T0 + 3); assert.deepStrictEqual(ask.map(function (x) { return [x.act, x.name, x.changed[0].was.name, x.changed[0].now.name]; }), [['ok', '乙', '雞蛋', '鴨蛋']]); assert.deepStrictEqual(C.dealAsks(s2, B, T0 + 3), []);
+  var before = [avail(s2, A, 'r'), avail(s2, B, 'e')]; C.judge(s2, at + 1); assert.strictEqual(holdsOf(s2, A).length, 0); assert.strictEqual(s2.dockings.filter(function (d) { return d.traded; }).length, 0); assert.deepStrictEqual([avail(s2, A, 'r'), avail(s2, B, 'e')], before); assert.ok(!s2.entries.some(function (e) { return e.status === 'nodock'; }), '這一筆就算了，不留一筆沒成'); assert.ok(C.offerNotes(s2, A, at + 2).length >= 1, '跟兩邊說一聲');
+  var s3 = mk(false), a3 = C.dealAsks(s3, A, T0 + 3)[0]; C.okDeal(s3, A, a3.kind, a3.id, a3.other); C.judge(s3, at + 1); assert.strictEqual(holdsOf(s3, A)[0].name, '鴨蛋');
+  var s4 = mk(false), a4 = C.dealAsks(s4, A, T0 + 3)[0]; C.noDeal(s4, A, a4.kind, a4.id, a4.other, T0 + 4); assert.strictEqual(s4.entries.length, 0); assert.ok(C.cancelNotices(s4, B, T0 + 5).length === 1, '乙馬上知道');
+});
+ok('一筆雞蛋舊約、一筆鴨蛋新約：各給各的；最後沒成交的那幾份由主人決定要不要加回去；整樣刪掉先問、一起取消', function () {
+  var s = world([[A, '甲', [thing('r', '白米')]], [B, '乙', [thing('e', '雞蛋', 2)]], [D, '丙', [thing('d', '紅豆')]]]), at = T0 + DAY + 3600e6;
+  var o = send(s, A, B, ['e'], ['r'], at, T0); C.acceptOffer(s, B, o.id, T0 + 1); C.setResource(s, R(B), 'e', { name: '鴨蛋' }, T0 + 2, true); assert.strictEqual(avail(s, B, 'e'), 1);
+  var o2 = send(s, D, B, ['e'], ['d'], at + 60e6, T0 + DAY + 1); C.acceptOffer(s, B, o2.id, T0 + DAY + 2); C.judge(s, at + 61e6); assert.deepStrictEqual([holdsOf(s, A)[0].name, holdsOf(s, D)[0].name, avail(s, B, 'e')], ['雞蛋', '鴨蛋', 0]);
+  var s2 = eggs(2), o3 = send(s2, A, B, ['e'], ['r'], at, T0); C.acceptOffer(s2, B, o3.id, T0 + 1); C.setResource(s2, R(B), 'e', { name: '鴨蛋' }, T0 + 2, true); C.cancelPair(s2, A, s2.entries[0].slot, B, T0 + 3);
+  assert.deepStrictEqual([avail(s2, B, 'e'), C.keepsOf(s2).length], [1, 0]); var nt = C.offerNotes(s2, B, T0 + 4).find(function (x) { return x.back; }); assert.ok(nt && /1 份不用留了/.test(nt.text)); C.takeBack(s2, B, nt.id); assert.strictEqual(avail(s2, B, 'e'), 2, '按加回去才加');
+  var s3 = eggs(), o4 = send(s3, A, B, ['e'], ['r'], at, T0); C.acceptOffer(s3, B, o4.id, T0 + 1); send(s3, A, B, ['e'], ['r'], at + 60e6, T0 + 2); throws(function () { C.removeResource(s3, R(B), 'e', T0 + 3); }, /有 2 筆會一起取消/); C.removeResource(s3, R(B), 'e', T0 + 3, true); assert.deepStrictEqual([s3.entries.length, s3.offers.length], [0, 0]); assert.ok(C.cancelNotices(s3, A, T0 + 4).length + C.offerNotes(s3, A, T0 + 4).length >= 2, '甲馬上知道');
+});
+
+/* ---------- 3. 對得上：提示寬鬆、先勾保守 ---------- */
+ok('對得上：同名只有一樣先勾一份、同名兩樣不勾、沒貨不提示；名字接近、同類別只提示', function () {
+  var t = function (res, need) { var s = world([[A, '甲', res], [B, '乙', []]]); var nt = C.postNotice(s, B, { need: need }, T0); return C.deck(s, A, R(A), {}, T0).cards.find(function (c) { return c.id === nt.id; }).match; };
+  var m = t([thing('e', '雞蛋')], '雞蛋'); assert.deepStrictEqual([m.level, m.pick, C.matchText3(m)], ['same', 'e', '你的「雞蛋」對得上']);
+  m = t([thing('e1', '雞蛋'), thing('e2', '雞蛋')], '雞蛋'); assert.deepStrictEqual([m.level, m.pick, C.matchText3(m)], ['near', null, '你的「雞蛋」可能對得上']);
+  assert.strictEqual(t([thing('e', '雞蛋', 0)], '雞蛋'), null, '沒貨：不提示');
+  [['修腳踏車', '有人幫忙修腳踏車'], ['雞蛋糕', '雞蛋'], ['雞蛋', '雞蛋糕'], ['修電鑽', '電鑽'], ['電鑽', '修電鑽']].forEach(function (x) { var y = t([act('e', x[0])], x[1]); assert.deepStrictEqual([y.level, y.pick], ['near', null], x.join('／')); });
+  m = t([act('e', '補輪胎')], '修腳踏車'); if (m) { assert.deepStrictEqual([m.level, m.pick, C.matchText3(m)], ['kind', null, '你有同類的「補輪胎」，看看合不合']); } else assert.fail('同類別要提示');
+  assert.strictEqual(t([thing('e', '毛線球')], '修腳踏車'), null);
+});
+ok('從卡片找來的：挑了、送出、取消，需要都還在；一對一換到同名的，兌現才收；名字不一樣的兌現時問，按做到了才收', function () {
+  var s = world([[A, '甲', [act('f', '修腳踏車'), thing('g', '輪胎')]], [B, '乙', [thing('e', '雞蛋')]]]), nt = C.postNotice(s, B, { need: '有人幫忙修腳踏車' }, T0);
+  var o = send(s, A, B, ['e'], ['f'], T0 + 120e6, T0, { origin: nt.id }); C.withdrawOffer(s, A, o.id); assert.ok(C.noticeOf(s, nt.id));
+  trade(s, A, B, ['e'], ['f'], T0, { origin: nt.id }); assert.ok(C.noticeOf(s, nt.id), '成交還不收'); var h = holdsOf(s, B)[0], r = C.redeem(s, B, h.id, T0 + 300e6); assert.deepStrictEqual([r.ask.need, r.ask.got], ['有人幫忙修腳踏車', '修腳踏車']); assert.ok(C.noticeOf(s, nt.id), '沒按做到了：還在'); C.needMet(s, B, r.ask.id, T0 + 301e6); assert.ok(!C.noticeOf(s, nt.id));
+  var n2 = C.postNotice(s, B, { need: '輪胎' }, T0 + 400e6); trade(s, A, B, ['e'], ['g'], T0 + 400e6, { origin: n2.id }); r = C.redeem(s, B, holdsOf(s, B, '輪胎')[0].id, T0 + 900e6); assert.ok(!r.ask && !C.noticeOf(s, n2.id), '同名：兌現就收');
+});
+
+/* ---------- 4. 開新角色 ---------- */
+ok('開新角色：第一個角色兩個勾都不先勾，加開的先勾展示；阿澄、小樂的第二個角色找得到、阿明的找不到', function () {
+  var s = C.fresh({ history: false }), me = C.createPlayer(s, { name: '我', show: true }, T0), mc = C.firstChar(me), see = function (id) { return C.findable(s, mc, C.charOf(s, id).char, T0); };
+  assert.deepStrictEqual([see(J(2) + '-2'), see(J(3) + '-2'), see(J(5) + '-2')], [true, true, false]);
+  assert.strictEqual(C.showOn(s, C.openChar(s, me.serial, {}, T0), T0), true); assert.strictEqual(C.showOn(s, C.openChar(s, me.serial, { show: false }, T0), T0), false);
+});
+
+/* ---------- 5. 份數 ---------- */
+function eggGoal(s, own, extra) { return C.saveGoal(s, R(A), Object.assign({ name: '野餐便當', parts: [{ name: '雞蛋', kind: '物質件', need: 3, own: own, post: true }] }, extra || {}), T0); }
+ok('要 3 顆雞蛋：備妥、路上、公告還找，四種情況都對', function () {
+  var s = eggs(9); eggGoal(s, 1); assert.deepStrictEqual(nums(s, '雞蛋', T0), [1, 0, 2]); assert.strictEqual(C.needFind(s, s.notices[0], T0), 2);
+  trade(s, B, A, ['r'], ['e'], T0, { origin: s.notices[0].id }); assert.deepStrictEqual(nums(s, '雞蛋', T0 + 200e6), [1, 1, 1], '成交 1 顆，給這個目標，還沒拿到');
+  var h = holdsOf(s, A)[0]; throws(function () { C.confirmPart(s, R(A), s.goals[0].id, part(s, '雞蛋').id, { holds: [h.id] }, T0 + 200e6); }, /還沒兌現/);
+  C.redeem(s, A, h.id, T0 + 300e6); assert.deepStrictEqual(nums(s, '雞蛋', T0 + 300e6), [1, 1, 1], '到手還沒確認：還算路上'); assert.strictEqual(C.goalStats(s, s.goals[0], T0 + 300e6).rows[0].status, '待確認');
+  C.confirmPart(s, R(A), s.goals[0].id, part(s, '雞蛋').id, { holds: [h.id] }, T0 + 301e6); assert.deepStrictEqual(nums(s, '雞蛋', T0 + 302e6), [2, 0, 1]); assert.strictEqual(C.needFind(s, s.notices[0], T0), 1);
+  assert.strictEqual(s.dockings.filter(function (d) { return d.traded; }).length, 1);
+  // 另一種情況：到期沒拿到
+  var s2 = world([[A, '甲', [thing('r', '白米')]], [B, '乙', [thing('e', '雞蛋', 9, { keepDays: 1 })]]]); eggGoal(s2, 1); trade(s2, B, A, ['r'], ['e'], T0, { origin: s2.notices[0].id }); assert.deepStrictEqual(nums(s2, '雞蛋', T0 + 200e6), [1, 1, 1]); C.expireHolds(s2, T0 + 3 * DAY); C.syncGoals(s2, T0 + 3 * DAY); assert.deepStrictEqual(nums(s2, '雞蛋', T0 + 3 * DAY), [1, 0, 2]);
+  // 改用在別的目標
+  var s3 = eggs(9); eggGoal(s3, 1); C.saveGoal(s3, R(A), { name: '蛋糕', parts: [{ name: '雞蛋', kind: '物質件', need: 1, own: 0 }] }, T0); trade(s3, B, A, ['r'], ['e'], T0, { origin: s3.notices[0].id }); C.assignHold(s3, R(A), holdsOf(s3, A)[0].id, part(s3, '雞蛋', '蛋糕').id, T0 + 200e6); assert.deepStrictEqual([nums(s3, '雞蛋', T0 + 200e6, '野餐便當'), nums(s3, '雞蛋', T0 + 200e6, '蛋糕')], [[1, 0, 2], [0, 1, 0]]);
+});
+ok('一次成交換 3 份算 1 次交換；全部齊了公告自己收起來；到期又缺了，本來勾了刊登的才再掛上去', function () {
+  var s = world([[A, '甲', [thing('r', '白米', 9)]], [B, '乙', [thing('e', '雞蛋', 9, { keepDays: 1 })]]]); eggGoal(s, 0); trade(s, B, A, ['r', 'r', 'r'], ['e', 'e', 'e'], T0, { origin: s.notices[0].id });
+  assert.deepStrictEqual([nums(s, '雞蛋', T0 + 200e6), s.notices.length, C.dockCount(s, A)], [[0, 3, 0], 0, 1]); C.expireHolds(s, T0 + 3 * DAY); C.syncGoals(s, T0 + 3 * DAY); assert.deepStrictEqual([nums(s, '雞蛋', T0 + 3 * DAY), s.notices.length], [[0, 0, 3], 1]);
+  C.removeNotice(s, A, s.notices[0].id); assert.strictEqual(part(s, '雞蛋').post, false, '在公告欄刪掉＝取消刊登'); C.syncGoals(s, T0 + 3 * DAY); assert.strictEqual(s.notices.length, 0, '不會自己再公開');
+});
+ok('一份還沒指定、兩個目標都缺：兩張公告都不變；指定以後只有一張變少；確認已有以後不能再改', function () {
+  var s = eggs(9); eggGoal(s, 0); C.saveGoal(s, R(A), { name: '蛋糕', parts: [{ name: '雞蛋', kind: '物質件', need: 2, own: 0, post: true }] }, T0); trade(s, A, B, ['e'], ['r'], T0);
+  var h = holdsOf(s, A)[0], t = T0 + 200e6; assert.deepStrictEqual([nums(s, '雞蛋', t, '野餐便當'), nums(s, '雞蛋', t, '蛋糕')], [[0, 0, 3], [0, 0, 2]]); assert.strictEqual(C.freeHolds(s, R(A), t)[0].part, null);
+  C.assignHold(s, R(A), h.id, part(s, '雞蛋', '蛋糕').id, t); assert.deepStrictEqual([nums(s, '雞蛋', t, '野餐便當'), nums(s, '雞蛋', t, '蛋糕')], [[0, 0, 3], [0, 1, 1]]);
+  C.redeem(s, A, h.id, t + 1); C.confirmPart(s, R(A), s.goals.find(function (g) { return g.name === '蛋糕'; }).id, part(s, '雞蛋', '蛋糕').id, { holds: [h.id] }, t + 2); throws(function () { C.assignHold(s, R(A), h.id, part(s, '雞蛋', '野餐便當').id, t + 3); }, /已經用掉了/);
+});
+ok('收到 3 顆用掉 2 顆，隔天重開：多的 1 顆還選得到，能用在別的目標', function () {
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = v; } };
+  var s = world([[A, '甲', [thing('r', '白米', 9)]], [B, '乙', [thing('e', '雞蛋', 9)]]]); C.saveGoal(s, R(A), { name: '便當', parts: [{ name: '雞蛋', kind: '物質件', need: 2, own: 0 }] }, T0); trade(s, A, B, ['e', 'e', 'e'], ['r', 'r', 'r'], T0);
+  var hs = holdsOf(s, A); hs.forEach(function (h) { C.redeem(s, A, h.id, T0 + 200e6); }); throws(function () { C.confirmPart(s, R(A), s.goals[0].id, part(s, '雞蛋').id, { holds: hs.map(function (h) { return h.id; }) }, T0 + 201e6); }, /只缺 2 份/);
+  C.confirmPart(s, R(A), s.goals[0].id, part(s, '雞蛋').id, { holds: [hs[0].id, hs[1].id] }, T0 + 201e6); assert.ok(C.save(s), C.io.saveError); var b = C.load(); delete global.localStorage; assert.ok(!C.io.loadIssue, C.io.loadIssue && C.io.loadIssue.message);
+  var free = C.freeHolds(b, R(A), T0 + DAY); assert.deepStrictEqual(free.map(function (x) { return x.h.id; }), [hs[2].id]); C.saveGoal(b, R(A), { name: '蛋糕', parts: [{ name: '雞蛋', kind: '物質件', need: 1, own: 0 }] }, T0 + DAY); C.confirmPart(b, R(A), b.goals[0].id, part(b, '雞蛋', '蛋糕').id, { holds: [hs[2].id] }, T0 + DAY); assert.deepStrictEqual([C.freeHolds(b, R(A), T0 + DAY).length, nums(b, '雞蛋', T0 + DAY, '蛋糕')], [0, [1, 0, 0]]);
+});
+ok('已經掛 9 條，再新增 3 種缺件：只能再勾 1 種，別人只看到勾的那一種；11 種以上也存得成私人目標', function () {
+  var s = world([[A, '甲', []], [B, '乙', []]]); for (var i = 0; i < 9; i++) C.postNotice(s, A, { need: '需要' + i }, T0); var ps = function (k) { return ['釘子', '木板', '油漆'].map(function (x, j) { return { name: x, kind: '物質件', need: 1, own: 0, post: j < k }; }); };
+  assert.strictEqual(C.needRoom(s, R(A)), 1); throws(function () { C.saveGoal(s, R(A), { name: '書架', parts: ps(3) }, T0); }, /還能掛 1 條，這次勾了 3 件/); assert.strictEqual(s.goals.length, 0); C.saveGoal(s, R(A), { name: '書架', parts: ps(1) }, T0);
+  assert.strictEqual(s.notices.length, 10); assert.deepStrictEqual(C.goalViews(s, B, R(A), T0), [{ id: s.goals[0].id, name: '書架', full: false, rows: [{ id: part(s, '釘子').id, name: '釘子', find: 1, nid: part(s, '釘子').nid, status: '缺件' }], marks: [] }]);
+  assert.deepStrictEqual(C.goalViews(s, A, R(A), T0)[0].rows.map(function (r) { return r.post; }), ['on', 'off', 'off']);
+  var many = C.saveGoal(s, R(A), { name: '大目標', parts: Array.from({ length: 14 }, function (_, j) { return { name: '件' + j, kind: '物質件', need: 1, own: 0 }; }) }, T0); assert.strictEqual(many.parts.length, 14); assert.strictEqual(s.notices.length, 10); assert.ok(!C.goalViews(s, B, R(A), T0).some(function (g) { return g.name === '大目標'; }));
+});
+ok('回升時掛滿 10 條：寫還沒刊登、提醒一次；空出來就自己掛上去', function () {
+  var s = world([[A, '甲', [thing('r', '白米', 9)]], [B, '乙', [thing('e', '雞蛋', 9, { keepDays: 1 })]]]); C.saveGoal(s, R(A), { name: '便當', parts: [{ name: '雞蛋', kind: '物質件', need: 1, own: 0, post: true }] }, T0); trade(s, B, A, ['r'], ['e'], T0, { origin: s.notices[0].id }); assert.strictEqual(s.notices.length, 0);
+  for (var i = 0; i < 10; i++) C.postNotice(s, A, { need: '需要' + i }, T0 + 300e6); C.expireHolds(s, T0 + 3 * DAY); C.syncGoals(s, T0 + 3 * DAY); C.syncGoals(s, T0 + 3 * DAY + 1);
+  assert.strictEqual(C.postState(part(s, '雞蛋')), 'full'); assert.strictEqual(C.offerNotes(s, A, T0 + 3 * DAY).filter(function (x) { return /還沒刊登/.test(x.text); }).length, 1); C.removeNotice(s, A, s.notices[0].id); C.syncGoals(s, T0 + 3 * DAY + 2); assert.strictEqual(C.postState(part(s, '雞蛋')), 'on');
+});
+
+/* ---------- 6. 沒公開的不外洩 ---------- */
+ok('沒公開整張圖：從別人看的圖、卡片、搜尋、小標記、交換網絡都找不到沒刊登的組件名字；公開了才看得到', function () {
+  var s = world([[A, '甲', [thing('r', '白米')]], [B, '乙', [thing('e', '雞蛋')]]]); C.saveGoal(s, R(A), { name: '便當', parts: [{ name: '雞蛋', kind: '物質件', need: 2, own: 0, post: true }, { name: '秘密醬料', kind: '物質件', need: 1, own: 0 }, { name: '瓦斯', kind: '能量件', need: 1, own: 1, to: '祖傳爐具' }] }, T0);
+  var see = function () { return JSON.stringify([C.goalViews(s, B, R(A), T0), C.deck(s, B, R(B), {}, T0), C.search(s, B, { kw: '秘密醬料', mode: 'give' }, T0).notices.length, C.search(s, B, { kw: '', mode: 'give' }, T0).notices.map(function (x) { return x.notice; }), C.relations(s, A, T0), C.dayDetail(s, A, B, C.dayNum(T0), T0)]); };
+  assert.ok(!/秘密醬料|祖傳爐具|瓦斯/.test(see())); assert.ok(/便當/.test(see()) && /雞蛋/.test(see())); var v = C.goalViews(s, B, R(A), T0)[0]; assert.ok(!('count' in v) && !('total' in v) && !('kind' in v.rows[0]) && !('to' in v.rows[0]) && !('need' in v.rows[0]) && !('ready' in v.rows[0]), '進度、作用、給誰用都不給');
+  var g = s.goals[0]; C.saveGoal(s, R(A), { id: g.id, name: '便當', share: true, parts: g.parts }, T0); v = C.goalViews(s, B, R(A), T0)[0]; assert.deepStrictEqual([v.count, v.total, v.marks, v.g], [1, 3, ['祖傳爐具'], null]); assert.deepStrictEqual(v.rows.map(function (r) { return r.post; }), ['on', 'off', 'off'], '沒刊登的原因不寫（只有主人看得到掛滿了）');
+});
+ok('給誰用：剛好是另一件就連到那一件，不是的畫小標記；小標記不算一件、不算進度、不掛公告；繞成一圈擋下', function () {
+  var s = world([[A, '甲', []]]); var g = C.saveGoal(s, R(A), { name: '書架', parts: [{ name: '木板', kind: '物質件', need: 4, own: 4 }, { name: '電', kind: '能量件', need: 1, own: 1, to: '電鑽' }, { name: '飯', kind: '能量件', need: 1, own: 0, to: '組裝人員', post: true }, { name: '工作室', kind: '空間件', need: 1, own: 1 }, { name: '螺絲', kind: '物質件', need: 9, own: 0, to: '木板' }] }, T0);
+  assert.deepStrictEqual(C.goalMarks(g), ['電鑽', '組裝人員']); var st = C.goalStats(s, g, T0); assert.deepStrictEqual([st.count, st.rows.length, s.notices.length], [3, 5, 1]);
+  throws(function () { C.saveGoal(s, R(A), { name: 'X', parts: [{ name: '甲件', kind: '物質件', to: '乙件' }, { name: '乙件', kind: '物質件', to: '甲件' }] }, T0); }, /繞成一圈/);
+});
+ok('同一個目標的缺件合成一張卡片；沒有目標的一般需要照舊一條一張；撕一張整個目標都不再出現', function () {
+  var s = world([[A, '甲', []], [B, '乙', [thing('v', '青菜')]]]); C.postNotice(s, A, { need: '一把傘' }, T0); C.saveGoal(s, R(A), { name: '野餐便當', parts: [{ name: '雞蛋', kind: '物質件', need: 2, own: 0, post: true }, { name: '青菜', kind: '物質件', need: 1, own: 0, post: true }] }, T0);
+  var d = C.deck(s, B, R(B), {}, T0); assert.strictEqual(d.cards.length, 2); var c = d.cards[0]; assert.deepStrictEqual([c.goal, c.need, c.match.level, c.parts.map(function (p) { return [p.need, p.find]; })], ['野餐便當', '青菜', 'same', [['雞蛋', 2], ['青菜', 1]]], '對得上的那一件當這張的主角'); C.tearCard(s, B, c.id, T0); C.tearCard(s, B, c.parts[0].id, T0); assert.strictEqual(C.roleOf(s, B).book.length, 1); assert.deepStrictEqual(C.deck(s, B, R(B), {}, T0).cards.map(function (x) { return x.need; }), ['一把傘']);
+});
+
+/* ---------- 7. 一筆交換補兩邊、做出來 ---------- */
+ok('一筆交換補兩邊的缺件：兩邊各自確認才算已有；誰的成品都沒有自己變成已產生；做出來能登記成行為或物質，或加回原本那一樣', function () {
+  var s = C.practiceState(T0), he = s.roles[0], ming = s.roles[1], H = C.curChar(he), M = C.curChar(ming); assert.deepStrictEqual([he.name, ming.name], ['阿禾', '阿明']);
+  var card = C.deck(s, he.serial, H.id, {}, T0).cards[0]; assert.deepStrictEqual([card.goal, card.need, card.match.pick, C.matchText3(card.match)], ['海苔飯糰', '白米', 'rice', '你的「白米」對得上']);
+  trade(s, he.serial, ming.serial, ['egg'], ['rice'], T0, { origin: card.id }); var t = T0 + 200e6, hh = holdsOf(s, he.serial)[0], mh = holdsOf(s, ming.serial)[0]; assert.deepStrictEqual([C.freeHolds(s, H.id, t)[0].part, C.freeHolds(s, M.id, t)[0].part !== null], [null, true], '阿明那一份直接算給飯糰；阿禾的自己指定');
+  C.redeem(s, he.serial, hh.id, t); C.redeem(s, ming.serial, mh.id, t); var gh = s.goals.find(function (g) { return g.role === H.id; }), gm = s.goals.find(function (g) { return g.role === M.id; }), egg = gh.parts.find(function (p) { return p.name === '雞蛋'; }), rice = gm.parts.find(function (p) { return p.name === '白米'; }), box = gh.parts.find(function (p) { return p.name === '餐盒'; });
+  assert.deepStrictEqual([C.goalStats(s, gh, t).count, C.goalStats(s, gm, t).count], [1, 1], '兌現了還不算已有'); C.assignHold(s, H.id, hh.id, egg.id, t); C.confirmPart(s, H.id, gh.id, egg.id, { holds: [hh.id] }, t); assert.deepStrictEqual([C.goalStats(s, gh, t).count, C.goalStats(s, gm, t).count], [2, 1]);
+  throws(function () { C.produceGoal(s, H.id, gh.id, t); }, /還差 1 件/); C.confirmPart(s, H.id, gh.id, box.id, { own: 1 }, t); C.confirmPart(s, M.id, gm.id, rice.id, { holds: [mh.id] }, t); assert.deepStrictEqual([gh.done, gm.done, C.goalStats(s, gm, t).status], [0, 0, '組件齊全'], '沒有自己變成已產生');
+  C.produceGoal(s, H.id, gh.id, t); assert.ok(gh.done && !gm.done); throws(function () { C.registerGoal(s, H.id, gh.id, { kind: 'info' }, t); }, /勾一下種類/); var x = C.registerGoal(s, H.id, gh.id, { kind: 'act' }, t); assert.deepStrictEqual([x.name, x.kind, C.stockOf(H, x.id).avail], ['野餐便當', 'act', 1]); throws(function () { C.registerGoal(s, H.id, gh.id, { kind: 'act' }, t); }, /已經登記過了/);
+  assert.strictEqual(C.save(s), true, '練習不存檔（回 true 但沒有寫）');
+});
+
+/* ---------- 8. 以前寫的訊息 ---------- */
+ok('以前寫的訊息：約好的做得完、紀錄都在、收著的照樣兌現；勾不到新的交換裡、不能當組件、不能接一圈、不能送、不能固定約；改寫成行為就能換', function () {
+  var s = C.emptyState(); C.createRole(s, { serial: A, name: '甲', area: { city: '臺南市' }, loose: true, resources: [{ id: 'i', name: '一份食譜', kind: 'info', avail: 5 }, act('x', '陪跑')] }, T0 - DAY); C.createRole(s, { serial: B, name: '乙', resources: [thing('e', '雞蛋')] }, T0 - DAY); s.me = 0;
+  var sl = C.addSlot(s, B, T0 + 60e6, 2, T0); C.book(s, A, sl.id, T0); C.setWants(s, sl.id, A, B, ['e']); C.setWants(s, sl.id, B, A, ['i']); C.judge(s, T0 + 61e6); var d = s.dockings[0]; assert.ok(d.traded, d.reason); C.redeem(s, B, holdsOf(s, B)[0].id, T0 + 70e6);
+  throws(function () { C.sendOffer(s, B, { to: A, get: ['i'], give: ['e'], at: T0 + 300e6 }, T0 + 100e6); }, /只留著看/); throws(function () { C.sendOffer(s, B, { to: A, get: ['i'], give: ['e'], key: '早安' }, T0 + 100e6); }, /只留著看/); throws(function () { C.wantDaily(s, A, d.id, true, T0 + 100e6); }, /只留著看/); throws(function () { C.sendFavor(s, A, d.id, { item: 'i' }, T0 + 100e6); }, /只留著看/);
+  var nt = C.postNotice(s, B, { need: '一份食譜' }, T0); throws(function () { C.linkNotice(s, A, nt.id, { side: 'need', item: 'i', need: '雞蛋' }, T0); }, /只留著看/); assert.strictEqual(C.needCardOf(s, C.charOf(s, R(A)).char, nt, T0).match, null, '不提示'); assert.strictEqual(C.search(s, B, { kw: '食譜', mode: 'want' }, T0).resources.length, 0); throws(function () { C.saveGoal(s, R(A), { name: '便當', parts: [{ name: '一份食譜', kind: '物質件', own: 1, rid: 'i' }] }, T0); }, /不能當組件/);
+  C.setResource(s, R(A), 'i', { name: '線上教做菜 1 小時', kind: 'act', area: 'any' }, T0 + 100e6); assert.ok(C.sendOffer(s, B, { to: A, get: ['i'], give: ['e'], at: T0 + DAY + 300e6 }, T0 + DAY + 100e6));
+});
+
+/* ---------- 9. 舊存檔 ---------- */
+function asOld(s, v) { var j = JSON.parse(JSON.stringify(s)); j.v = v; j.model = 4; j.tutorial = { step: 'done' }; ['keeps', 'alloc'].forEach(function (k) { delete j[k]; }); (j.offers || []).forEach(function (o) { delete o.terms; delete o.origin; }); j.roles.forEach(function (r) { r.slots.forEach(function (x) { delete x.pacts; }); }); (j.standings || []).concat(j.greets || []).forEach(function (x) { delete x.terms; }); return j; }
+ok('舊存檔：照送出、按好那一刻查回當時的內容；之後改過的問主人；查不回來的請兩邊再按好', function () {
+  var T0 = C.nowUs() - DAY / 2;   // 讀舊存檔時看的是現在的時間
+  var at = T0 + 3 * DAY, s = eggs(), o = send(s, A, B, ['e'], ['r'], at, T0); C.acceptOffer(s, B, o.id, T0 + 1); send(s, A, B, ['e'], ['r'], at + 600e6, T0 + 2);
+  var j = asOld(s, 9), v = j.roles[1].chars[0].versions[0], v2 = JSON.parse(JSON.stringify(v)); v2.id = 'v2'; v2.fromDay = C.dayNum(T0) + 1; v2.resources.find(function (x) { return x.id === 'e'; }).name = '鴨蛋'; j.roles[1].chars[0].versions.push(v2);
+  var raw = JSON.stringify(j), b = C.readCopy(raw), sl = b.roles[0].slots.concat(b.roles[1].slots).find(function (x) { return x.atUs === at; }); assert.strictEqual(sl.pacts[C.pairKey(A, B)].terms[B].e.name, '雞蛋', '按好那一刻的內容'); assert.strictEqual(b.offers[0].terms[B].e.name, '雞蛋');
+  assert.ok(C.dealAsks(b, B, T0 + DAY).some(function (x) { return x.act === 'decide' && x.changed[0].was.name === '雞蛋' && x.changed[0].now.name === '鴨蛋'; }), '改過的問主人還能不能照原來的給');
+  // 查不回來：按好那一刻沒記
+  var j2 = JSON.parse(raw); j2.roles.forEach(function (r) { r.slots.forEach(function (x) { x.okAt = {}; }); }); var c = C.readCopy(JSON.stringify(j2)), aa = C.dealAsks(c, A, T0 + DAY), bb = C.dealAsks(c, B, T0 + DAY); assert.ok(aa.some(function (x) { return x.act === 'both'; }) && bb.some(function (x) { return x.act === 'both'; }), '兩邊都要再按好');
+});
+ok('舊存檔：v9 和 v10.0 讀進來，每一類的數量都一樣；v10.0 的組件當成 1 份、已有的算備妥 1 份、確認用掉的還在', function () {
+  var s = C.fresh(); C.demoMe(s, C.nowUs() - 2 * DAY); var j = asOld(s, 9), b = C.readCopy(JSON.stringify(j)), size = function (x) { return ['roles', 'holds', 'dockings', 'redeems', 'records', 'notices', 'standings', 'greets', 'villages', 'favors', 'entries', 'passes'].map(function (k) { return [k, (x[k] || []).length]; }); }; assert.deepStrictEqual(size(b), size(j));
+  var g = eggs(9); eggGoal(g, 1); trade(g, B, A, ['r'], ['e'], T0, { origin: g.notices[0].id }); var h = holdsOf(g, A)[0]; C.redeem(g, A, h.id, T0 + 200e6); var k = asOld(g, 10), p = k.goals[0].parts[0]; k.goals[0].parts = [{ id: p.id, name: '雞蛋', kind: '物質件', to: '', have: true, rid: null, source: null, receipt: h.id, nid: null }, { id: 'p2', name: '餐盒', kind: '物質件', to: '', have: true, rid: null, source: null, nid: null }, { id: 'p3', name: '青菜', kind: '物質件', to: '', have: false, rid: null, source: null, nid: null }]; k.claimed = {}; k.claimed[h.id] = p.id; k.notices = [];
+  var r = C.readCopy(JSON.stringify(k)); assert.deepStrictEqual(r.goals[0].parts.map(function (x) { return [x.name, x.need, x.own]; }), [['雞蛋', 1, 0], ['餐盒', 1, 1], ['青菜', 1, 0]]); assert.deepStrictEqual(C.goalStats(r, r.goals[0], T0 + DAY).rows.map(function (x) { return x.have; }), [true, true, false]); assert.strictEqual(C.freeHolds(r, R(A), T0 + DAY).length, 0);
+});
+ok('舊存檔的引路人：約好還沒到的照原本的約成交，之後才拿掉；沒有約的直接拿掉', function () {
+  var s = C.fresh({ history: false }), now = C.nowUs(), g = C.createRole(s, { serial: C.GUIDE, name: '引路人', resources: [] }, now - 9 * DAY), me = C.createPlayer(s, { name: '我', show: true }, now - DAY); C.postNotice(s, C.GUIDE, { need: '空的', pinned: true }, now);
+  var free = C.readCopy(JSON.stringify(asOld(s, 9))); assert.ok(!C.roleOf(free, C.GUIDE) && !free.notices.some(function (x) { return x.pinned; }) && free.roles[free.me].name === '我');
+  var sl = C.addSlot(s, C.GUIDE, now + 600e6, 1, now); C.book(s, me.serial, sl.id, now); C.agreePair(s, sl, me.serial, C.GUIDE, [E], [E], me.serial, now); var j = asOld(s, 9); j.tutorial = { step: 3 }; var b = C.readCopy(JSON.stringify(j)); assert.deepStrictEqual(b.tutorial, { seen: true, ask: true }, '做到一半：問一次'); assert.ok(C.roleOf(b, C.GUIDE)); C.judge(b, now + 601e6); assert.ok(b.dockings[0].traded && b.dockings[0].tutorial); C.retireGuide(b); assert.ok(!C.roleOf(b, C.GUIDE)); assert.ok(b.entries[0].tutorial && b.entries[0].names[C.GUIDE] === '引路人', '紀錄留著');
+});
+console.log('goals.test.js ' + (nf ? '沒過 ' + nf + ' 項，過 ' : 'ok（') + n + ' 項' + (nf ? '' : '）'));
