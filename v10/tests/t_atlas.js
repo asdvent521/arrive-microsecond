@@ -91,6 +91,16 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await modal()).indexOf('另一份的我') >= 0, '匯入以前先看裡面是誰、幾個目標'); await submit(); await pg.waitForTimeout(700);
   assert((await H.ev("APP.me().name")) === '另一份的我' && (await H.ev("APP.state().goals.length")) === 0, '匯入了');
   await H.click('#view-house [data-ga="storage"]'); await H.ga('undoImport'); await submit(); await pg.waitForTimeout(700); assert((await H.ev("APP.me().name")) === '我' && (await H.ev("APP.state().goals.length")) === 4, '拿回匯入以前的那一份：4 個目標都在');
+  // 8b. 複製成文字、貼回來；放在 Claude 連結裡的時候：能存檔案的請外面那一層存，不能存的改成複製
+  await pg.context().grantPermissions(['clipboard-read', 'clipboard-write']); await H.click('#view-house [data-ga="storage"]'); await H.ga('copy'); await pg.waitForTimeout(200); var txt = await H.ev('navigator.clipboard.readText()');
+  assert(JSON.parse(txt).goals.length === 4 && (await H.toast()).indexOf('複製好了') >= 0, '複製成文字：整份存檔在剪貼簿');
+  var other = JSON.parse(txt); other.roles[other.me].name = '貼來的我'; await H.ga('paste'); await pg.fill('#aPaste', '{壞掉'); await submit(); assert((await H.aErr()).length > 0 && (await H.ev("APP.me().name")) === '我', '貼上壞掉的字：擋下來，資料沒動');
+  await pg.fill('#aPaste', JSON.stringify(other)); await submit(); assert((await modal()).indexOf('貼來的我') >= 0, '貼上以前先看裡面是誰'); await submit(); await pg.waitForTimeout(700); assert((await H.ev("APP.me().name")) === '貼來的我', '貼上換過來了');
+  await H.click('#view-house [data-ga="storage"]'); await H.ga('undoImport'); await submit(); await pg.waitForTimeout(700);
+  var inClaude = async function (save) { await pg.addInitScript('window.claude={use:function(){return Promise.resolve(' + save + ')}}'); await pg.reload(); await pg.waitForTimeout(400); await H.ev("navigator.clipboard.writeText('')"); await H.click('#view-house [data-ga="storage"]'); await H.ga('export'); await pg.waitForTimeout(250); };
+  await inClaude("{save:function(x){window.__f=x;return Promise.resolve({status:'saved'})}}"); assert((await H.ev("window.__f.filename")).slice(-5) === '.json' && JSON.parse(await H.ev("window.__f.data")).goals.length === 4 && (await H.toast()).indexOf('匯出了') >= 0, '在 Claude 連結裡匯出：交給外面那一層存成檔案');
+  await inClaude("{save:function(){return Promise.reject({code:'host_unavailable'})}}"); assert(JSON.parse(await H.ev('navigator.clipboard.readText()')).goals.length === 4 && (await H.toast()).indexOf('不能存成檔案') >= 0, '那裡不能存檔案：改成複製，寫出來');
+  await inClaude('null'); assert(JSON.parse(await H.ev('navigator.clipboard.readText()')).goals.length === 4, '沒有那一層：一樣改成複製');
   // 9. 示範的圖不能改：按新增目標先建立角色；沒有存檔鈕
   await H.fresh({ raw: true }); await H.ev('ATLAS.close()'); await H.ga('new'); assert((await pg.textContent('#aTitle')) === '建立你的角色' && !(await H.ev("!!document.querySelector('#view-house [data-ga=\"storage\"]')")) && (await H.ev("Object.keys(localStorage).join()")) === '', '示範的圖：要改先建立角色，什麼都沒存');
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));

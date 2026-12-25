@@ -3329,6 +3329,7 @@ var CORE = (function () {
     var before=io.blocked;
     rawSeen.set(copy,expected);io.blocked=false;
     if(!save(copy)){io.blocked=before;bad(io.saveError);}
+    io.loadIssue=null;
     return copy;
   }
 

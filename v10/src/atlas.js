@@ -20,7 +20,7 @@ const Marks=(()=>{
  nodes:'M12 8v4m-6 3v-3h12v3M9 3h6v5H9zM3 15h6v5H3zm12 0h6v5h-6z',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  people:'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm3 12a7 6 0 0 0-14 0m14-16q6 4 0 8m2 3q4 1 4 5',
- swap:'M3 8h17l-4-4m5 12H4l4 4',check:'m4 12 5 5L20 6',save:'M4 3h12l4 4v14H4zM8 3v7h8V4M8 21v-7h8v7',
+ swap:'M3 8h17l-4-4m5 12H4l4 4',check:'m4 12 5 5L20 6',copy:'M8 8h12v12H8ZM16 8V4H4v12h4',save:'M4 3h12l4 4v14H4zM8 3v7h8V4M8 21v-7h8v7',
  info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v6m0-10v.2',
  time:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 3',
  bin:'M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7',eye:'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
@@ -242,23 +242,45 @@ function assignPop(hid){
 function assign(hid,pid,gid){commit(()=>C.assignHold(S(),roleId,hid,pid,T()),pid?'':'先不指定');if(pid){setView('goals',gid);select(pid,true)}}
 
 /* ---------- 存檔：匯出、匯入、拿回上一次的 ---------- */
+// 放在 Claude 連結裡的網頁不能自己下載檔案，要請外面那一層存（claude.use('downloads')）；它要一點時間才答得出來，所以一打開就先問。
+// 直接用瀏覽器開檔案的沒有這一層，照一般的下載。兩種都不行的，把整份存檔複製成文字帶走。
+const inClaude=!!(window.claude&&window.claude.use);
+let saver=null;if(inClaude)Promise.resolve().then(()=>window.claude.use('downloads')).then(x=>{saver=x},()=>{});
+async function copyText(text){
+ try{await navigator.clipboard.writeText(text);return true}catch(e){}
+ const el=document.createElement('textarea');el.value=text;el.readOnly=true;el.className='a-offscreen';($('aModal')||document.body).appendChild(el);el.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}el.remove();return ok;
+}
+async function copySave(text,why){
+ if(await copyText(text)){toast((why||'')+'整份存檔複製好了，貼到記事本或傳給自己留著');return}
+ dialog('把這一段字留下來',note((why||'')+'長按下面的字，全選、複製，貼到記事本或傳給自己。')+'<textarea id="aCopy" readonly rows="6"></textarea>');$('aCopy').value=text;$('aCopy').select();
+}
+async function saveFile(name,text){
+ if(!inClaude){const el=document.createElement('a');el.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));el.download=name;el.click();setTimeout(()=>URL.revokeObjectURL(el.href),5000);return}
+ if(!saver)return copySave(text,'這裡不能存成檔案。');
+ try{await saver.save({filename:name,data:text});toast('匯出了')}
+ catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='rate_limited')return toast('上一個還沒存完，等一下再按');return copySave(text,'這裡不能存成檔案。')}
+}
 function storage(){
  if(A.mode())throw Error('示範和練習不存檔');
  const key=C.KEY,prev=key+'-previous',before=key+'-before-import';
  const raw=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
  const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}${!C.io.saveError&&C.io.loadIssue.detail?`<small>${E('讀到的錯誤：'+C.io.loadIssue.detail)}</small>`:''}</p>`:'')+
- `<div class="a-suite">${A.isBlank()&&C.io.loadIssue?'':btn('export','匯出現在的資料','save','solid')}<label class="ab line pickfile">${I('file')}匯入存檔（v9、v10）<input type="file" accept=".json,.txt" id="aFile"></label>${raw(before)?btn('undoImport','拿回匯入以前的那一份','time','line'):''}${raw(prev)?btn('previous','拿回上一次存的','time','line'):''}${raw('arrive-v9')?btn('legacy','重新從舊版（v9）帶過來','back','line'):''}${raw(key)&&C.io.loadIssue?btn('raw','匯出讀不出來的原檔','file','line'):''}</div>`+note('匯入的是存檔，不是網頁檔。匯入以前，現在這一份會先備份起來。舊版的那一份只讀不改。'));
+ `<div class="a-suite">${A.isBlank()&&C.io.loadIssue?'':btn('export','匯出現在的資料','save','solid')+btn('copy','複製成文字','copy','line')}<label class="ab line pickfile">${I('file')}匯入存檔（v9、v10）<input type="file" accept=".json,.txt" id="aFile"></label>${btn('paste','貼上存檔文字','edit','line')}${raw(before)?btn('undoImport','拿回匯入以前的那一份','time','line'):''}${raw(prev)?btn('previous','拿回上一次存的','time','line'):''}${raw('arrive-v9')?btn('legacy','重新從舊版（v9）帶過來','back','line'):''}${raw(key)&&C.io.loadIssue?btn('raw','匯出讀不出來的原檔','file','line'):''}</div>`+note('匯入的是存檔，不是網頁檔。匯入以前，現在這一份會先備份起來。舊版的那一份只讀不改。'));
  function ask(data){
    const copy=C.readCopy(data),now=raw(key);
    if(copy.preview)throw Error('示範的資料不能匯入');
    if(C.io.unavailable){dialog('匯入到這一頁？',note('這個瀏覽器不能存檔。匯入會換掉這一頁的資料，離開以前記得匯出。'),'匯入',()=>{A.install(copy);toast('匯入了，離開以前記得匯出')});return}
    dialog('換成這一份？',note('裡面是'+quote(copy.roles[copy.me]?.name||'還沒建立角色')+'，'+copy.goals.length+' 個目標、'+copy.dockings.length+' 筆對接紀錄。現在這一份會先備份，按「拿回匯入以前的那一份」就能換回來。'),'換成這一份',()=>{
     if(now){try{localStorage.setItem(before,now)}catch(e){throw Error('空間不夠先備份，請先按「匯出現在的資料」，再清掉瀏覽器裡別的東西')}}
-    C.restore(copy,now);location.reload()});
+    C.restore(copy,now);A.install(copy);toast('換成這一份了')});
  }
  $('aFile').onchange=async e=>{try{if(e.target.files[0])ask(await e.target.files[0].text())}catch(x){error(x.message)}};
  d.onAct=a=>{
-  if(a==='export'||a==='raw'){const blob=new Blob([a==='raw'?raw(key):JSON.stringify(S())],{type:'application/json'}),el=document.createElement('a');el.href=URL.createObjectURL(blob);el.download='到達那微秒_'+(a==='raw'?'原檔.txt':'v10_'+C.dayLabel(C.dayNum(T()))+'.json');el.click();setTimeout(()=>URL.revokeObjectURL(el.href),5000);return true}
+  if(a==='export'){saveFile('到達那微秒_v10_'+C.dayLabel(C.dayNum(T()))+'.json',JSON.stringify(S()));return true}
+  if(a==='raw'){saveFile('到達那微秒_原檔.txt',raw(key));return true}
+  if(a==='copy'){copySave(JSON.stringify(S()));return true}
+  if(a==='paste'){dialog('貼上存檔文字',note('把以前複製起來的那一段字整段貼進來。換成它以前會先給你看裡面是誰。')+'<textarea id="aPaste" rows="5" aria-label="存檔文字"></textarea>','看看裡面',()=>{const t=$('aPaste').value.trim();if(!t)throw Error('還沒貼上');ask(t)});return true}
   const from={previous:prev,legacy:'arrive-v9',undoImport:before}[a];if(from){ask(raw(from));return true}
  };
 }
