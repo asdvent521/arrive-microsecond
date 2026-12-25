@@ -1973,7 +1973,8 @@ ok('舊存檔裡的示範角色（第 12 輪；2026-12-18）：照新的示範�
       rules: { uses: [], conditions: v.rules.conditions.map(function (k) { return { field: k.field, op: k.op, value: k.value }; }), village: v.rules.village }, resources: res, tag: { mode: 'auto', item: null, show: 'cat' } }] };
   };
   var me = { serial: J1, name: '小明', contact: '', slots: [], stock: { m1: { avail: 2, reserved: 0 }, m0: { avail: 4, reserved: 1 } }, world: C.defaultWorld(J1), born: day0, versions: [{ id: 'vme', fromDay: day0, dailyPoints: 2000, rules: { uses: [], conditions: [], village: '' }, resources: [{ id: 'm1', name: '修腳踏車', price: 80, keepDays: null }, { id: 'm0', name: '空的', price: 0, keepDays: null }], tag: { mode: 'auto', item: null, show: 'cat' } }] };
-  var old = { v: 9, me: 0, roles: [me].concat(f.roles.map(down)),
+  var gs = blank(); addGuide(gs);
+  var old = { v: 9, me: 0, roles: [me].concat(f.roles.map(down), [down(C.roleOf(gs, C.GUIDE))]),
     holds: [{ id: 'hT', issuer: C.GUIDE, holder: J1, resource: 'r4e', name: '空的', kind: '', price: 0, docking: 'dT', atUs: at, untilDay: null, status: 'held' }],
     dockings: [{ id: 'dT', slot: 'slT', atUs: at, a: C.GUIDE, b: J1, tutorial: true, how: '兩方都通', ok: true, traded: true, reason: null, gaveA: 0, gaveB: 0, itemsA: [{ id: 'r4e', name: '空的', kind: '', price: 0, keepDays: null }], itemsB: [{ id: 'm0', name: '空的', kind: '', price: 0, keepDays: null }], ruleUs: at }],
     redeems: [], acceptances: [], records: [], notices: [], tutorial: { step: 'done' } };
@@ -1987,7 +1988,7 @@ ok('舊存檔裡的示範角色（第 12 輪；2026-12-18）：照新的示範�
     vf.resources.forEach(function (x) { var y = C.resourceOf(vm, x.id); assert.deepStrictEqual([y.kind, y.deliver, y.eUse, y.eBring, !!y.needsEnergy, 'price' in y, C.isEmptyItem(y)], [x.kind, x.deliver, x.eUse, x.eBring, false, false, C.isEmptyItem(x)], r.name + ' 的「' + x.name + '」照新的示範資料補上種類和能量'); });
     assert.strictEqual(C.dailyMax(m, T0), C.dailyMax(r, T0));
   });
-  assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄', '舊存檔的示範第一個角色：能量模式關著（2026-12-14）'); assert.strictEqual(C.bgOf(st, J2 + '-2', T0), '瓦斯・鍋'); assert.strictEqual(cv(C.charOf(st, J2 + '-2').char, T0).resources[0].id, E, '補上的第二個角色也有固定的「空的」');
+  assert.ok(!C.roleOf(st, C.GUIDE), '沒有跟他約好還沒到的：引路人拿掉了'); assert.strictEqual(C.nameWith(st, C.GUIDE, T0), '引路人', '以前的紀錄還寫得出他是誰'); assert.strictEqual(C.nameWith(st, J2, T0), '阿澄', '舊存檔的示範第一個角色：能量模式關著（2026-12-14）'); assert.strictEqual(C.bgOf(st, J2 + '-2', T0), '瓦斯・鍋'); assert.strictEqual(cv(C.charOf(st, J2 + '-2').char, T0).resources[0].id, E, '補上的第二個角色也有固定的「空的」');
   assert.strictEqual(st.acceptances, undefined, '接受過的規則不留');
   var vme = C.version(C.firstChar(C.roleOf(st, J1)), T0); assert.ok(C.resourceOf(vme, 'm1').needsEnergy, '玩家自己沒寫能量的東西不補，照樣標要寫能量'); assert.deepStrictEqual(vme.resources.map(function (x) { return x.id; }), [E, 'm1'], '玩家舊的「空的」也併成固定那一行'); assert.strictEqual(vme.rules.problem, C.PROBLEM_DEFAULT); assert.strictEqual(vme.bg, '腳踏車機車', '玩家的生產背景照舊：用原本算出來的括弧字（修腳踏車的小類）');
   var dT = st.dockings[0], hT = st.holds[0]; assert.ok(dT.itemsA[0].empty && dT.itemsB[0].empty && dT.gaveA === 0 && dT.gaveB === 0, '舊紀錄裡 0 點、沒種類、沒寫交的就是空的'); assert.ok(hT.status === 'redeemed' && hT.empty, '教學那一筆收到的空的：當作結束');
@@ -1995,6 +1996,7 @@ ok('舊存檔裡的示範角色（第 12 輪；2026-12-18）：照新的示範�
   assert.ok(C.save(st)); var st2 = C.load();
   assert.strictEqual(st2.holds[0].empty, true, '存回去再讀：空的記號還在'); assert.strictEqual(C.nameWith(st2, C.GUIDE, T0), '引路人'); assert.strictEqual(C.version(C.firstChar(C.roleOf(st2, J2)), T0).resources.filter(function (x) { return C.isEmptyItem(x); }).length, 1, '不會再多一行'); assert.strictEqual(C.charsOf(C.roleOf(st2, J2)).length, 2, '第二個角色不會再補一次');
   // 序號一樣、名字不一樣（不是示範角色）：不補
+  delete store['arrive-v10'];   // 只留舊存檔，下面兩次都從它帶過來
   var other = down(f.roles[0]); other.name = '路人甲'; store['arrive-v9'] = JSON.stringify({ v: 9, me: 0, roles: [other], holds: [], dockings: [], redeems: [], acceptances: [], records: [], notices: [], tutorial: { step: 'done' } });
   var st3 = C.load(), v3 = C.version(C.firstChar(st3.roles[0]), T0); assert.ok(C.resourceOf(v3, 'r2a').needsEnergy && C.resourceOf(v3, 'r2a').kind === '' && v3.rules.problem === C.PROBLEM_DEFAULT && C.charsOf(st3.roles[0]).length === 1, '名字對不上就當一般人，照舊存檔的規矩');
   // 沒有能量源的舊角色（括弧關掉的）：能量模式算關著，沒寫能量的東西不標、照樣選得到

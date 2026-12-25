@@ -2268,7 +2268,7 @@ var CORE = (function () {
     if (last && last.status === 'pending') bad(last.from === me ? '上一份他還沒回；想改送別樣，先收回' : '他送你的那一份還沒回，先收下或不用了');
     if (last && last.to !== me) bad('要輪流：等他回送');
     var myRole = d.a === me ? d.ra : d.rb, mx = myRole ? charOf(state, myRole) : null; if (!mx) bad('這一筆你用的角色已經收掉了');
-    var x = resourceOf(version(mx.char, atUs), f.item); if (!x) bad('從這一筆你用的那個角色的資源表挑一樣'); if (isEmptyItem(x)) bad('「空的」不能送'); if (x.needsEnergy) bad('這一樣還沒寫能量，不能送');
+    var x = resourceOf(version(mx.char, atUs), f.item); if (!x) bad('從這一筆你用的那個角色的資源表挑一樣'); if (isEmptyItem(x)) bad('「空的」不能送'); if (x.needsEnergy) bad('這一樣還沒寫能量，不能送'); if (x.kind === 'info') bad('「' + x.name + '」是以前寫的訊息，只留著看，換一樣別的');
     var because = null;
     if (!last) { var got = (d.a === me ? d.itemsB : d.itemsA).filter(function (it) { return !it.empty; }); if (!got.length) bad('這一筆你只收到「空的」，等他先送'); var hit = got.find(function (it) { return it.id === f.because; }) || (got.length === 1 && f.because == null ? got[0] : null); if (!hit) bad('選一下是因為這一筆的哪一樣'); because = hit.name; }
     var v = { id: newId('fv'), docking: d.id, from: me, to: other, fromRole: myRole, toRole: (d.a === me ? d.rb : d.ra) || null, item: x.id, name: x.name, kind: x.kind || '', because: because, atUs: atUs, status: 'pending', doneAt: null, hold: null, fail: null };
@@ -2288,6 +2288,7 @@ var CORE = (function () {
     else {
       var fv = version(fx.char, atUs), x = resourceOf(fv, v.item);
       if (!x || x.needsEnergy || isEmptyItem(x)) why = '「' + v.name + '」已經不在他的資源表上了';
+      else if (!sameName(x.name, v.name)) why = '他把「' + v.name + '」改成「' + x.name + '」了，請他收回重新送';
       else if (remainingToday(state, giver, atUs) < 1) why = giver.name + ' 今天已經給滿了，改天再收';
       else if (stockOf(fx.char, v.item).avail < 1) why = '「' + x.name + '」現在沒貨，等他補了再收';
     }
