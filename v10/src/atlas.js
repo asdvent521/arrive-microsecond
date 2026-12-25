@@ -246,7 +246,7 @@ function storage(){
  if(A.mode())throw Error('示範和練習不存檔');
  const key=C.KEY,prev=key+'-previous',before=key+'-before-import';
  const raw=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
- const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}</p>`:'')+
+ const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}${!C.io.saveError&&C.io.loadIssue.detail?`<small>${E('讀到的錯誤：'+C.io.loadIssue.detail)}</small>`:''}</p>`:'')+
  `<div class="a-suite">${A.isBlank()&&C.io.loadIssue?'':btn('export','匯出現在的資料','save','solid')}<label class="ab line pickfile">${I('file')}匯入存檔（v9、v10）<input type="file" accept=".json,.txt" id="aFile"></label>${raw(before)?btn('undoImport','拿回匯入以前的那一份','time','line'):''}${raw(prev)?btn('previous','拿回上一次存的','time','line'):''}${raw('arrive-v9')?btn('legacy','重新從舊版（v9）帶過來','back','line'):''}${raw(key)&&C.io.loadIssue?btn('raw','匯出讀不出來的原檔','file','line'):''}</div>`+note('匯入的是存檔，不是網頁檔。匯入以前，現在這一份會先備份起來。舊版的那一份只讀不改。'));
  function ask(data){
    const copy=C.readCopy(data),now=raw(key);
@@ -332,7 +332,7 @@ const NAV=[['log','事件簿','log'],['cal','日曆','cal'],['res','資源表','
 const MODES=[['goals','目標組件','nodes'],['items','所有資源','grid'],['network','交換網絡','swap']];
 function tabsHtml(){const own=self();return `<div class="a-tabs" role="group" aria-label="看哪一頁">${MODES.filter(([m])=>m==='goals'?own||mapData&&mapData.goals.length:m==='items'||own).map(([m,label,k])=>btn('mode',label,k,mode===m?'chosen':'',m,'',` aria-pressed="${mode===m}"`)).join('')}</div>`}
 function goalTools(){
- const D=mapData,own=self(),g=D.v&&D.v.g;if(mode==='items')return `<form id="aFilter"><input id="aQ" value="${E(filter)}" placeholder="找資源" aria-label="在圖上找"><button aria-label="找">${I('find',16)}</button></form>${filter?btn('clear','','close','square','','清掉'):''}${own?btn('addRes','加資源','add','textonly'):''}`;
+ const D=mapData,own=self(),g=D.v&&D.v.g;if(mode==='items')return `<form id="aFilter"><input id="aQ" value="${E(filter)}" placeholder="找資源" aria-label="在圖上找"><button aria-label="找">${I('find',16)}</button></form>${filter?btn('clear','','close','square','','清掉'):''}${own?(short()&&!D.goals.length?btn('new','新增目標','add','solid'):'')+btn('addRes','加資源','add','textonly'):''}`;
  if(mode!=='goals')return '';
  return (D.goals.length>1?`<label><span>目標</span><select id="graphGoal" aria-label="選哪一個目標">${D.goals.map(x=>o(x.id,x.name+(x.done?'（做好了）':''),D.v.id)).join('')}</select></label>`:'')+(own&&g&&!g.done?btn('edit','編輯','edit','textonly'):'');
 }
@@ -562,7 +562,7 @@ function render(reset=false){
  if(A.view().name!=='house')return;
  if(!A.roleOf(serial)||!getRole()){serial=M().serial;roleId=mine()?.id;}
  const isShort=short();root.classList.toggle('short',isShort);document.body.classList.toggle('wideMap',full);
- if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒</h2><p class="a-note">${E(C.io.loadIssue?C.io.loadIssue.message:'')}</p>${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
+ if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒</h2>${C.io.loadIssue?note('原本的資料先匯出來留著，再決定要匯入備份，還是重新開始。'):''}${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
  if(!viewable()){
   mapData=null;const p=A.roleOf(serial);root.innerHTML=heading(isShort)+`<div class="a-private">${I('lock',36)}<h2>看不到${E(p.name)}的圖</h2>${note(C.houseClosed(S(),p,M().serial)?'他的資源圖只給鄰居看。':'照他的展示和家規開放。')}${btn('visit','看他的家規','arrow','solid',serial)}</div>`;return;
  }

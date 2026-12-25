@@ -217,7 +217,7 @@ button.box{cursor:pointer}
 .whiteflash{position:fixed;top:0;bottom:0;left:0;right:0;pointer-events:none;background:#fff;opacity:0;z-index:60}
 .whiteflash.go{animation:whiteflash .9s ease-out forwards}
 @keyframes whiteflash{0%{opacity:1}100%{opacity:0}}
-/* 日曆紙：一格一天；底色照磚（成交越多越亮）、沒成錯過小記號、還約著虛線框、蓋布、今天紅框、創角色以前空著 */
+/* 日曆紙：一格一天；成交越多顏色越深、沒成錯過小記號、還約著虛線框、蓋布、今天紅框、創角色以前空著 */
 .page .fields .tot{font-size:calc(var(--mm)*3.3);color:var(--muted)}
 .page .calp th{text-align:center;font-size:calc(var(--mm)*3.6);padding:calc(var(--mm)*1.2) 0}
 .page .calp td{vertical-align:top;position:relative;padding:calc(var(--mm)*1) calc(var(--mm)*1.2);font-family:var(--serif);color:var(--ink);overflow:hidden}
@@ -230,7 +230,7 @@ button.box{cursor:pointer}
 .page .calp td.none .dn{color:#BBB;border-color:#DDD}
 .page .calp .ev{margin-top:calc(var(--mm)*.8);font-family:var(--hand);color:var(--pen);font-size:calc(var(--mm)*2.9);line-height:1.3}
 .page .calp .more{font-size:calc(var(--mm)*2.5);color:#777;margin-top:calc(var(--mm)*.4)}
-/* 磚：灰白（沒成交）、彩色（跟人換）；顏色越深成交越多；不分亮暗（2026-11-20） */
+/* 一格的顏色：灰白（沒成交）、彩色（跟人換）；顏色越深成交越多 */
 .page .calp td.empty,.page .calp td.day{background:#ECE9E1}
 .page .calp td.lv1{background:#D9C27E}.page .calp td.lv2{background:#C8A64E}.page .calp td.lv3{background:#AE8A2C}
 .page .calp td.lv1::after,.page .calp td.lv2::after,.page .calp td.lv3::after{border-right-color:var(--pen)}
@@ -581,6 +581,7 @@ body.dialog-open,body.wideMap{overflow:hidden}
 .a-eco{background:#f5f8f6;border:1px solid #e0e8e4;border-radius:12px;padding:4px 14px;margin:4px 0 12px}
 .a-content textarea{display:block;width:100%;min-height:64px;margin-top:5px;border:1px solid #d6e0dd;border-radius:9px;padding:8px 10px;font:inherit;font-weight:400}
 .atlas .a-note.warn{color:#983321}
+.atlas .a-note.warn small{display:block;opacity:.8}
 .a-net.page{--mm:3.7px;display:block;min-height:0;box-shadow:none;border:1px solid var(--bd);border-radius:18px;background:#fff;padding:16px;font-family:inherit}
 /* 橫放的手機：最上面兩排縮成一排，圖用剩下的高度，目標在左邊 */
 .atlas.short{min-height:0!important}
@@ -3270,8 +3271,8 @@ var CORE = (function () {
   // 門牌一句話、整間屋給誰看、新的一筆預設：馬上生效
   function setHouse(state, serial, fields) {
     var r = need(state, serial), h = houseOf(r), f = fields || {};
-    Object.keys(f).forEach(function (k) { if (['sign', 'visibility', 'defaultVis'].indexOf(k) < 0) bad('只能改門牌、整間屋給誰看、新的一筆預設'); });
-    if (f.visibility != null && ['public', 'neighbors'].indexOf(f.visibility) < 0) bad('整間屋只能公開或只給鄰居看');
+    Object.keys(f).forEach(function (k) { if (['sign', 'visibility', 'defaultVis'].indexOf(k) < 0) bad('只能改自我介紹、資源圖給誰看、新的一筆預設'); });
+    if (f.visibility != null && ['public', 'neighbors'].indexOf(f.visibility) < 0) bad('資源圖只能公開或只給鄰居看');
     if (f.defaultVis != null && !VIS_LEVELS[f.defaultVis]) bad('新的一筆預設只能是公開、只給鄰居看或全藏');
     if (f.sign != null && String(f.sign).length > SIGN_MAX) bad('門牌一句話要在 ' + SIGN_MAX + ' 字以內');
     if (f.sign != null) h.sign = String(f.sign);
@@ -3336,7 +3337,7 @@ var CORE = (function () {
   var VILLAGE_CELL = PLOT_MAX + 4, NEAR = 2;
   function villagesOf(state) { return state.villages || (state.villages = []); }
   function villageOf(state, serial) { return villagesOf(state).find(function (v) { return v.members.some(function (m) { return m.serial === serial; }); }) || null; }
-  function villageById(state, id) { var v = villagesOf(state).find(function (x) { return x.id === id; }); if (!v) bad('沒有這個村子'); return v; }
+  function villageById(state, id) { var v = villagesOf(state).find(function (x) { return x.id === id; }); if (!v) bad('這一群鄰居已經散了'); return v; }
   function memberOf(v, serial) { return v.members.find(function (m) { return m.serial === serial; }) || null; }
   // 鄰居：住同一個村子（真的住進去了，不是待同意的），不照距離算
   function isNeighbor(state, a, b) { if (!a || !b || a === b) return false; var v = villageOf(state, a); return !!v && !v.proposed && !!memberOf(v, b); }
@@ -3369,7 +3370,7 @@ var CORE = (function () {
   // 邀他當鄰居：我在村子裡就是邀他搬進來（還要村裡每個人同意）；我沒村子就是開一個新村子（他同意就成）
   function inviteNeighbor(state, me, other, now) {
     now = now || nowUs(); need(state, me); need(state, other); if (me === other) bad('不能邀自己');
-    if (villageOf(state, other)) bad(nameOf(state, other) + ' 已經住在村子裡了');
+    if (villageOf(state, other)) bad(nameOf(state, other) + ' 已經有鄰居了，改用申請');
     var v = villageOf(state, me);
     if (!v) { v = { id: newId('vg'), proposed: true, members: [{ serial: me, pos: [0, 0], rot: 0 }], pending: [], atUs: now }; villagesOf(state).push(v); }
     if (v.pending.some(function (p) { return p.kind === 'join' && p.who === other; })) bad('已經邀過了，等他同意');
@@ -3378,8 +3379,8 @@ var CORE = (function () {
   }
   // 申請搬去他那個村子：村裡每一個人都同意，才能加入搬進去
   function applyVillage(state, me, other, now) {
-    now = now || nowUs(); need(state, me); var v = villageOf(state, other); if (!v || v.proposed) bad(nameOf(state, other) + ' 沒有住在村子裡');
-    if (villageOf(state, me)) bad('一個人只住一個村子，先搬走');
+    now = now || nowUs(); need(state, me); var v = villageOf(state, other); if (!v || v.proposed) bad(nameOf(state, other) + ' 還沒有鄰居，改用邀請');
+    if (villageOf(state, me)) bad('先離開現在的鄰居才能換');
     if (v.pending.some(function (p) { return p.kind === 'join' && p.who === me; })) bad('已經申請過了，等大家同意');
     var p = { id: newId('pv'), kind: 'join', who: me, by: me, approvals: [], atUs: now };
     v.pending.push(p); return p;
@@ -3388,7 +3389,7 @@ var CORE = (function () {
   // 誰還沒同意（搬進來：村裡每個人；請人搬走：除了他以外的每個人）
   function waitingFor(v, p) { return v.members.filter(function (m) { return m.serial !== p.who && p.approvals.indexOf(m.serial) < 0; }).map(function (m) { return m.serial; }); }
   function approveVillage(state, me, vid, pid) {
-    var v = villageById(state, vid), p = pendingOf(v, pid); if (!memberOf(v, me)) bad('你不住在這個村子');
+    var v = villageById(state, vid), p = pendingOf(v, pid); if (!memberOf(v, me)) bad('你不是他們的鄰居');
     if (p.who === me) bad('自己不用同意自己'); if (p.approvals.indexOf(me) < 0) p.approvals.push(me);
     if (p.kind === 'expel' && !waitingFor(v, p).length) { dropMember(state, v, p.who, '被請走'); return { done: true }; }
     return { done: false, waiting: waitingFor(v, p) };
@@ -3403,15 +3404,15 @@ var CORE = (function () {
   function joinVillage(state, me, vid, pid, pos, rot, now) {
     now = now || nowUs(); var v = villageById(state, vid), p = pendingOf(v, pid); if (p.kind !== 'join' || p.who !== me) bad('這不是你的');
     var w = waitingFor(v, p); if (w.length) bad('還有人沒同意：' + w.map(function (x) { return nameOf(state, x); }).join('、'));
-    if (villageOf(state, me)) bad('一個人只住一個村子，先搬走');
+    if (villageOf(state, me)) bad('先離開現在的鄰居才能換');
     if (!pos) { pos = suggestedSpot(state, vid) || freeSpots(state, vid)[0]; rot = 0; }
     var pr = spotProblem(v, pos, rot, null); if (pr) bad(pr);
     v.members.push({ serial: me, pos: [pos[0], pos[1]], rot: cleanRot(rot) }); v.pending = v.pending.filter(function (x) { return x !== p; }); delete v.proposed; unvacate(v, pos);
-    state.records.push({ kind: 'village', at: now, serial: me, text: abbrev(me) + ' ' + nameOf(state, me) + ' 搬進了村子' });
+    state.records.push({ kind: 'village', at: now, serial: me, text: abbrev(me) + ' ' + nameOf(state, me) + ' 加入了鄰居' });
     return v;
   }
   function moveHouse(state, me, pos, rot) {
-    var v = villageOf(state, me); if (!v || v.proposed) bad('你沒有住在村子裡');
+    var v = villageOf(state, me); if (!v || v.proposed) bad('你還沒有鄰居');
     var pr = spotProblem(v, pos, rot, me); if (pr) bad(pr);
     var m = memberOf(v, me), old = { pos: m.pos.slice(), rot: m.rot }; m.pos = [pos[0], pos[1]]; m.rot = cleanRot(rot);
     unvacate(v, pos); if (old.pos[0] !== pos[0] || old.pos[1] !== pos[1]) vacate(v, old.pos);   // 換過去的那塊不再算空地；原本那塊空出來
@@ -3432,14 +3433,14 @@ var CORE = (function () {
     var gone = memberOf(v, serial);
     v.members = v.members.filter(function (m) { return m.serial !== serial; }); if (gone) vacate(v, gone.pos); v.pending = v.pending.filter(function (p) { return p.who !== serial && p.by !== serial; });
     v.pending.forEach(function (p) { p.approvals = p.approvals.filter(function (x) { return x !== serial; }); });
-    state.records.push({ kind: 'village', at: nowUs(), serial: serial, text: abbrev(serial) + ' ' + nameOf(state, serial) + ' ' + (why || '搬走了') });
+    state.records.push({ kind: 'village', at: nowUs(), serial: serial, text: abbrev(serial) + ' ' + nameOf(state, serial) + ' ' + (why || '離開了鄰居') });
     if (v.members.length <= 1) state.villages = villagesOf(state).filter(function (x) { return x !== v; });   // 剩一個人，村子就散了
   }
   // 搬走：隨時可以，不用誰同意
-  function leaveVillage(state, me) { var v = villageOf(state, me); if (!v) bad('你沒有住在村子裡'); dropMember(state, v, me, '搬走了'); }
+  function leaveVillage(state, me) { var v = villageOf(state, me); if (!v) bad('你還沒有鄰居'); dropMember(state, v, me, '搬走了'); }
   // 請一個人搬走：村裡其他人都同意才算（發起的人算已經同意）
   function askLeave(state, me, other, now) {
-    now = now || nowUs(); var v = villageOf(state, me); if (!v || v.proposed) bad('你沒有住在村子裡'); if (!memberOf(v, other)) bad(nameOf(state, other) + ' 不住在這個村子'); if (me === other) bad('自己走就好，不用請');
+    now = now || nowUs(); var v = villageOf(state, me); if (!v || v.proposed) bad('你還沒有鄰居'); if (!memberOf(v, other)) bad(nameOf(state, other) + ' 不是你的鄰居'); if (me === other) bad('自己走就好，不用請');
     var p = v.pending.find(function (x) { return x.kind === 'expel' && x.who === other; });
     if (!p) { p = { id: newId('pv'), kind: 'expel', who: other, by: me, approvals: [], atUs: now }; v.pending.push(p); }
     return approveVillage(state, me, v.id, p.id);
@@ -3974,8 +3975,8 @@ var CORE = (function () {
       st=raw||legacy?readCopy(raw||legacy):fresh(opts);
       if(legacy)io.imported=true;
     }catch(e){
-      io.loadIssue={message:'存檔讀不出來，原本的資料還在、沒有動。先到「更多」的「存檔」把它匯出來，或匯入備份。（'+e.message+'）',backup:null};
-      try{var bk=localStorage.getItem(ROLL); if(bk){st=readCopy(bk);io.loadIssue.backup=ROLL;io.loadIssue.message='存檔讀不出來，先用上一次的備份打開；原本的資料還在、沒有動。先到「更多」的「存檔」把它匯出來，再按復原。';}}catch(ignore){}
+      io.loadIssue={message:'存檔讀不出來，原本的資料還在、沒有動。先按「存檔」把它匯出來，或匯入備份。',detail:e.message,backup:null};
+      try{var bk=localStorage.getItem(ROLL); if(bk){st=readCopy(bk);io.loadIssue.backup=ROLL;io.loadIssue.message='存檔讀不出來，先用上一次的備份打開；原本的資料還在、沒有動。先按「存檔」把它匯出來，再按復原。';}}catch(ignore){}
       if(!raw&&!legacy&&!st&&e.name==='SecurityError'){io.unavailable=true;io.loadIssue=null;}
       io.blocked=true;
       if(!st)st=fresh(opts);
@@ -4516,6 +4517,8 @@ var APP = (function () {
   function emit(name, a, b) { (handlers[name] || []).forEach(function (fn) { fn(a, b); }); }
   // 存檔：小的馬上存；大的（壓縮要時間）等手停下來再存，離開頁面時一定存。存不進去就跳提示
   var saveTimer = null, saveFailed = false;
+  // 從 v9、v8 帶過來的，一打開就存成自己的一份
+  if (CORE.io.imported) CORE.save(state);
   function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     var ok = CORE.save(state);
@@ -4579,7 +4582,7 @@ var APP = (function () {
     var res = CORE.judge(state, t); if (res.length) dirty = true;
     if (CORE.expire(state, t)) dirty = true;
     if (CORE.retireGuide(state)) dirty = true;   // 舊存檔的引路人：約好的做完就從公告欄拿掉
-    if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 每個月第一天換日：每間屋的日曆長一塊
+    if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 房子的資料留著不顯示，日曆方塊每個月照長，之後要拿回來用才接得上
     if (CORE.runStandings(state, t)) dirty = true;   // 固定約：換日補到今天，一天一筆
     if (dirty) changed();
     if (res.length) {
@@ -4637,7 +4640,7 @@ var KIT = (function () {
     return '<section class="page' + (grow ? ' grow' : '') + '" data-sheet="' + key + '"><header><div><h1>' + esc(title) + '</h1></div><div class="sub">' + sub + '</div></header>' + (fields ? '<div class="fields">' + fields + '</div>' : '') + body + (foot ? '<p class="foot">' + foot + '</p>' : '') + '</section>';
   }
 
-  /* ---------- 日曆紙：一個月一張 A4 橫式，一格一天；底色、小記號、虛線框、蓋布照資源圖的磚（同一份 viewHouse），一格裡寫那天的見面 ---------- */
+  /* ---------- 日曆紙：一個月一張 A4 橫式，一格一天；底色、小記號、虛線框、蓋布照 viewHouse 那一份，一格裡寫那天的見面 ---------- */
   function cellCls(b) {
     if (!b) return 'none';
     var c = [];
@@ -4675,18 +4678,18 @@ var KIT = (function () {
     var sub = '<button type="button" class="mini o" data-act="calMonth" data-n="-1">‹ 前一個月</button><button type="button" class="mini o" data-act="calMonth" data-n="1">後一個月 ›</button>　一個月一張・一格一天' + (v.closed ? '・<span class="tagp off">只給鄰居看</span>' : '');
     var fields = '<span><span class="ln s">' + y + '</span> 年 <span class="ln s">' + (m + 1) + '</span> 月</span><span>名字 <span class="ln">' + esc(owner ? owner.name : CORE.abbrev(ownerSerial)) + (mine ? '（我）' : '') + '</span></span><span class="tot">這個月成交 <b class="num">' + cnt.traded + '</b> 次・沒成 <b class="num">' + cnt.nodock + '</b> 次・還約著 <b class="num">' + cnt.booked + '</b> 次</span>';
     var body = '<table class="calp" data-y="' + y + '" data-m="' + m + '"><colgroup>' + '<col style="width:14.28%">'.repeat(7) + '</colgroup><thead><tr><th>日</th><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th><th>六</th></tr></thead><tbody>' + trs + '</tbody></table>';
-    var foot = mine ? '<b>一格一天</b>：底色跟資源圖的磚一樣，跟人成交就有顏色、成交越多顏色越深，沒成有小記號，還約著的是虛線框；創角色以前的日子空著，今天紅框。<b>點一格</b>翻到那天的事件簿，還沒到的日子也能點，進去可以開時段。' : '<b>' + esc(owner ? owner.name : '') + ' 的日曆</b>：跟看他的資源圖一樣，他藏起來的那幾筆看不到（蓋布）；點一格看那天。';
+    var foot = mine ? '<b>一格一天</b>：跟人成交就有顏色、成交越多顏色越深，沒成有小記號，還約著的是虛線框；創角色以前的日子空著，今天紅框。<b>點一格</b>：有紀錄的那天看明細，每一筆給誰看在這裡改；沒有紀錄和還沒到的，翻到那天的事件簿，可以開時段。' : '<b>' + esc(owner ? owner.name : '') + ' 的日曆</b>：他藏起來的那幾筆看不到（蓋布）；點一格看那天。';
     return page('cal', '日曆', sub, fields, body, foot);
   }
-  /* ---------- 那天的明細：點一格或點一塊磚 ---------- */
+  /* ---------- 那天的明細：點日曆上的一格。goLog＝多一顆「到那天的事件簿」（自己的日曆才有） ---------- */
   // 一樣東西旁邊那一小行：「空的」寫不用交；能量模式打開的寫大卡；舊紀錄留著的「交：…」照寫；其他的不寫
   function itemsText(items) { return items.length ? items.map(function (it) { var s = it.empty || it.deliver === '不用交' ? '不用交' : it.energy ? it.energy : it.deliver ? '交：' + it.deliver : ''; return it.name + (s ? '（' + s + '）' : '') + (it.state ? '［' + it.state + '］' : ''); }).join('、') : '（沒有）'; }
   function mdOf(dn) { var l = CORE.dayLabel(dn); return +l.slice(5, 7) + '/' + +l.slice(8, 10); }
-  function dayPop(ownerSerial, day, onChange) {
+  function dayPop(ownerSerial, day, onChange, goLog) {
     var me = APP.me().serial, viewer = APP.isBlank() ? null : me, d = CORE.dayDetail(APP.state(), ownerSerial, viewer, day, APP.now());
     var owner = APP.roleOf(ownerSerial);
-    if (d.closed) { pop('只給鄰居看', '這一間只給鄰居看，點不開。'); return; }
-    var mine = ownerSerial === me, who = mine ? '我' : d.owner.name;   // 看別人的屋：寫屋主的名字，不寫「我」
+    if (d.closed) { pop('只給鄰居看', '他的紀錄只給鄰居看，點不開。'); return; }
+    var mine = ownerSerial === me, who = mine ? '我' : d.owner.name;   // 看別人的：寫他的名字，不寫「我」
     var rows = d.entries.map(function (e) {
       var head = '<div class="ent-h"><b class="num">' + esc(e.time) + '</b> 跟 <button type="button" class="lk" data-goserial="' + esc(e.other.serial) + '"' + (e.other.gone ? ' disabled' : '') + '>' + esc(CORE.abbrev(e.other.serial)) + '</button> ' + esc(e.other.name) + (e.other.gone ? '（不玩了）' : '') + ' ' + tagFor(e) + (e.tutorial ? ' <span class="tag off">教學</span>' : '') + (e.together ? ' <span class="tag wait">一起成交</span>' : '') + '</div>';
       // 誰約的（只是紀錄）、兩邊照哪一版規則（按好那一刻那一版）、這一筆下面的人情鏈
@@ -4704,8 +4707,8 @@ var KIT = (function () {
     }).join('');
     var covered = d.covered ? '<div class="small muted ent">還有 ' + d.covered + ' 筆蓋著</div>' : '';
     var rules = '<details class="small"><summary>那天生效的規則表和資源表</summary><div>出問題怎麼辦：' + esc(d.rules.problem || '（沒寫）') + '</div><div>家規：' + esc(d.rules.village || '（沒有）') + '</div>' + (d.rules.cond ? '<div>對接條件：' + esc(d.rules.conditions.join('；') || '打開了，還沒寫') + '</div>' : '') + '<div>資源：' + esc(d.resources.map(function (x) { var s = [x.deliver, x.energy].filter(Boolean).join('・'); return x.name + (s ? '（' + s + '）' : ''); }).join('、') || '（沒有）') + '</div></details>';
-    pop((owner ? owner.name + ' ' : '') + d.label, { html: (rows || (d.covered ? '' : '<div class="small muted">這一天沒有紀錄。</div>')) + covered + rules }, [{ label: '好', pri: true }]);
-    $('popBody').querySelectorAll('[data-vis]').forEach(function (sel) { sel.onchange = function () { var r = APP.run(function () { CORE.setVis(APP.state(), me, sel.dataset.vis, sel.value); }); if (!r.ok) alertMsg(r.msg); dayPop(ownerSerial, day, onChange); if (onChange) onChange(); }; });
+    pop((owner ? owner.name + ' ' : '') + d.label, { html: (rows || (d.covered ? '' : '<div class="small muted">這一天沒有紀錄。</div>')) + covered + rules }, (goLog ? [{ label: '到那天的事件簿', fn: goLog }] : []).concat([{ label: '好', pri: true }]));
+    $('popBody').querySelectorAll('[data-vis]').forEach(function (sel) { sel.onchange = function () { var r = APP.run(function () { CORE.setVis(APP.state(), me, sel.dataset.vis, sel.value); }); if (!r.ok) alertMsg(r.msg); dayPop(ownerSerial, day, onChange, goLog); if (onChange) onChange(); }; });
     $('popBody').querySelectorAll('[data-goserial]').forEach(function (b) { b.onclick = function () { close(); APP.goTable(b.dataset.goserial, 'res', 'link'); }; });
   }
   function tagFor(e) { var cls = { traded: '', nodock: 'bad', booked: 'wait' }[e.status]; return '<span class="tag ' + (cls == null ? 'off' : cls) + '">' + esc(e.result) + '</span>'; }
@@ -4971,7 +4974,7 @@ var SHEETS = (function () {
   function ruleStop(kind, id, what) { run(function () { if (kind === 'standing') CORE.stopStanding(S(), me().serial, id); else CORE.deleteGreet(S(), me().serial, id); }, kind === 'standing' ? '固定約停了' : '密鑰刪掉了'); }
   function villageReminders(m) {
     var out = [], go = btn('open', '去看', ' data-s="village"', 'o');
-    CORE.myInvites(S(), m.serial).forEach(function (i) { out.push(i.applied ? (i.ready ? '你申請當 ' + esc(i.members.join('、')) + ' 的鄰居，大家都同意了：加入 ' + go : '你申請當鄰居，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意') : esc(i.byName) + ' 邀你當鄰居' + (i.ready ? '：同意後就能加入村子 ' + go : '，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意')); });
+    CORE.myInvites(S(), m.serial).forEach(function (i) { out.push(i.applied ? (i.ready ? '你申請當 ' + esc(i.members.join('、')) + ' 的鄰居，大家都同意了：加入 ' + go : '你申請當鄰居，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意') : esc(i.byName) + ' 邀你當鄰居' + (i.ready ? '：同意就按「加入」 ' + go : '，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意')); });
     var v = CORE.villageInfo(S(), m.serial);
     if (v && !v.proposed) v.pending.forEach(function (p) { if (!p.mine && !p.approved) out.push((p.kind === 'expel' ? esc(p.byName) + ' 請 ' + esc(p.whoName) + ' 離開' : p.by === p.who ? esc(p.whoName) + ' 申請當鄰居' : esc(p.byName) + ' 邀 ' + esc(p.whoName) + ' 當鄰居') + '：你同意嗎 ' + go); });
     return out;
@@ -4988,7 +4991,7 @@ var SHEETS = (function () {
     CORE.doneByOf(S(), m.serial).forEach(function (n) { out.push('你接在「' + esc(n.doneBy.need) + '」下面的那條：已經有人做到了，你的需要留著 ' + btn('doneAck', '知道了', ' data-id="' + n.id + '"', 'o')); });
     return out;
   }
-  /* ---------- 日曆紙：一個月一張（共用 KIT.calSheet；自己的點一格翻到那天的事件簿，他的點一格看那天） ---------- */
+  /* ---------- 日曆紙：一個月一張（共用 KIT.calSheet；自己的點一格：有紀錄看明細、沒有就翻到那天的事件簿；他的點一格看那天） ---------- */
   function calYM() { if (!UI.cal) { var ym = KIT.ymOf(today()); UI.cal = { y: ym.y, m: ym.m }; } return UI.cal; }
   function calPage() { var r = view(), ym = calYM(), html = KIT.calSheet(r.serial, APP.isBlank() ? null : me().serial, ym.y, ym.m); return mine() ? html : html.replace('<div class="sub">', '<div class="sub">' + btn('visit', '‹ 他的資源表', ' data-id="' + r.serial + '"', 'o') + '　'); }
   function calMonth(n) { var ym = calYM(), d = new Date(ym.y, ym.m + n, 1); UI.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); }
@@ -5350,7 +5353,7 @@ var SHEETS = (function () {
   // 交換網絡裡的鈕：點一個人只換小卡，其他的先回到紙那邊
   function netAct(b, redraw) {
     var a = b.dataset.act; if (a === 'mapPick') { UI.mapSel = UI.mapSel === b.dataset.id ? null : b.dataset.id; redraw(); return; } if (a === 'mapMore') { ACT.mapMore(); return; }
-    var d = Object.assign({}, b.dataset); APP.goTable(null, 'log'); if (ACT[a]) ACT[a]({ dataset: d });
+    var d = Object.assign({}, b.dataset); UI.mapSel = null; APP.goTable(null, 'log'); if (ACT[a]) ACT[a]({ dataset: d });
   }
   // 位置：畫面量好容器的寬，中間是你，每個人照順序繞一圈（橢圓），換過越多次半徑越小（最多縮到一半）。換過多的先放；跟已經放好的人撞到就沿著自己那條線往外推（直放時人不能出紙，貼到邊就往上下推），紙的高度跟著長。線畫在 SVG 上；線上的字（HTML）放在線的中間，不能被任何名字框蓋住、也不能疊在別的字上：放不下就沿線換位置，再不行把那個人往外推（線變長），還是不行那條線就不寫字（表裡有）。以前換過的線不寫字（淡灰就是以前換過）
   function layoutMap() {
@@ -5875,7 +5878,13 @@ var SHEETS = (function () {
     prevDay: function () { UI.day = dayOf() - 1; UI.page = 0; render(); }, nextDay: function () { UI.day = dayOf() + 1; UI.page = 0; render(); }, today: function () { UI.day = null; UI.page = 0; render(); },
     pickDay: pickDay,
     calMonth: function (b) { calMonth(+b.dataset.n); },
-    calDay: function (b) { var dn = +b.dataset.day; if (mine()) { UI.day = dn === today() ? null : dn; UI.page = 0; UI.sheet = 'log'; UI.msg = ''; render(); } else KIT.dayPop(UI.other, dn, function () { render(); }); },
+    // 自己的：那天有紀錄就看明細（每一筆給誰看在這裡改），沒有就翻到那天的事件簿；他的：看明細
+    calDay: function (b) {
+      var dn = +b.dataset.day, go = function () { UI.day = dn === today() ? null : dn; UI.page = 0; UI.sheet = 'log'; UI.msg = ''; render(); };
+      if (!mine()) KIT.dayPop(UI.other, dn, function () { render(); });
+      else if (CORE.dayDetail(S(), me().serial, me().serial, dn, now()).entries.length) KIT.dayPop(me().serial, dn, function () { render(); }, go);
+      else go();
+    },
     ocal: function (b) { visit(b.dataset.id, 'cal', 'link'); },
     pagePrev: function () { UI.page = Math.max(0, UI.page - 1); render(); }, pageNext: function () { UI.page++; render(); },
     goLog: function (b) { UI.other = null; UI.sheet = 'log'; UI.day = +b.dataset.day; UI.page = 0; UI.focus = (CORE.entriesOf(S()).find(function (e) { return e.slot === b.dataset.id && (e.a === me().serial || e.b === me().serial); }) || { id: b.dataset.id }).id; render(); },
@@ -6061,7 +6070,6 @@ var SHEETS = (function () {
   setInterval(function () { document.querySelectorAll('#tmain [data-left]').forEach(function (el) { el.textContent = leftText(+el.dataset.left); }); }, 1000);
   APP.on('saveFail', function (m) { if(CORE.io.unavailable&&APP.view().name==='house')return;pop('存不進去', m + '\n到資源圖右上角的「存檔」匯出一份，先把資料留住。'); });
   render();
-  if (APP.loadIssue()) setTimeout(function () { pop('存檔讀不進來', APP.loadIssue().message); }, 0);
   // 從他的圖上補他缺的一件：對得上的那一樣先勾好
   function tickNeed(nid) {
     var n = CORE.noticeOf(S(), nid); if (!n) return; var x = CORE.needCardOf(S(), myChar(), n, now()), one = x && (x.parts.find(function (y) { return y.id === nid; }) || x), pick = one && one.match && one.match.pick;
@@ -6447,7 +6455,7 @@ function storage(){
  if(A.mode())throw Error('示範和練習不存檔');
  const key=C.KEY,prev=key+'-previous',before=key+'-before-import';
  const raw=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
- const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}</p>`:'')+
+ const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}${!C.io.saveError&&C.io.loadIssue.detail?`<small>${E('讀到的錯誤：'+C.io.loadIssue.detail)}</small>`:''}</p>`:'')+
  `<div class="a-suite">${A.isBlank()&&C.io.loadIssue?'':btn('export','匯出現在的資料','save','solid')}<label class="ab line pickfile">${I('file')}匯入存檔（v9、v10）<input type="file" accept=".json,.txt" id="aFile"></label>${raw(before)?btn('undoImport','拿回匯入以前的那一份','time','line'):''}${raw(prev)?btn('previous','拿回上一次存的','time','line'):''}${raw('arrive-v9')?btn('legacy','重新從舊版（v9）帶過來','back','line'):''}${raw(key)&&C.io.loadIssue?btn('raw','匯出讀不出來的原檔','file','line'):''}</div>`+note('匯入的是存檔，不是網頁檔。匯入以前，現在這一份會先備份起來。舊版的那一份只讀不改。'));
  function ask(data){
    const copy=C.readCopy(data),now=raw(key);
@@ -6533,7 +6541,7 @@ const NAV=[['log','事件簿','log'],['cal','日曆','cal'],['res','資源表','
 const MODES=[['goals','目標組件','nodes'],['items','所有資源','grid'],['network','交換網絡','swap']];
 function tabsHtml(){const own=self();return `<div class="a-tabs" role="group" aria-label="看哪一頁">${MODES.filter(([m])=>m==='goals'?own||mapData&&mapData.goals.length:m==='items'||own).map(([m,label,k])=>btn('mode',label,k,mode===m?'chosen':'',m,'',` aria-pressed="${mode===m}"`)).join('')}</div>`}
 function goalTools(){
- const D=mapData,own=self(),g=D.v&&D.v.g;if(mode==='items')return `<form id="aFilter"><input id="aQ" value="${E(filter)}" placeholder="找資源" aria-label="在圖上找"><button aria-label="找">${I('find',16)}</button></form>${filter?btn('clear','','close','square','','清掉'):''}${own?btn('addRes','加資源','add','textonly'):''}`;
+ const D=mapData,own=self(),g=D.v&&D.v.g;if(mode==='items')return `<form id="aFilter"><input id="aQ" value="${E(filter)}" placeholder="找資源" aria-label="在圖上找"><button aria-label="找">${I('find',16)}</button></form>${filter?btn('clear','','close','square','','清掉'):''}${own?(short()&&!D.goals.length?btn('new','新增目標','add','solid'):'')+btn('addRes','加資源','add','textonly'):''}`;
  if(mode!=='goals')return '';
  return (D.goals.length>1?`<label><span>目標</span><select id="graphGoal" aria-label="選哪一個目標">${D.goals.map(x=>o(x.id,x.name+(x.done?'（做好了）':''),D.v.id)).join('')}</select></label>`:'')+(own&&g&&!g.done?btn('edit','編輯','edit','textonly'):'');
 }
@@ -6763,7 +6771,7 @@ function render(reset=false){
  if(A.view().name!=='house')return;
  if(!A.roleOf(serial)||!getRole()){serial=M().serial;roleId=mine()?.id;}
  const isShort=short();root.classList.toggle('short',isShort);document.body.classList.toggle('wideMap',full);
- if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒</h2><p class="a-note">${E(C.io.loadIssue?C.io.loadIssue.message:'')}</p>${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
+ if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒</h2>${C.io.loadIssue?note('原本的資料先匯出來留著，再決定要匯入備份，還是重新開始。'):''}${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
  if(!viewable()){
   mapData=null;const p=A.roleOf(serial);root.innerHTML=heading(isShort)+`<div class="a-private">${I('lock',36)}<h2>看不到${E(p.name)}的圖</h2>${note(C.houseClosed(S(),p,M().serial)?'他的資源圖只給鄰居看。':'照他的展示和家規開放。')}${btn('visit','看他的家規','arrow','solid',serial)}</div>`;return;
  }

@@ -41,8 +41,8 @@ var J1 = '00000000001', J5 = '00000000005';
   assert((await H.ev("document.querySelector('.eco').textContent")).indexOf('明天起') >= 0 && (await H.ev("CORE.version(CORE.charOf(APP.state(),'" + J1 + "-1').char,APP.now()).show")) !== false, '取消展示：寫明天起，今天還是展示');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_gate_mine.png', fullPage: true });
   // 6. 創角色那張：兩個勾
-  await H.ev("APP.resetAll({ history: false })"); await pg.waitForTimeout(400); await H.nav('res'); await pg.waitForTimeout(300);
-  assert(await H.ev("!!document.getElementById('cShow') && !!document.getElementById('cGate')"), '創角色那張有展示和家規兩個勾');
+  await H.ev("APP.resetAll({ history: false })"); await pg.waitForTimeout(400); await H.nav('res'); await H.create({ keep: true });
+  assert(await H.ev("!!document.getElementById('cShow') && !document.getElementById('cShow').checked && !!document.getElementById('cGate') && !document.getElementById('cGate').checked && document.getElementById('cRule').hidden"), '創角色的框有展示和家規兩個勾，都沒有先勾好；沒勾家規就沒有寫家規那一格');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_gate_create.png', fullPage: true });
   assert(H.errs.length === 0, '沒有錯誤：' + H.errs.join(' | '));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');

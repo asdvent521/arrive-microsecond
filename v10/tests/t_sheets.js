@@ -10,11 +10,11 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
 (async function () {
   var H = await lib.open(process.argv[2]), pg = H.pg;
   await H.fresh();
-  assert((await H.ev("typeof GAME")) === 'undefined' && (await H.ev("typeof TABLE !== 'undefined' && TABLE === SHEETS")) && (await H.ev("document.getElementById('view-house').hidden")) === true, '做事都在表格世界（五張紙）：沒有裡世界；3D 只畫能量之家（沒打開）');
+  assert((await H.ev("typeof GAME + typeof THREE + typeof WORLD")) === 'undefinedundefinedundefined' && (await H.ev("document.getElementById('view-house').hidden")) === true, '做事都在表格世界（五張紙）：資源圖沒打開；沒有裡世界、沒有 3D');
   assert((await H.ev("Array.from(document.querySelectorAll('#ttabs .tab')).map(b=>b.textContent).join(',')")) === '事件簿,日曆,資源表,公告欄,更多' && (await H.ev("document.getElementById('serialIn').placeholder")) === '序號或密鑰' && (await H.ev("!document.getElementById('diceBtn') && !document.getElementById('energyText') && !!document.getElementById('serialGo') && !!document.getElementById('homeBtn')")), '最上面一列：「序號或密鑰」框、去、五張紙的分頁、返回首頁；沒有骰子、沒有今天還剩幾點');
   await pg.reload(); await pg.waitForTimeout(500);
-  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isVisible('#hhome')) && (await pg.isHidden('#view-table')) && (await pg.isVisible('#hhome [data-hact="toCards"]')) && (await pg.isVisible('#hhome [data-hact="toLog"]')) && (await pg.isVisible('#hhome [data-hact="toFind"]')), '一打開是自己的能量之家（補二十二），最上面有看需要、事件簿、公告欄的鈕');
-  await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '事件簿'); await pg.waitForTimeout(300);
+  assert((await H.ev("APP.view().name")) === 'house' && (await pg.isHidden('#view-table')) && (await H.ev("['cards','log','cal','res','more'].every(function(k){return [...document.querySelectorAll('#view-house [data-ga=\"sheet\"][data-id=\"'+k+'\"]')].some(function(b){return b.offsetParent;});})")), '一打開是自己的資源圖，上面有看需要和五張紙的鈕');
+  await H.finger("function(){ return [...document.querySelectorAll('#view-house [data-ga=\"sheet\"][data-id=\"log\"]')].find(function(b){return b.offsetParent;}); }", '事件簿'); await pg.waitForTimeout(300);
   assert((await H.sheetName()) === 'log' && (await H.ev("SHEETS.ui.day")) === null && (await H.main()).indexOf('事件簿') >= 0 && (await pg.isVisible('#view-table')), '按「事件簿」到今天的事件簿');
   // 1. 五張紙都是 A4 橫式，780×360 整張放得下
   await H.nav('log'); assert((await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(t){return t.firstChild.textContent;}).join(',')")) === '時間,跟誰,我給他,我收到,誰約的,結果,對方簽名,兌現,哪天收到的,誰的,什麼東西,誰約的,兌現・對方簽名,出問題', '事件簿的欄位跟紙本一樣（主表八欄：「誰約的」，沒有今天還剩；下面那張六欄）');
@@ -25,7 +25,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
     else assert(a && a.fits && Math.abs(a.r - 297 / 210) < 0.06, '「' + H.NAME[k] + '」是一張 A4 橫式（' + a.w + '×' + a.h + '，比例 ' + a.r.toFixed(3) + '），780 寬整張放得下');
     await pg.screenshot({ path: OUT + '/v9_sheet_' + k + '.png', fullPage: true });
   }
-  assert((await H.ev("SHEETS.MORE.map(function(x){return x[1];}).join()")) === '我的角色,規則表,每天最多給幾樣,家規頁,交友簿,能量模式,條件,一起成交,打招呼密鑰,我開的時段,我的能量之家,鄰居和村子,交換關係,聯絡方式和不玩了,說明', '更多那張清單：多了每天最多給幾樣、能量模式、條件；沒有「我接受過的規則」');
+  assert((await H.ev("SHEETS.MORE.map(function(x){return x[1];}).join()")) === '我的角色,規則表,每天最多給幾樣,家規頁,交友簿,能量模式,條件,一起成交,打招呼密鑰,我開的時段,我的資源圖,鄰居,新手教學,聯絡方式和不玩了,說明', '更多那張清單：有我的資源圖、鄰居、新手教學，交換網絡搬到資源圖');
   for (var m of ['chars', 'rules', 'daily', 'gpage', 'book', 'emode', 'cond', 'together', 'greet', 'slots', 'house', 'village', 'role', 'help']) { await H.nav(m); var a2 = await H.ev(ASPECT); assert(a2 && a2.fits && a2.r <= 297 / 210 + 0.06, '更多 →「' + H.NAME[m] + '」也是一張紙（' + a2.w + '×' + a2.h + '）'); }
   // 2. 360×780 直放：有「轉橫看整張紙」、紙可以左右滑、還是同一個比例
   await pg.setViewportSize({ width: 360, height: 780 }); await pg.waitForTimeout(200); await H.nav('log');
@@ -40,7 +40,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J2 阿澄 的那張紙') >= 0, '序號框輸入 J2 → 阿澄的資源表那張紙，最上面寫是誰（名字後面有括弧）');
   var om = await H.main();
   assert(om.indexOf('換點比例') < 0 && om.indexOf('給收比例') < 0 && om.indexOf('對接過') >= 0 && om.indexOf('只跟這樣的人換') >= 0 && om.indexOf('一樣換一樣') >= 0 && om.indexOf('他的時段') >= 0 && om.indexOf('不能改') >= 0 && (await H.ev("document.querySelector('#tmain tr.emptyrow').textContent")).indexOf('空的') >= 0 && (await H.ev("document.querySelectorAll('#tmain input:not([type=checkbox]), #tmain textarea, #tmain select').length")) === 0, '他的資源表：第一行「空的」、對接過幾次、只跟這樣的人換（阿澄打開了條件）、他的時段；沒有換點比例；格子不能改');
-  assert(['看他的規則', '看他的能量之家', '回我自己'].every(function (t) { return om.indexOf(t) >= 0; }) && om.indexOf('打招呼密鑰') < 0 && om.indexOf('約他') < 0, '下面有看他的規則、看他的能量之家、回我自己（打招呼密鑰改在選時間那一步，沒有「約他」）');
+  assert(['看他的規則', '看他的資源圖', '回我自己'].every(function (t) { return om.indexOf(t) >= 0; }) && om.indexOf('打招呼密鑰') < 0 && om.indexOf('約他') < 0, '下面有看他的規則、看他的資源圖、回我自己（打招呼密鑰改在選時間那一步，沒有「約他」）');
   await H.clickText('看他的規則', '#tmain'); assert((await H.sheetName()) === 'other:orules' && (await H.main()).indexOf('沒有家規頁') >= 0 && (await H.main()).indexOf('家規網站') < 0 && (await H.main()).indexOf('不用按接受') >= 0 && (await H.ev("!document.querySelector('#tmain [data-act=\"accept\"]')")) && (await H.ev("document.querySelector('#tmain tr[data-id=\"c0\"]').textContent")).indexOf('我通') >= 0, '看他的規則：出問題怎麼辦、家規、家規頁（沒寫就寫沒有家規頁）、他打開的對接條件（標我通）；不用按接受，沒有「接受」的鈕');
   await H.clickText('‹ 他的資源表', '#tmain'); assert((await H.sheetName()) === 'other:res', '回他的資源表');
   await H.clickText('回我自己', '#tother'); assert((await H.ev("SHEETS.ui.other")) === null && (await pg.textContent('#tother')).indexOf('我是 J1 我') >= 0, '「回我自己」');
@@ -131,10 +131,10 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert(held.indexOf('1:') === 0 && held.indexOf('一小時諮詢') >= 0 && held.indexOf('阿澄') >= 0 && (await H.ev("[...document.querySelectorAll('#tmain table')][1].querySelector('tr[data-row] .lead b.on').textContent")) === '我', '下面那張：以前收到、還沒兌現的一筆（阿澄的一小時諮詢），誰約的圈「我」');
   await H.finger("function(){ return [...document.querySelectorAll('#tmain table')][1].querySelector('[data-act=\"redeem\"]'); }", '下面那張的兌現'); await H.popOk('換到了');
   assert((await H.ev("APP.state().holds.filter(function(h){return h.holder==='" + J1 + "'&&h.status==='redeemed';}).length")) === 2 && (await H.ev("[...document.querySelectorAll('#tmain table')][1].querySelector('.sig').textContent")) === '阿澄', '兌現了，簽名變紅字、還留在那張上');
-  // 8b. 日曆紙每格跟能量之家的磚一樣（同一份 viewHouse）；他的日曆照藏的規則
+  // 8b. 日曆紙每格照 viewHouse；他的日曆照藏的規則
   await H.nav('cal');
   var same = await H.ev("(function(){var v=CORE.viewHouse(APP.state(),'" + J1 + "','" + J1 + "',APP.now()),bad=[];v.bricks.forEach(function(b){var td=document.querySelector('#tmain table.calp td[data-day=\"'+b.day+'\"]');if(!td)return;var cls=KIT.cellCls(b).split(' ');cls.forEach(function(c){if(!td.classList.contains(c))bad.push(b.day+':'+c);});});var t=document.querySelector('#tmain table.calp td.today');return {bad:bad,today:t&&t.classList.contains('lv2'),ev:t?t.textContent:'',n:v.bricks.length};})()");
-  assert(same.bad.length === 0 && same.today && same.ev.indexOf('阿澄') >= 0 && same.ev.indexOf('約') < 0, '每格的顏色和小記號跟能量之家的磚一樣（' + same.n + ' 塊）；今天兩筆成交顏色第二級、寫幾點跟誰');
+  assert(same.bad.length === 0 && same.today && same.ev.indexOf('阿澄') >= 0 && same.ev.indexOf('約') < 0, '每格的顏色和小記號照 viewHouse（' + same.n + ' 天）；今天兩筆成交顏色第二級、寫幾點跟誰');
   assert((await H.main()).indexOf('這個月成交 2 次') >= 0, '這個月的合計：成交 2 次');
   await H.serial('J2'); await H.clickText('看他的日曆', '#tmain');
   assert((await H.sheetName()) === 'other:cal' && (await pg.textContent('#tother')).indexOf('J2 阿澄 的日曆') >= 0 && (await H.ev("document.querySelector('#tmain table.calp td.today').textContent")).indexOf('我') >= 0, '他的那張紙「看他的日曆」：阿澄的日曆，今天那格寫跟我的那幾筆');
@@ -158,8 +158,8 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.popOpen()) && (await H.popTitle()) === '能量怎麼算' && (await H.popBody()).indexOf('食物抓熱量的 1 成') >= 0 && (await H.popBody()).indexOf('三成以內') >= 0, '按「怎麼算」看得到參考表和誤差'); await H.popOk();
   await H.finger("function(){ return document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"act\"]'); }", '已經勾著的「行為」');
   assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='" + nr.id + "';}).kind")) === 'act' && (await H.msg()).indexOf('種類一定要勾一個') >= 0, '種類一定要勾一個：點已經勾著的那一個不會變成沒勾');
-  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"info\"]'); }", '種類「訊息」');
-  assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='" + nr.id + "';}).kind")) === 'info' && (await H.ev("document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"info\"]').className")).indexOf('on') >= 0, '點另一個種類「訊息」就換過去，格子打勾');
+  await H.finger("function(){ return document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"thing\"]'); }", '種類「物質」');
+  assert((await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.find(function(y){return y.id==='" + nr.id + "';}).kind")) === 'thing' && (await H.ev("document.querySelector('#tmain [data-act=\"kind\"][data-id=\"" + nr.id + "\"][data-k=\"thing\"]').className")).indexOf('on') >= 0 && (await H.ev("!document.querySelector('#tmain [data-act=\"kind\"][data-k=\"info\"]')")), '點另一個種類「物質」就換過去，格子打勾；沒有「訊息」可以勾');
   assert(!(await H.ev("!!document.querySelector('#tmain input[data-ed=\"resPrice\"]')")) && (await H.ev("Array.from(document.querySelectorAll('#tmain thead th')).map(function(x){return x.textContent;}).join()")).indexOf('價錢') < 0 && !(await H.ev("!!document.querySelector('#tmain [data-act=\"emptyItem\"]')")) && !(await H.ev("!!document.querySelector('#tmain [data-ed=\"daily\"]')")), '資源表沒有價錢那一格、沒有每一行的「空的」勾、沒有每天的點（一樣換一樣）');
   await H.setIn('resNewName', '空的'); await H.setIn('resNewUse', '0'); await H.setIn('resNewBring', '0'); await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="thing"]');
   assert((await H.msg()).indexOf('空的') >= 0 && (await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.length")) === n0 + 1, '東西不能取名「空的」（那是固定的那一行）：' + (await H.msg()));
@@ -227,9 +227,9 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   // 11. 讀得到 v8 的存檔就搬過來，讀不了從創角色開始
   await H.ev("(function(){var st=CORE.fresh();CORE.demoMe(st,APP.now());st.v=8;delete st.notices;st.tutorial={step:'done'};st.roles[0].name='舊的我';localStorage.clear();localStorage.setItem('arrive-v8',JSON.stringify(st));})()");
   await pg.reload(); await pg.waitForTimeout(500);
-  assert((await H.ev("APP.me().name")) === '舊的我' && (await H.ev("!!localStorage.getItem('arrive-v9')")) && (await H.ev("APP.state().notices.length")) === 1 && (await H.sheetName()) === 'log', '讀得到 v8 的存檔就搬過來，存成新名字，打開在事件簿');
+  assert((await H.ev("APP.me().name")) === '舊的我' && (await H.ev("!!localStorage.getItem('arrive-v10')")) && (await H.ev("!!localStorage.getItem('arrive-v8')")) && (await H.ev("APP.state().notices.length")) === 0 && (await H.ev("APP.view().name")) === 'house', '讀得到 v8 的存檔就搬過來，存成新名字，舊的那一份還在，打開在資源圖');
   await H.ev("localStorage.clear();localStorage.setItem('arrive-v8','{壞掉的')"); await pg.reload(); await pg.waitForTimeout(500);
-  assert((await H.ev("APP.isBlank()")) && (await H.sheetName()) === 'res' && (await H.ev("!!document.getElementById('cName')")), 'v8 存檔讀不了就從頭開始（資源表那張紙創角色），不會壞掉');
+  assert((await H.ev("APP.isBlank()")) && (await pg.textContent('#view-house')).indexOf('存檔讀不出來，原本的資料還在、沒有動') >= 0 && (await pg.isVisible('#view-house [data-ga="storage"]')) && (await pg.isVisible('#view-house [data-ga="start"]')) && (await H.ev("localStorage.getItem('arrive-v8')")) === '{壞掉的', 'v8 存檔讀不了：寫清楚、可以先匯出或重新開始，原本那一份不動');
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');
 })().catch(function (e) { console.error(e); process.exit(1); });

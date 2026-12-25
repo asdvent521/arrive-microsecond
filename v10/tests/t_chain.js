@@ -58,7 +58,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '0000000000
   var done = await H.ev("(function(){var S=APP.state(),c=CORE.circlesOf(S)[0];return {status:c.status,by:S.dockings.filter(function(d){return d.slot==='" + sid + "'&&d.traded;}).map(function(d){return d.by?CORE.abbrev(d.by):'-';}).sort().join(),traded:S.dockings.filter(function(d){return d.slot==='" + sid + "'&&d.traded;}).length,root:!!CORE.noticeOf(S,'" + root + "'),lk5:!!CORE.noticeOf(S,'" + lk5 + "'),br3:CORE.noticeOf(S,'" + br3 + "'),mine:S.notices.filter(function(n){return n.owner==='" + J1 + "';}).length};})()");
   assert(done.status === 'done' && done.traded === 4 && (await H.ev("window.__flashed")), '那一微秒照一起成交：四對全部成交、白光');
   assert(done.by === '-,-,-,-', '四筆紀錄的「誰約的」都空著（平台替接成一圈先勾好的，沒有誰約誰）（' + done.by + '）');
-  assert(!done.root && !done.lk5 && done.mine === 0 && done.br3 && done.br3.parent === null && done.br3.doneBy, '成交以後圈裡勾著「做到了就拿掉」的需要都拿掉；小樂另一條岔路留著、沒接在誰下面、提醒已經有人做到了');
+  assert(!done.root && !done.lk5 && done.mine === 1 && done.br3 && done.br3.parent === null && done.br3.doneBy, '成交以後真的有人給到的需要都拿掉；我多寫的那一條沒人給到，留著；小樂另一條岔路留著、沒接在誰下面、提醒已經有人做到了' + JSON.stringify(done));
   await H.popOk(); await H.becomeMe(J3); await H.nav('log');
   assert((await H.ev("document.querySelector('#tmain .remind').textContent")).indexOf('你接在「想學手機拍照」下面的那條：已經有人做到了') >= 0, '小樂的事件簿最上面：已經有人做到了');
   await H.finger("function(){ return document.querySelector('#tmain .remind [data-act=\"doneAck\"]'); }", '知道了'); assert(!(await H.ev("!!document.querySelector('#tmain .remind')")) || (await H.ev("document.querySelector('#tmain .remind').textContent")).indexOf('做到了') < 0, '知道了就不再提醒');

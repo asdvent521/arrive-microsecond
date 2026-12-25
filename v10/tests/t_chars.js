@@ -20,8 +20,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert(!(await H.ev("!!document.getElementById('charTabs')")) && (await H.ev("!!document.querySelector('#tmain .sub [data-act=\"newChar\"]')")), '一個角色：資源表沒有分頁，上面只有一顆「＋開新角色」');
   assert((await H.ev("document.getElementById('tother').textContent")).indexOf('用（') < 0, '一個角色：最上面一列不寫用哪個角色');
 
-  // 1b. 紙上面那一列有「返回首頁」：按了回自己的能量之家（從事件簿、資源表都一樣）
-  for (var sh of ['log', 'res']) { await H.nav(sh); await H.click('#homeBtn'); await pg.waitForTimeout(400); assert((await H.ev("APP.view().name === 'house' && APP.view().serial === APP.me().serial")), '「返回首頁」鈕：從' + H.NAME[sh] + '回到自己的能量之家'); }
+  // 1b. 紙上面那一列有「返回首頁」：按了回自己的資源圖（從事件簿、資源表都一樣）
+  for (var sh of ['log', 'res']) { await H.nav(sh); await H.click('#homeBtn'); await pg.waitForTimeout(400); assert((await H.ev("APP.view().name === 'house' && APP.view().serial === APP.me().serial")), '「返回首頁」鈕：從' + H.NAME[sh] + '回到自己的資源圖'); }
   await H.nav('res');
 
   // 2. ＋開新角色：沒寫生產背景擋下來；寫「廚房」開好就換過去，資源表一行「空的」、出問題怎麼辦先寫好
@@ -45,14 +45,15 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.finger("function(){ return document.querySelector('#charTabs [data-id=\"" + J1 + "-1\"]'); }", 'J1-1 的分頁');
   assert((await cur()) === J1 + '-1' && (await H.ev("Array.from(document.querySelectorAll('#tmain input[data-ed=\"resName\"]')).map(function(i){return i.value;}).join()")).indexOf('陪跑一小時') >= 0, '點 J1-1 的分頁：換成瓦斯・鍋，資源表是陪跑一小時那一張');
 
-  // 3. 首頁那一列：兩個角色、亮著現在用的；點一個就換
+  // 3. 資源圖標題旁的選單：兩個角色、選著現在用的；換一個就換
   await toHome();
-  var hr = await H.ev("Array.from(document.querySelectorAll('#hRoles button')).map(function(b){return b.textContent+(b.classList.contains('on')?'*':'');}).join()");
-  assert(hr === 'J1-1 瓦斯・鍋*,J1-2 廚房', '首頁那一列：現在用 J1-1 瓦斯・鍋（亮著）、J1-2 廚房：' + hr);
-  await H.hclick('#hRoles [data-id="' + J1 + '-2"]');
-  assert((await cur()) === J1 + '-2' && (await H.ev("document.querySelector('#hRoles .on').textContent")) === 'J1-2 廚房', '首頁點「J1-2 廚房」：現在用廚房');
+  var roles = function () { return H.ev("Array.from(document.querySelectorAll('#graphRole option')).map(function(b){return b.textContent+(b.selected?'*':'');}).join()"); };
+  var hr = await roles();
+  assert(hr === 'J1-1 瓦斯・鍋*,J1-2 廚房', '資源圖標題旁的選單：現在用 J1-1 瓦斯・鍋（選著）、J1-2 廚房：' + hr);
+  await H.edit('#graphRole', J1 + '-2'); await pg.waitForTimeout(150);
+  assert((await cur()) === J1 + '-2' && (await roles()) === 'J1-1 瓦斯・鍋,J1-2 廚房*', '選「J1-2 廚房」：現在用廚房');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_chars_home_landscape.png' });
-  assert((await H.ev("document.querySelector('.hbar .who')? document.querySelector('.hbar .who').textContent:''")).indexOf('（') < 0, '能量之家最上面只寫名字（代表整個人），不加括弧');
+  assert((await H.ev("document.querySelector('#view-house .a-main').textContent")).indexOf('我（') < 0, '資源圖的標題只寫名字（代表整個人），不加括弧');
 
   // 4. 他的那張紙：輸入 J3 → 他的角色清單，下面是他的第一個角色；點「看這個」換到 J3-2（後山），他的時段跟著換
   await H.nav('log'); await H.serial('J3'); await pg.waitForTimeout(200);
@@ -121,8 +122,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var fit = await H.ev("(function(){var t=document.getElementById('charTabs').getBoundingClientRect(),p=document.querySelector('#tmain .page').getBoundingClientRect();return t.left>=p.left-1&&t.right<=p.right+1;})()");
   assert(fit, '直放：角色分頁在紙裡');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_chars_res_portrait.png', fullPage: true });
-  await toHome(); var hb = await H.ev("(function(){var b=document.getElementById('hRoles').getBoundingClientRect();return b.right<=innerWidth+1&&b.left>=-1;})()");
-  assert(hb, '直放：首頁那一列沒擠出畫面');
+  await toHome(); var hb = await H.ev("(function(){var b=document.getElementById('graphRole').getBoundingClientRect();return b.right<=innerWidth+1&&b.left>=-1;})()");
+  assert(hb, '直放：標題旁的選單沒擠出畫面');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_chars_home_portrait.png' });
   await pg.setViewportSize({ width: 780, height: 360 }); await pg.waitForTimeout(200);
 
@@ -138,7 +139,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert((await H.popTitle()).indexOf('收掉 J1-2 廚房？') >= 0, '先確認');
   await H.popOk('收掉'); await pg.waitForTimeout(150);
   assert((await nChars()) === 1 && (await cur()) === J1 + '-1', '收掉了：剩 J1-1，現在用它');
-  await toHome(); assert(!(await H.ev("!!document.getElementById('hRoles')")), '剩一個角色：首頁那一列不見了');
+  await toHome(); assert(!(await H.ev("!!document.getElementById('graphRole')")), '剩一個角色：標題旁的選單不見了');
   await H.nav('chars'); await H.finger("function(){ return document.querySelector('#tmain [data-act=\"closeChar\"]'); }", '收掉最後一個');
   assert((await H.popTitle()) === '這是你最後一個角色', '最後一個角色：說收掉就是不玩了'); await H.popOk('去那一張'); assert((await H.sheetName()) === 'role', '帶去「聯絡方式和不玩了」');
   // 最多 5 個：開到 5 個，「＋開新角色」不見了；編號不重用（下一個是 J1-3）
@@ -147,8 +148,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert(ids === 'J1-1,J1-3,J1-4,J1-5,J1-6', '開到 5 個；收掉的 J1-2 不再用：' + ids);
   await H.nav('chars'); assert(!(await H.ev("!!document.querySelector('#tmain [data-act=\"newChar\"]')")), '5 個了：沒有「＋開新角色」');
   await H.nav('res'); assert((await H.ev("document.querySelectorAll('#charTabs .ctab').length")) === 5 && !(await H.ev("!!document.querySelector('#tmain [data-act=\"newChar\"]')")), '資源表 5 個分頁，沒有「＋開新角色」');
-  await toHome(); var hb5 = await H.ev("(function(){var b=document.getElementById('hRoles').getBoundingClientRect();return {ok:b.right<=innerWidth+1,n:document.querySelectorAll('#hRoles button').length};})()");
-  assert(hb5.ok && hb5.n === 5, '首頁那一列 5 個角色都在畫面裡');
+  await toHome(); var hb5 = await H.ev("(function(){var b=document.getElementById('graphRole').getBoundingClientRect();return {ok:b.right<=innerWidth+1,n:document.querySelectorAll('#graphRole option').length};})()");
+  assert(hb5.ok && hb5.n === 5, '選單列 5 個角色，在畫面裡');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_chars_home5_landscape.png' });
 
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));

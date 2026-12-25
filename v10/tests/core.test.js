@@ -1225,7 +1225,7 @@ ok('村子：邀他當鄰居 → 他同意挑地就開了村子（兩人）；�
   C.joinVillage(s, J2, v.id, inv.id, [2, 0], 90, T0);
   assert.ok(!v.proposed && v.members.length === 2 && C.isNeighbor(s, J1, J2) && C.isNeighbor(s, J2, J1) && !C.isNeighbor(s, J1, J3), '他同意、挑了地（隔一塊）：村子開了，兩人是鄰居');
   assert.deepStrictEqual(C.neighborsOf(s, J1), [J2]);
-  throws(function () { C.inviteNeighbor(s, J3, J2, T0); }, /已經住在村子裡了/);
+  throws(function () { C.inviteNeighbor(s, J3, J2, T0); }, /已經有鄰居了/);
   // 丙申請搬進來：要甲乙都同意
   var ap = C.applyVillage(s, J3, J1, T0); assert.deepStrictEqual(C.villageInfo(s, J1).pending[0].waiting, [J1, J2]);
   throws(function () { C.joinVillage(s, J3, v.id, ap.id, [1, 1], 0, T0); }, /還有人沒同意：甲、乙/);
@@ -1233,7 +1233,7 @@ ok('村子：邀他當鄰居 → 他同意挑地就開了村子（兩人）；�
   C.approveVillage(s, J2, v.id, ap.id);
   var spots = C.freeSpots(s, v.id); assert.ok(spots.some(function (p) { return p[0] === 1 && p[1] === 1; }) && !spots.some(function (p) { return p[0] === 0 && p[1] === 0; }) && !spots.some(function (p) { return p[0] === 5; }), '能放的地：靠著某一間、沒人的');
   C.joinVillage(s, J3, v.id, ap.id, [1, 1], 180, T0); assert.strictEqual(v.members.length, 3);
-  throws(function () { C.applyVillage(s, J3, J1, T0); }, /一個人只住一個村子/);
+  throws(function () { C.applyVillage(s, J3, J1, T0); }, /先離開現在的鄰居/);
   // 丁被乙邀：要甲乙丙都同意（乙邀的算同意了）
   var i4 = C.inviteNeighbor(s, J2, J4, T0); assert.deepStrictEqual(C.villageInfo(s, J2).pending[0].waiting.sort(), [J1, J3]);
   C.approveVillage(s, J1, v.id, i4.id); C.approveVillage(s, J3, v.id, i4.id); C.joinVillage(s, J4, v.id, i4.id, [2, 2], 0, T0);

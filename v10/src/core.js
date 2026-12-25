@@ -2612,8 +2612,8 @@ var CORE = (function () {
   // 門牌一句話、整間屋給誰看、新的一筆預設：馬上生效
   function setHouse(state, serial, fields) {
     var r = need(state, serial), h = houseOf(r), f = fields || {};
-    Object.keys(f).forEach(function (k) { if (['sign', 'visibility', 'defaultVis'].indexOf(k) < 0) bad('只能改門牌、整間屋給誰看、新的一筆預設'); });
-    if (f.visibility != null && ['public', 'neighbors'].indexOf(f.visibility) < 0) bad('整間屋只能公開或只給鄰居看');
+    Object.keys(f).forEach(function (k) { if (['sign', 'visibility', 'defaultVis'].indexOf(k) < 0) bad('只能改自我介紹、資源圖給誰看、新的一筆預設'); });
+    if (f.visibility != null && ['public', 'neighbors'].indexOf(f.visibility) < 0) bad('資源圖只能公開或只給鄰居看');
     if (f.defaultVis != null && !VIS_LEVELS[f.defaultVis]) bad('新的一筆預設只能是公開、只給鄰居看或全藏');
     if (f.sign != null && String(f.sign).length > SIGN_MAX) bad('門牌一句話要在 ' + SIGN_MAX + ' 字以內');
     if (f.sign != null) h.sign = String(f.sign);
@@ -2678,7 +2678,7 @@ var CORE = (function () {
   var VILLAGE_CELL = PLOT_MAX + 4, NEAR = 2;
   function villagesOf(state) { return state.villages || (state.villages = []); }
   function villageOf(state, serial) { return villagesOf(state).find(function (v) { return v.members.some(function (m) { return m.serial === serial; }); }) || null; }
-  function villageById(state, id) { var v = villagesOf(state).find(function (x) { return x.id === id; }); if (!v) bad('沒有這個村子'); return v; }
+  function villageById(state, id) { var v = villagesOf(state).find(function (x) { return x.id === id; }); if (!v) bad('這一群鄰居已經散了'); return v; }
   function memberOf(v, serial) { return v.members.find(function (m) { return m.serial === serial; }) || null; }
   // 鄰居：住同一個村子（真的住進去了，不是待同意的），不照距離算
   function isNeighbor(state, a, b) { if (!a || !b || a === b) return false; var v = villageOf(state, a); return !!v && !v.proposed && !!memberOf(v, b); }
@@ -2711,7 +2711,7 @@ var CORE = (function () {
   // 邀他當鄰居：我在村子裡就是邀他搬進來（還要村裡每個人同意）；我沒村子就是開一個新村子（他同意就成）
   function inviteNeighbor(state, me, other, now) {
     now = now || nowUs(); need(state, me); need(state, other); if (me === other) bad('不能邀自己');
-    if (villageOf(state, other)) bad(nameOf(state, other) + ' 已經住在村子裡了');
+    if (villageOf(state, other)) bad(nameOf(state, other) + ' 已經有鄰居了，改用申請');
     var v = villageOf(state, me);
     if (!v) { v = { id: newId('vg'), proposed: true, members: [{ serial: me, pos: [0, 0], rot: 0 }], pending: [], atUs: now }; villagesOf(state).push(v); }
     if (v.pending.some(function (p) { return p.kind === 'join' && p.who === other; })) bad('已經邀過了，等他同意');
@@ -2720,8 +2720,8 @@ var CORE = (function () {
   }
   // 申請搬去他那個村子：村裡每一個人都同意，才能加入搬進去
   function applyVillage(state, me, other, now) {
-    now = now || nowUs(); need(state, me); var v = villageOf(state, other); if (!v || v.proposed) bad(nameOf(state, other) + ' 沒有住在村子裡');
-    if (villageOf(state, me)) bad('一個人只住一個村子，先搬走');
+    now = now || nowUs(); need(state, me); var v = villageOf(state, other); if (!v || v.proposed) bad(nameOf(state, other) + ' 還沒有鄰居，改用邀請');
+    if (villageOf(state, me)) bad('先離開現在的鄰居才能換');
     if (v.pending.some(function (p) { return p.kind === 'join' && p.who === me; })) bad('已經申請過了，等大家同意');
     var p = { id: newId('pv'), kind: 'join', who: me, by: me, approvals: [], atUs: now };
     v.pending.push(p); return p;
@@ -2730,7 +2730,7 @@ var CORE = (function () {
   // 誰還沒同意（搬進來：村裡每個人；請人搬走：除了他以外的每個人）
   function waitingFor(v, p) { return v.members.filter(function (m) { return m.serial !== p.who && p.approvals.indexOf(m.serial) < 0; }).map(function (m) { return m.serial; }); }
   function approveVillage(state, me, vid, pid) {
-    var v = villageById(state, vid), p = pendingOf(v, pid); if (!memberOf(v, me)) bad('你不住在這個村子');
+    var v = villageById(state, vid), p = pendingOf(v, pid); if (!memberOf(v, me)) bad('你不是他們的鄰居');
     if (p.who === me) bad('自己不用同意自己'); if (p.approvals.indexOf(me) < 0) p.approvals.push(me);
     if (p.kind === 'expel' && !waitingFor(v, p).length) { dropMember(state, v, p.who, '被請走'); return { done: true }; }
     return { done: false, waiting: waitingFor(v, p) };
@@ -2745,15 +2745,15 @@ var CORE = (function () {
   function joinVillage(state, me, vid, pid, pos, rot, now) {
     now = now || nowUs(); var v = villageById(state, vid), p = pendingOf(v, pid); if (p.kind !== 'join' || p.who !== me) bad('這不是你的');
     var w = waitingFor(v, p); if (w.length) bad('還有人沒同意：' + w.map(function (x) { return nameOf(state, x); }).join('、'));
-    if (villageOf(state, me)) bad('一個人只住一個村子，先搬走');
+    if (villageOf(state, me)) bad('先離開現在的鄰居才能換');
     if (!pos) { pos = suggestedSpot(state, vid) || freeSpots(state, vid)[0]; rot = 0; }
     var pr = spotProblem(v, pos, rot, null); if (pr) bad(pr);
     v.members.push({ serial: me, pos: [pos[0], pos[1]], rot: cleanRot(rot) }); v.pending = v.pending.filter(function (x) { return x !== p; }); delete v.proposed; unvacate(v, pos);
-    state.records.push({ kind: 'village', at: now, serial: me, text: abbrev(me) + ' ' + nameOf(state, me) + ' 搬進了村子' });
+    state.records.push({ kind: 'village', at: now, serial: me, text: abbrev(me) + ' ' + nameOf(state, me) + ' 加入了鄰居' });
     return v;
   }
   function moveHouse(state, me, pos, rot) {
-    var v = villageOf(state, me); if (!v || v.proposed) bad('你沒有住在村子裡');
+    var v = villageOf(state, me); if (!v || v.proposed) bad('你還沒有鄰居');
     var pr = spotProblem(v, pos, rot, me); if (pr) bad(pr);
     var m = memberOf(v, me), old = { pos: m.pos.slice(), rot: m.rot }; m.pos = [pos[0], pos[1]]; m.rot = cleanRot(rot);
     unvacate(v, pos); if (old.pos[0] !== pos[0] || old.pos[1] !== pos[1]) vacate(v, old.pos);   // 換過去的那塊不再算空地；原本那塊空出來
@@ -2774,14 +2774,14 @@ var CORE = (function () {
     var gone = memberOf(v, serial);
     v.members = v.members.filter(function (m) { return m.serial !== serial; }); if (gone) vacate(v, gone.pos); v.pending = v.pending.filter(function (p) { return p.who !== serial && p.by !== serial; });
     v.pending.forEach(function (p) { p.approvals = p.approvals.filter(function (x) { return x !== serial; }); });
-    state.records.push({ kind: 'village', at: nowUs(), serial: serial, text: abbrev(serial) + ' ' + nameOf(state, serial) + ' ' + (why || '搬走了') });
+    state.records.push({ kind: 'village', at: nowUs(), serial: serial, text: abbrev(serial) + ' ' + nameOf(state, serial) + ' ' + (why || '離開了鄰居') });
     if (v.members.length <= 1) state.villages = villagesOf(state).filter(function (x) { return x !== v; });   // 剩一個人，村子就散了
   }
   // 搬走：隨時可以，不用誰同意
-  function leaveVillage(state, me) { var v = villageOf(state, me); if (!v) bad('你沒有住在村子裡'); dropMember(state, v, me, '搬走了'); }
+  function leaveVillage(state, me) { var v = villageOf(state, me); if (!v) bad('你還沒有鄰居'); dropMember(state, v, me, '搬走了'); }
   // 請一個人搬走：村裡其他人都同意才算（發起的人算已經同意）
   function askLeave(state, me, other, now) {
-    now = now || nowUs(); var v = villageOf(state, me); if (!v || v.proposed) bad('你沒有住在村子裡'); if (!memberOf(v, other)) bad(nameOf(state, other) + ' 不住在這個村子'); if (me === other) bad('自己走就好，不用請');
+    now = now || nowUs(); var v = villageOf(state, me); if (!v || v.proposed) bad('你還沒有鄰居'); if (!memberOf(v, other)) bad(nameOf(state, other) + ' 不是你的鄰居'); if (me === other) bad('自己走就好，不用請');
     var p = v.pending.find(function (x) { return x.kind === 'expel' && x.who === other; });
     if (!p) { p = { id: newId('pv'), kind: 'expel', who: other, by: me, approvals: [], atUs: now }; v.pending.push(p); }
     return approveVillage(state, me, v.id, p.id);
@@ -3316,8 +3316,8 @@ var CORE = (function () {
       st=raw||legacy?readCopy(raw||legacy):fresh(opts);
       if(legacy)io.imported=true;
     }catch(e){
-      io.loadIssue={message:'存檔讀不出來，原本的資料還在、沒有動。先到「更多」的「存檔」把它匯出來，或匯入備份。（'+e.message+'）',backup:null};
-      try{var bk=localStorage.getItem(ROLL); if(bk){st=readCopy(bk);io.loadIssue.backup=ROLL;io.loadIssue.message='存檔讀不出來，先用上一次的備份打開；原本的資料還在、沒有動。先到「更多」的「存檔」把它匯出來，再按復原。';}}catch(ignore){}
+      io.loadIssue={message:'存檔讀不出來，原本的資料還在、沒有動。先按「存檔」把它匯出來，或匯入備份。',detail:e.message,backup:null};
+      try{var bk=localStorage.getItem(ROLL); if(bk){st=readCopy(bk);io.loadIssue.backup=ROLL;io.loadIssue.message='存檔讀不出來，先用上一次的備份打開；原本的資料還在、沒有動。先按「存檔」把它匯出來，再按復原。';}}catch(ignore){}
       if(!raw&&!legacy&&!st&&e.name==='SecurityError'){io.unavailable=true;io.loadIssue=null;}
       io.blocked=true;
       if(!st)st=fresh(opts);

@@ -216,7 +216,7 @@ button.box{cursor:pointer}
 .whiteflash{position:fixed;top:0;bottom:0;left:0;right:0;pointer-events:none;background:#fff;opacity:0;z-index:60}
 .whiteflash.go{animation:whiteflash .9s ease-out forwards}
 @keyframes whiteflash{0%{opacity:1}100%{opacity:0}}
-/* 日曆紙：一格一天；底色照磚（成交越多越亮）、沒成錯過小記號、還約著虛線框、蓋布、今天紅框、創角色以前空著 */
+/* 日曆紙：一格一天；成交越多顏色越深、沒成錯過小記號、還約著虛線框、蓋布、今天紅框、創角色以前空著 */
 .page .fields .tot{font-size:calc(var(--mm)*3.3);color:var(--muted)}
 .page .calp th{text-align:center;font-size:calc(var(--mm)*3.6);padding:calc(var(--mm)*1.2) 0}
 .page .calp td{vertical-align:top;position:relative;padding:calc(var(--mm)*1) calc(var(--mm)*1.2);font-family:var(--serif);color:var(--ink);overflow:hidden}
@@ -229,7 +229,7 @@ button.box{cursor:pointer}
 .page .calp td.none .dn{color:#BBB;border-color:#DDD}
 .page .calp .ev{margin-top:calc(var(--mm)*.8);font-family:var(--hand);color:var(--pen);font-size:calc(var(--mm)*2.9);line-height:1.3}
 .page .calp .more{font-size:calc(var(--mm)*2.5);color:#777;margin-top:calc(var(--mm)*.4)}
-/* 磚：灰白（沒成交）、彩色（跟人換）；顏色越深成交越多；不分亮暗（2026-11-20） */
+/* 一格的顏色：灰白（沒成交）、彩色（跟人換）；顏色越深成交越多 */
 .page .calp td.empty,.page .calp td.day{background:#ECE9E1}
 .page .calp td.lv1{background:#D9C27E}.page .calp td.lv2{background:#C8A64E}.page .calp td.lv3{background:#AE8A2C}
 .page .calp td.lv1::after,.page .calp td.lv2::after,.page .calp td.lv3::after{border-right-color:var(--pen)}
@@ -580,6 +580,7 @@ body.dialog-open,body.wideMap{overflow:hidden}
 .a-eco{background:#f5f8f6;border:1px solid #e0e8e4;border-radius:12px;padding:4px 14px;margin:4px 0 12px}
 .a-content textarea{display:block;width:100%;min-height:64px;margin-top:5px;border:1px solid #d6e0dd;border-radius:9px;padding:8px 10px;font:inherit;font-weight:400}
 .atlas .a-note.warn{color:#983321}
+.atlas .a-note.warn small{display:block;opacity:.8}
 .a-net.page{--mm:3.7px;display:block;min-height:0;box-shadow:none;border:1px solid var(--bd);border-radius:18px;background:#fff;padding:16px;font-family:inherit}
 /* 橫放的手機：最上面兩排縮成一排，圖用剩下的高度，目標在左邊 */
 .atlas.short{min-height:0!important}

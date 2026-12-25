@@ -25,6 +25,8 @@ var APP = (function () {
   function emit(name, a, b) { (handlers[name] || []).forEach(function (fn) { fn(a, b); }); }
   // 存檔：小的馬上存；大的（壓縮要時間）等手停下來再存，離開頁面時一定存。存不進去就跳提示
   var saveTimer = null, saveFailed = false;
+  // 從 v9、v8 帶過來的，一打開就存成自己的一份
+  if (CORE.io.imported) CORE.save(state);
   function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     var ok = CORE.save(state);
@@ -88,7 +90,7 @@ var APP = (function () {
     var res = CORE.judge(state, t); if (res.length) dirty = true;
     if (CORE.expire(state, t)) dirty = true;
     if (CORE.retireGuide(state)) dirty = true;   // 舊存檔的引路人：約好的做完就從公告欄拿掉
-    if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 每個月第一天換日：每間屋的日曆長一塊
+    if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 房子的資料留著不顯示，日曆方塊每個月照長，之後要拿回來用才接得上
     if (CORE.runStandings(state, t)) dirty = true;   // 固定約：換日補到今天，一天一筆
     if (dirty) changed();
     if (res.length) {

@@ -53,7 +53,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.serial('J3'); await H.tickOne('get', 'empty'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('give', 'empty'); await H.click('#tickBar [data-act="tickTime"]');
   await H.chooseTime({ key: ' 早安 ' }); await H.popOk('送出');
   assert((await H.popOpen()) && (await pg.textContent('#twErr')).indexOf('這個密鑰你已經跟 我 用了') >= 0, '阿澄跟 J1 用著「早安」：跟小樂再設「 早安 」擋下（頭尾空白不算）'); await H.popOk('不送了'); await H.clickText('不換了', '#tickBar');
-  assert((await H.ev("document.getElementById('serialIn').getAttribute('autocapitalize')")) === 'off' && (await H.ev("document.getElementById('hSerialIn').getAttribute('autocapitalize')")) === 'off', '序號或密鑰框不自動大寫');
+  assert((await H.ev("document.getElementById('serialIn').getAttribute('autocapitalize')")) === 'off', '序號或密鑰框不自動大寫');
   await H.ev("(function(){var S=APP.state();CORE.proposeGreet(S,'" + J1 + "','" + J3 + "',{key:'hello',give:['r1b'],get:['r3a']},APP.now());CORE.agreeGreet(S,'" + J3 + "',CORE.greetPair(S,'" + J1 + "','" + J3 + "').id);APP.changed();})()");
   await H.becomeMe(J1); await H.serial('HELLO'); assert((await H.msg()).indexOf('等對方 1 分鐘內也輸入') >= 0, '輸入 HELLO 也配得到 hello（手機鍵盤自動大寫沒關係）');
   await H.becomeMe(J3); await H.serial(' hello '); await pg.waitForTimeout(300); assert((await H.popOpen()) && (await H.popTitle()) === '到達那微秒', '對方輸入「 hello 」：當場換一次'); await H.popOk();

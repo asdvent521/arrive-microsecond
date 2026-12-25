@@ -1,4 +1,4 @@
-// v9 瀏覽器測試共用：開頁、重置、手指按、換到五張紙或更多裡的一張、序號或密鑰框、斷言
+// v10 瀏覽器測試共用：開頁、重置、手指按、換到五張紙或更多裡的一張、序號或密鑰框、斷言
 // 沒有網路的地方跑：V9_OFFLINE=1（外面的字型、樣式一律回空的，不然會等到逾時）
 var { chromium } = require('/opt/node22/lib/node_modules/playwright');
 var path = require('path');
@@ -22,7 +22,7 @@ async function open(pagePath, opts) {
     pg: pg, browser: browser, errs: errs, file: file, NAME: NAME,
     // 重置：預設放一個示範的「我」（J1）並跳過教學；raw＝真的第一次打開（從創角色開始）
     // 重置：預設是不帶過去紀錄的示範資料，放一個示範的「我」（J1）並跳過教學；raw＝真的第一次打開（從創角色開始，示範角色帶過去的紀錄）；history＝帶過去紀錄
-    fresh: async function (o) { o = o || {}; await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.waitForTimeout(400); if (!o.raw) { if (!o.history) await pg.evaluate("APP.resetAll({ history: false })"); await pg.evaluate("APP.demo()"); await pg.evaluate("APP.goTable(null, 'log')"); await pg.waitForTimeout(200); } },
+    fresh: async function (o) { o = o || {}; await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.waitForTimeout(400); if (!o.raw) { if (!o.history) await pg.evaluate("APP.resetAll({ history: false })"); await pg.evaluate("APP.demo()"); await pg.evaluate("ATLAS.close();APP.goTable(null, 'log')"); await pg.waitForTimeout(200); } },
     close: function () { return browser.close(); },
     ev: function (js) { return pg.evaluate(js); },
     // 用手指按一個元素：捲到看得見、算出中心、確認 elementFromPoint 打到的就是它，再點那個座標
@@ -46,8 +46,8 @@ async function open(pagePath, opts) {
     check: async function (sel, on) { var cur = await pg.evaluate(function (s) { var el = document.querySelector(s); return el ? el.checked : null; }, sel); if (cur === null) throw new Error('找不到勾選框 ' + sel); if (cur !== on) await H.click(sel); },
     // 換到某一張紙：五張紙按最上面的分頁；更多裡的一張，先按「更多」再按那一列的「打開」（都用手指）
     nav: async function (sheet) {
-      // 一打開是自己的能量之家（補二十二）：在能量之家裡就先按首頁的「事件簿」（看別人的家就按「回我的表格世界」）回表格世界
-      if (await pg.isVisible('#view-house')) { if (await pg.isVisible('#hhome [data-hact="toLog"]')) await H.finger("function(){ return document.querySelector('#hhome [data-hact=\"toLog\"]'); }", '首頁的「事件簿」'); else await H.clickText('回我的表格世界', '.hbar'); await pg.waitForTimeout(250); }
+      // 一打開是自己的資源圖：先按最上面那一排的「事件簿」到表格世界
+      if (await pg.isVisible('#view-house')) { await H.finger("function(){ return document.querySelector('#view-house nav [data-ga=\"sheet\"][data-id=\"log\"]'); }", '資源圖上面的「事件簿」'); await pg.waitForTimeout(150); }
       if (sheet === 'cards') await H.clickText('公告欄', '#ttabs');   // 公告欄打開先是卡片（2026-12-21 看需要）
       else if (sheet === 'find') { await H.clickText('公告欄', '#ttabs'); await H.finger("function(){ return document.querySelector('#tmain .modes [data-act=\"open\"][data-s=\"find\"]'); }", '公告欄的「列表」'); }
       else if (TABS[sheet]) await H.clickText(TABS[sheet], '#ttabs');
@@ -117,15 +117,24 @@ async function open(pagePath, opts) {
     // 在事件簿那一行按「好」（收到的人），再按框裡的「好」
     okOffer: async function (offerId) { await H.click('#tmain tr[data-id="' + offerId + '"] [data-act="offerOk"]'); await H.popOk('好'); },
     // 把時段的那一微秒拉到幾秒後（資料層直接改，省得等）
-    // 能量之家：點 3D 裡的東西（'door'、{day}、{block:[x,y,z], n:[0,1,0]}、{block, prop:true}、{ground:[x,z]}、{house: 序號}（村裡別間屋）、{spot:[gx,gz]}（挑地）），，先確認那一點是畫布、打到的就是它，再點座標
-    tap3d: async function (target, what) {
-      await pg.waitForTimeout(200);
-      var p = await pg.evaluate(function (t) { var s = WORLD.screenOf(t); if (!s) return { err: '不在畫面上' }; var el = document.elementFromPoint(Math.round(s.x), Math.round(s.y)); if (!el || el.tagName !== 'CANVAS') return { err: '那一點不是畫布：' + (el ? el.tagName + '#' + el.id : '空的') }; s.x = Math.round(s.x); s.y = Math.round(s.y); var h = WORLD.hitAt(s.x, s.y); s.hit = h; if (!h) return { err: '那一點什麼都沒打到' }; if (t === 'door' ? h.kind !== 'door' : t === 'gate' ? h.kind !== 'gate' : t.day != null ? h.day !== t.day : t.block ? !(h.kind === 'block' && h.x === t.block[0] && h.y === t.block[1] && h.z === t.block[2] && (t.prop || !t.n || h.n.join() === t.n.join())) : t.ground ? !(h.kind === 'ground' && h.x === t.ground[0] && h.z === t.ground[1]) : t.house ? !(h.kind === 'house' && h.serial === t.house) : t.spot ? !(h.kind === 'spot' && h.pos.join() === t.spot.join()) : false) return { err: '那一點打到的是 ' + JSON.stringify(h) }; return s; }, target);
-      if (p.err) throw new Error('點不到 ' + (what || JSON.stringify(target)) + '：' + p.err);
-      await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(250);
+    // 資源圖：點圖上名字是 name 的那一格；按現在看得到的那顆鈕（手機在彈出的框，大畫面在右邊）；看圖上每一格寫什麼
+    node: async function (name) { await H.finger("function(){ return [...document.querySelectorAll('#aPan .a-node')].find(function (b) { return b.querySelector('b').textContent === " + JSON.stringify(name) + "; }); }", '圖上的「' + name + '」'); },
+    ga: async function (a, more) { await H.finger("function(){ var l=[...document.querySelectorAll((document.getElementById('aModal')?'#aModal':'#view-house')+' [data-ga=\"" + a + "\"]" + (more ? more.replace(/"/g, '\\"') : '') + "')].filter(function (b) { return b.offsetParent !== null; }); return l[l.length-1]; }", '資源圖的 ' + a); },
+    // 建立你的角色（第一次打開那個框的「跳過」、資源圖上或表格世界的「開始使用」）：填名字、縣市、區…再按「建立」；o.keep＝只打開、填，不按
+    create: async function (o) {
+      if (!(await pg.evaluate("!!document.getElementById('cName')"))) { if (await pg.evaluate("!!document.querySelector('#aModal [data-ga=\"start\"]') || !document.getElementById('view-house').hidden")) await H.ga('start'); else await H.click('#view-table [data-act="start"]'); }
+      for (var k of ['cName', 'cDist', 'cVillage', 'cProblem']) if (o[k] != null) await H.setIn(k, o[k]);
+      for (var s of ['cCity', 'cGender', 'cAge']) if (o[s] != null) await H.edit('#' + s, o[s]);
+      for (var c of ['cShow', 'cGate']) if (o[c] != null) await H.check('#' + c, o[c]);
+      if (!o.keep) { await H.click('#aModal [data-ga="submit"]'); await pg.waitForTimeout(250); }
     },
-    hclick: async function (sel) { await H.finger("function(){ return document.querySelector(" + JSON.stringify(sel) + "); }", sel); },
-    houseSerial: async function (code) { await pg.evaluate(function (c) { var el = document.getElementById('hSerialIn'); el.value = c; }, code); await H.hclick('#hSerialGo'); await pg.waitForTimeout(400); },
+    // 資源圖那邊的框：擋下來的那一句；最上面那一條訊息
+    aErr: function () { return pg.evaluate("(function(){var e=document.getElementById('aError');return e&&!e.hidden?e.textContent:'';})()"); },
+    toast: function () { return pg.evaluate("(function(){var e=document.getElementById('gToast');return e&&!e.hidden?e.textContent:'';})()"); },
+    graph: function () { return pg.evaluate("[...document.querySelectorAll('#aPan .a-node')].map(function(b){return {name:b.querySelector('b').textContent,state:b.querySelector('.node-state').textContent.trim(),n:b.querySelector('.node-n').textContent}})"); },
+    home: async function (o) { await pg.evaluate("APP.goHouse(null," + JSON.stringify(o || {}) + ")"); await pg.waitForTimeout(150); },
+    // 資源圖的「交換網絡」：從自己的資源圖按那一顆
+    net: async function () { await H.home(); await H.ga('mode', '[data-id="network"]'); await pg.waitForTimeout(150); },
     soon: function (slotId, sec) { return pg.evaluate("(function(){var x=CORE.slotOf(APP.state(),'" + slotId + "');x.slot.atUs=APP.now()+" + (sec || 3) + "e6;APP.changed();})()"); }
   };
   return H;

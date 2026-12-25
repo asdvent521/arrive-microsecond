@@ -51,8 +51,8 @@ var J1 = '00000000001', J12 = '00000000001-2';
   assert(rows2.length === 2 && rows2.every(function (t) { return t.indexOf('成交') >= 0; }) && rows2.filter(function (t) { return t.indexOf('兌現') >= 0; }).length === 2 && rows2.every(function (t) { return t.indexOf('送他一樣') < 0; }), '成交後兩行都寫成交、各有自己的兌現，沒有「送他一樣」');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_self_2_traded.png' });
   // 交換關係圖：自己的另一個角色也是一個點
-  await H.ev("APP.goTable(null,'map')"); await pg.waitForTimeout(300);
-  assert((await H.ev("!!document.querySelector('#tmain [data-act=\"mapPick\"][data-id=\"" + J12 + "\"]')")) && (await H.main()).indexOf('我自己的另一個角色') >= 0, '交換關係圖：自己的另一個角色也是一個點');
+  await H.home({ graphMode: 'network' }); await pg.waitForTimeout(200);
+  assert((await H.ev("!!document.querySelector('#aNet [data-act=\"mapPick\"][data-id=\"" + J12 + "\"]')")) && (await pg.textContent('#aNet')).indexOf('我自己的另一個角色') >= 0, '交換關係圖：自己的另一個角色也是一個點');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_self_3_map.png' });
   // 再開一個，約了再取消
   var slot2 = await H.openSlot(300);

@@ -13,8 +13,8 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   var today = await H.ev("(function(){var l=CORE.dayLabel(CORE.dayNum(APP.now()));return (+l.slice(5,7))+'/'+(+l.slice(8,10));})()");
   await H.nav('find');
   assert((await H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(1) thead th')).map(function(t){return t.firstChild.textContent;}).join(',')")) === '序號,名字,需要,上次確認,動作', '公告欄的欄位：序號、名字、需要、上次確認、動作（沒有可以給、期限、上限那幾欄）');
-  var g = await H.ev("(function(){var b=document.querySelector('#tmain tr[data-row] [data-act=\"tickGo\"][data-id=\"" + J4 + "\"]');return b?b.closest('tr').textContent:'';})()");
-  assert(g.indexOf('J4') >= 0 && g.indexOf('空的') >= 0 && g.indexOf('教學用') >= 0 && g.indexOf('跟他換') >= 0 && g.indexOf('約他') < 0 && g.indexOf('通') < 0 && g.indexOf('期限') < 0, '引路人一直掛著教學用的需要「空的」（寫教學用，不會過時），有「跟他換」；他沒打開條件，不寫通不通');
+  var g = await H.ev("(function(){var b=document.querySelector('#tmain tr[data-row] [data-act=\"tickGo\"][data-id=\"" + J4 + "\"]');return b?b.closest('tr').textContent:'';})()") + ((await H.main()).indexOf('教學用') >= 0 ? '教學用' : '');
+  assert(g === '', '公告欄沒有引路人，也沒有教學用的需要（教學在另外一份練習資料裡）');
   assert((await H.ev("document.querySelector('#tmain tr[data-id=\"post\"]').textContent")).indexOf('J1') >= 0 && (await H.ev("!!document.querySelector('#tmain tr[data-id=\"post\"] [data-act=\"post\"]')")) && (await pg.textContent('#ntCount')) === '0／10 條' && (await H.ev("['ntCap','ntUntil','ntKind'].filter(function(id){return document.getElementById(id);}).length + document.querySelectorAll('#tmain [data-give]').length")) === 0, '第一行是自己的：寫一句按「掛上去」，旁邊「0／10 條」；沒有可以給、上限、期限那幾格');
   // 1. 掛一條需要：一句話、類別自動選、標籤
   await H.setIn('ntNeed', '修腳踏車'); assert((await H.ev("document.getElementById('ntCat').options[0].textContent")) === '自動：修理／腳踏車機車', '打需要的時候，類別下拉的「自動」跟著顯示會選到哪一個小類（修理／腳踏車機車）');
@@ -38,7 +38,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   assert((await mine()) === JSON.stringify([['修腳踏車', ['修理'], 'bike', 4, false, 0, J1 + '-1']]) && (await H.ev(mrow + ".className")).indexOf('stale') < 0 && (await H.msg()).indexOf('還需要：上次確認更新成今天') >= 0, '按「還需要」：上次確認更新成今天，不淡了');
   // 別人也掛（阿澄、小樂）：打開條件的才標通不通
   await H.ev("(function(){var S=APP.state();CORE.postNotice(S,'" + J2 + "',{need:'想學跑步',cap:2},APP.now());CORE.postNotice(S,'" + J3 + "',{need:'有人幫我搬書嗎',cap:3},APP.now());APP.changed();})()");
-  assert((await nrows()) === 9, '全部的需要：九條（引路人、我、阿澄、小樂，加示範那條鏈的三條，加示範的兩條一直需要的）');
+  assert((await nrows()) === 8, '全部的需要：八條（我、阿澄、小樂，加示範那條鏈的三條，加示範的兩條一直需要的）');
   var row3 = await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).find(function(t){return t.textContent.indexOf('搬書')>=0;}).textContent");
   var e3 = await H.ev("CORE.eligible(APP.state(),CORE.roleOf(APP.state(),'" + J3 + "'),APP.me(),APP.now())");
   assert(e3.ok && !e3.on && row3.indexOf('通') < 0 && row3.indexOf('J3-1') >= 0 && row3.indexOf('小樂') >= 0 && row3.indexOf('跟他換') >= 0 && row3.indexOf('接上去') >= 0, '小樂的需要：兩邊都沒打開條件，不寫通不通；序號欄寫角色編號 J3-1；有「跟他換」和「接上去」');
@@ -55,13 +55,13 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   await H.clickText('清掉', '#tmain'); assert((await H.ev("document.getElementById('kwIn').value")) === '' && (await prow()) === 5 && (await H.main()).indexOf('還有') < 0 && (await H.main()).indexOf('資源表 3 人') >= 0 && (await H.main()).indexOf('誰的資源表裡有東西') >= 0, '清掉：下半張列全部的人，一個角色一行（阿澄、小樂各兩個角色共 5 行），旁邊照人算寫資源表 3 人');
   var people = await H.ev("Array.from(document.querySelectorAll('#tmain table:nth-of-type(2) tr[data-row]')).map(function(t){return t.textContent;})");
   assert(people.some(function (t) { return t.indexOf('阿澄') >= 0 && t.indexOf('改履歷') >= 0 && t.indexOf('改履歷・') < 0 && t.indexOf('條件通') >= 0; }) && people.some(function (t) { return t.indexOf('小樂') >= 0 && t.indexOf('J3-1') >= 0 && t.indexOf('通') < 0; }) && people.every(function (t) { return t.indexOf('空的') < 0 && t.indexOf('點') < 0; }), '每個人：他有什麼（只寫東西，不寫價錢，「空的」不列）、下一個時段、約他；打開條件的阿澄才標「條件通」');
-  // 3. 點序號到他的那張紙（引路人）
-  await H.setIn('kwIn', '空的'); await H.clickText('找', '#tmain');
-  await H.finger("function(){ return document.querySelector('#tmain tr[data-row] button.lk[data-id=\"" + J4 + "\"]'); }", '引路人的序號');
-  assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J4 引路人') >= 0, '點需要上的序號就到他的資源表那張紙');
+  // 3. 點序號到他的那張紙（阿澄）
+  await H.clickText('我能給', '#tmain'); await H.setIn('kwIn', '跑步'); await H.clickText('找', '#tmain');
+  await H.finger("function(){ return document.querySelector('#tmain tr[data-row] button.lk[data-id=\"" + J2 + "\"]'); }", '阿澄的序號');
+  assert((await H.sheetName()) === 'other:res' && (await pg.textContent('#tother')).indexOf('J2 阿澄') >= 0, '點需要上的序號就到他的資源表那張紙');
   await H.clickText('回我自己', '#tother');
   // 4. 刪：沒人接著直接刪；有人接著先問一次
-  await H.nav('find'); await H.clickText('清掉', '#tmain');
+  await H.nav('find'); await H.clickText('清掉', '#tmain'); await H.clickText('我在找', '#tmain');
   assert((await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row] [data-act=\"unpost\"]')).map(function(b){return b.dataset.id;}).join()")) === nid, '只有自己的那一條有「刪」，別人的沒有');
   await H.ev("(function(){var S=APP.state();CORE.linkNotice(S,'" + J3 + "','" + nid + "',{side:'need',item:'r3b',need:'想找人一起爬山'},APP.now());APP.changed();})()"); await H.nav('find');
   await H.finger("function(){ return " + mrow + ".querySelector('[data-act=\"unpost\"]'); }", '刪');

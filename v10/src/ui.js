@@ -28,7 +28,7 @@ var KIT = (function () {
     return '<section class="page' + (grow ? ' grow' : '') + '" data-sheet="' + key + '"><header><div><h1>' + esc(title) + '</h1></div><div class="sub">' + sub + '</div></header>' + (fields ? '<div class="fields">' + fields + '</div>' : '') + body + (foot ? '<p class="foot">' + foot + '</p>' : '') + '</section>';
   }
 
-  /* ---------- 日曆紙：一個月一張 A4 橫式，一格一天；底色、小記號、虛線框、蓋布照資源圖的磚（同一份 viewHouse），一格裡寫那天的見面 ---------- */
+  /* ---------- 日曆紙：一個月一張 A4 橫式，一格一天；底色、小記號、虛線框、蓋布照 viewHouse 那一份，一格裡寫那天的見面 ---------- */
   function cellCls(b) {
     if (!b) return 'none';
     var c = [];
@@ -66,18 +66,18 @@ var KIT = (function () {
     var sub = '<button type="button" class="mini o" data-act="calMonth" data-n="-1">‹ 前一個月</button><button type="button" class="mini o" data-act="calMonth" data-n="1">後一個月 ›</button>　一個月一張・一格一天' + (v.closed ? '・<span class="tagp off">只給鄰居看</span>' : '');
     var fields = '<span><span class="ln s">' + y + '</span> 年 <span class="ln s">' + (m + 1) + '</span> 月</span><span>名字 <span class="ln">' + esc(owner ? owner.name : CORE.abbrev(ownerSerial)) + (mine ? '（我）' : '') + '</span></span><span class="tot">這個月成交 <b class="num">' + cnt.traded + '</b> 次・沒成 <b class="num">' + cnt.nodock + '</b> 次・還約著 <b class="num">' + cnt.booked + '</b> 次</span>';
     var body = '<table class="calp" data-y="' + y + '" data-m="' + m + '"><colgroup>' + '<col style="width:14.28%">'.repeat(7) + '</colgroup><thead><tr><th>日</th><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th><th>六</th></tr></thead><tbody>' + trs + '</tbody></table>';
-    var foot = mine ? '<b>一格一天</b>：底色跟資源圖的磚一樣，跟人成交就有顏色、成交越多顏色越深，沒成有小記號，還約著的是虛線框；創角色以前的日子空著，今天紅框。<b>點一格</b>翻到那天的事件簿，還沒到的日子也能點，進去可以開時段。' : '<b>' + esc(owner ? owner.name : '') + ' 的日曆</b>：跟看他的資源圖一樣，他藏起來的那幾筆看不到（蓋布）；點一格看那天。';
+    var foot = mine ? '<b>一格一天</b>：跟人成交就有顏色、成交越多顏色越深，沒成有小記號，還約著的是虛線框；創角色以前的日子空著，今天紅框。<b>點一格</b>：有紀錄的那天看明細，每一筆給誰看在這裡改；沒有紀錄和還沒到的，翻到那天的事件簿，可以開時段。' : '<b>' + esc(owner ? owner.name : '') + ' 的日曆</b>：他藏起來的那幾筆看不到（蓋布）；點一格看那天。';
     return page('cal', '日曆', sub, fields, body, foot);
   }
-  /* ---------- 那天的明細：點一格或點一塊磚 ---------- */
+  /* ---------- 那天的明細：點日曆上的一格。goLog＝多一顆「到那天的事件簿」（自己的日曆才有） ---------- */
   // 一樣東西旁邊那一小行：「空的」寫不用交；能量模式打開的寫大卡；舊紀錄留著的「交：…」照寫；其他的不寫
   function itemsText(items) { return items.length ? items.map(function (it) { var s = it.empty || it.deliver === '不用交' ? '不用交' : it.energy ? it.energy : it.deliver ? '交：' + it.deliver : ''; return it.name + (s ? '（' + s + '）' : '') + (it.state ? '［' + it.state + '］' : ''); }).join('、') : '（沒有）'; }
   function mdOf(dn) { var l = CORE.dayLabel(dn); return +l.slice(5, 7) + '/' + +l.slice(8, 10); }
-  function dayPop(ownerSerial, day, onChange) {
+  function dayPop(ownerSerial, day, onChange, goLog) {
     var me = APP.me().serial, viewer = APP.isBlank() ? null : me, d = CORE.dayDetail(APP.state(), ownerSerial, viewer, day, APP.now());
     var owner = APP.roleOf(ownerSerial);
-    if (d.closed) { pop('只給鄰居看', '這一間只給鄰居看，點不開。'); return; }
-    var mine = ownerSerial === me, who = mine ? '我' : d.owner.name;   // 看別人的屋：寫屋主的名字，不寫「我」
+    if (d.closed) { pop('只給鄰居看', '他的紀錄只給鄰居看，點不開。'); return; }
+    var mine = ownerSerial === me, who = mine ? '我' : d.owner.name;   // 看別人的：寫他的名字，不寫「我」
     var rows = d.entries.map(function (e) {
       var head = '<div class="ent-h"><b class="num">' + esc(e.time) + '</b> 跟 <button type="button" class="lk" data-goserial="' + esc(e.other.serial) + '"' + (e.other.gone ? ' disabled' : '') + '>' + esc(CORE.abbrev(e.other.serial)) + '</button> ' + esc(e.other.name) + (e.other.gone ? '（不玩了）' : '') + ' ' + tagFor(e) + (e.tutorial ? ' <span class="tag off">教學</span>' : '') + (e.together ? ' <span class="tag wait">一起成交</span>' : '') + '</div>';
       // 誰約的（只是紀錄）、兩邊照哪一版規則（按好那一刻那一版）、這一筆下面的人情鏈
@@ -95,8 +95,8 @@ var KIT = (function () {
     }).join('');
     var covered = d.covered ? '<div class="small muted ent">還有 ' + d.covered + ' 筆蓋著</div>' : '';
     var rules = '<details class="small"><summary>那天生效的規則表和資源表</summary><div>出問題怎麼辦：' + esc(d.rules.problem || '（沒寫）') + '</div><div>家規：' + esc(d.rules.village || '（沒有）') + '</div>' + (d.rules.cond ? '<div>對接條件：' + esc(d.rules.conditions.join('；') || '打開了，還沒寫') + '</div>' : '') + '<div>資源：' + esc(d.resources.map(function (x) { var s = [x.deliver, x.energy].filter(Boolean).join('・'); return x.name + (s ? '（' + s + '）' : ''); }).join('、') || '（沒有）') + '</div></details>';
-    pop((owner ? owner.name + ' ' : '') + d.label, { html: (rows || (d.covered ? '' : '<div class="small muted">這一天沒有紀錄。</div>')) + covered + rules }, [{ label: '好', pri: true }]);
-    $('popBody').querySelectorAll('[data-vis]').forEach(function (sel) { sel.onchange = function () { var r = APP.run(function () { CORE.setVis(APP.state(), me, sel.dataset.vis, sel.value); }); if (!r.ok) alertMsg(r.msg); dayPop(ownerSerial, day, onChange); if (onChange) onChange(); }; });
+    pop((owner ? owner.name + ' ' : '') + d.label, { html: (rows || (d.covered ? '' : '<div class="small muted">這一天沒有紀錄。</div>')) + covered + rules }, (goLog ? [{ label: '到那天的事件簿', fn: goLog }] : []).concat([{ label: '好', pri: true }]));
+    $('popBody').querySelectorAll('[data-vis]').forEach(function (sel) { sel.onchange = function () { var r = APP.run(function () { CORE.setVis(APP.state(), me, sel.dataset.vis, sel.value); }); if (!r.ok) alertMsg(r.msg); dayPop(ownerSerial, day, onChange, goLog); if (onChange) onChange(); }; });
     $('popBody').querySelectorAll('[data-goserial]').forEach(function (b) { b.onclick = function () { close(); APP.goTable(b.dataset.goserial, 'res', 'link'); }; });
   }
   function tagFor(e) { var cls = { traded: '', nodock: 'bad', booked: 'wait' }[e.status]; return '<span class="tag ' + (cls == null ? 'off' : cls) + '">' + esc(e.result) + '</span>'; }

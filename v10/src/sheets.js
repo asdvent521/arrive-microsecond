@@ -242,7 +242,7 @@ var SHEETS = (function () {
   function ruleStop(kind, id, what) { run(function () { if (kind === 'standing') CORE.stopStanding(S(), me().serial, id); else CORE.deleteGreet(S(), me().serial, id); }, kind === 'standing' ? '固定約停了' : '密鑰刪掉了'); }
   function villageReminders(m) {
     var out = [], go = btn('open', '去看', ' data-s="village"', 'o');
-    CORE.myInvites(S(), m.serial).forEach(function (i) { out.push(i.applied ? (i.ready ? '你申請當 ' + esc(i.members.join('、')) + ' 的鄰居，大家都同意了：加入 ' + go : '你申請當鄰居，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意') : esc(i.byName) + ' 邀你當鄰居' + (i.ready ? '：同意後就能加入村子 ' + go : '，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意')); });
+    CORE.myInvites(S(), m.serial).forEach(function (i) { out.push(i.applied ? (i.ready ? '你申請當 ' + esc(i.members.join('、')) + ' 的鄰居，大家都同意了：加入 ' + go : '你申請當鄰居，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意') : esc(i.byName) + ' 邀你當鄰居' + (i.ready ? '：同意就按「加入」 ' + go : '，還在等 ' + esc(i.waiting.map(nameOf).join('、')) + ' 同意')); });
     var v = CORE.villageInfo(S(), m.serial);
     if (v && !v.proposed) v.pending.forEach(function (p) { if (!p.mine && !p.approved) out.push((p.kind === 'expel' ? esc(p.byName) + ' 請 ' + esc(p.whoName) + ' 離開' : p.by === p.who ? esc(p.whoName) + ' 申請當鄰居' : esc(p.byName) + ' 邀 ' + esc(p.whoName) + ' 當鄰居') + '：你同意嗎 ' + go); });
     return out;
@@ -259,7 +259,7 @@ var SHEETS = (function () {
     CORE.doneByOf(S(), m.serial).forEach(function (n) { out.push('你接在「' + esc(n.doneBy.need) + '」下面的那條：已經有人做到了，你的需要留著 ' + btn('doneAck', '知道了', ' data-id="' + n.id + '"', 'o')); });
     return out;
   }
-  /* ---------- 日曆紙：一個月一張（共用 KIT.calSheet；自己的點一格翻到那天的事件簿，他的點一格看那天） ---------- */
+  /* ---------- 日曆紙：一個月一張（共用 KIT.calSheet；自己的點一格：有紀錄看明細、沒有就翻到那天的事件簿；他的點一格看那天） ---------- */
   function calYM() { if (!UI.cal) { var ym = KIT.ymOf(today()); UI.cal = { y: ym.y, m: ym.m }; } return UI.cal; }
   function calPage() { var r = view(), ym = calYM(), html = KIT.calSheet(r.serial, APP.isBlank() ? null : me().serial, ym.y, ym.m); return mine() ? html : html.replace('<div class="sub">', '<div class="sub">' + btn('visit', '‹ 他的資源表', ' data-id="' + r.serial + '"', 'o') + '　'); }
   function calMonth(n) { var ym = calYM(), d = new Date(ym.y, ym.m + n, 1); UI.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); }
@@ -621,7 +621,7 @@ var SHEETS = (function () {
   // 交換網絡裡的鈕：點一個人只換小卡，其他的先回到紙那邊
   function netAct(b, redraw) {
     var a = b.dataset.act; if (a === 'mapPick') { UI.mapSel = UI.mapSel === b.dataset.id ? null : b.dataset.id; redraw(); return; } if (a === 'mapMore') { ACT.mapMore(); return; }
-    var d = Object.assign({}, b.dataset); APP.goTable(null, 'log'); if (ACT[a]) ACT[a]({ dataset: d });
+    var d = Object.assign({}, b.dataset); UI.mapSel = null; APP.goTable(null, 'log'); if (ACT[a]) ACT[a]({ dataset: d });
   }
   // 位置：畫面量好容器的寬，中間是你，每個人照順序繞一圈（橢圓），換過越多次半徑越小（最多縮到一半）。換過多的先放；跟已經放好的人撞到就沿著自己那條線往外推（直放時人不能出紙，貼到邊就往上下推），紙的高度跟著長。線畫在 SVG 上；線上的字（HTML）放在線的中間，不能被任何名字框蓋住、也不能疊在別的字上：放不下就沿線換位置，再不行把那個人往外推（線變長），還是不行那條線就不寫字（表裡有）。以前換過的線不寫字（淡灰就是以前換過）
   function layoutMap() {
@@ -1146,7 +1146,13 @@ var SHEETS = (function () {
     prevDay: function () { UI.day = dayOf() - 1; UI.page = 0; render(); }, nextDay: function () { UI.day = dayOf() + 1; UI.page = 0; render(); }, today: function () { UI.day = null; UI.page = 0; render(); },
     pickDay: pickDay,
     calMonth: function (b) { calMonth(+b.dataset.n); },
-    calDay: function (b) { var dn = +b.dataset.day; if (mine()) { UI.day = dn === today() ? null : dn; UI.page = 0; UI.sheet = 'log'; UI.msg = ''; render(); } else KIT.dayPop(UI.other, dn, function () { render(); }); },
+    // 自己的：那天有紀錄就看明細（每一筆給誰看在這裡改），沒有就翻到那天的事件簿；他的：看明細
+    calDay: function (b) {
+      var dn = +b.dataset.day, go = function () { UI.day = dn === today() ? null : dn; UI.page = 0; UI.sheet = 'log'; UI.msg = ''; render(); };
+      if (!mine()) KIT.dayPop(UI.other, dn, function () { render(); });
+      else if (CORE.dayDetail(S(), me().serial, me().serial, dn, now()).entries.length) KIT.dayPop(me().serial, dn, function () { render(); }, go);
+      else go();
+    },
     ocal: function (b) { visit(b.dataset.id, 'cal', 'link'); },
     pagePrev: function () { UI.page = Math.max(0, UI.page - 1); render(); }, pageNext: function () { UI.page++; render(); },
     goLog: function (b) { UI.other = null; UI.sheet = 'log'; UI.day = +b.dataset.day; UI.page = 0; UI.focus = (CORE.entriesOf(S()).find(function (e) { return e.slot === b.dataset.id && (e.a === me().serial || e.b === me().serial); }) || { id: b.dataset.id }).id; render(); },
@@ -1332,7 +1338,6 @@ var SHEETS = (function () {
   setInterval(function () { document.querySelectorAll('#tmain [data-left]').forEach(function (el) { el.textContent = leftText(+el.dataset.left); }); }, 1000);
   APP.on('saveFail', function (m) { if(CORE.io.unavailable&&APP.view().name==='house')return;pop('存不進去', m + '\n到資源圖右上角的「存檔」匯出一份，先把資料留住。'); });
   render();
-  if (APP.loadIssue()) setTimeout(function () { pop('存檔讀不進來', APP.loadIssue().message); }, 0);
   // 從他的圖上補他缺的一件：對得上的那一樣先勾好
   function tickNeed(nid) {
     var n = CORE.noticeOf(S(), nid); if (!n) return; var x = CORE.needCardOf(S(), myChar(), n, now()), one = x && (x.parts.find(function (y) { return y.id === nid; }) || x), pick = one && one.match && one.match.pick;
