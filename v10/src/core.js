@@ -298,6 +298,10 @@ var CORE = (function () {
   // 改能量源、工具：明天起（跟規則表、資源表一起跟版本走）
   function setCur(state, serial, roleId) { var r = need(state, serial), c = pickChar(state, serial, roleId); r.cur = c.id; return c; }
   // 展示和家規：明天起算；勾家規要先寫家規
+  // 兩個勾怎麼選、誰看得到（創角色、開新角色、資源表上都寫這一句）
+  function ecoText(show, gate) {
+    return show && gate ? '也展示的人直接看得到你的資源表，不用通過家規；只設家規的人要先通過' : show ? '其他也展示的人都看得到你的資源表' : gate ? '你們其中一方通過另一方的家規，才看得到' : '沒有人看得到，也換不到東西';
+  }
   function setShow(state, roleId, f, atUs) { var v = tomorrowChar(state, roleId, atUs); f = f || {}; if (f.show !== undefined) v.show = !!f.show; if (f.gate !== undefined) { if (f.gate && !String(v.rules.village || '').trim()) bad('先在規則表寫一段家規，才能設家規'); v.gate = !!f.gate; } return v; }
   // 能量模式：生產背景和大卡收進同一個開關，照角色、明天起；預設關。打開要寫能量源；打開時沒寫能量的東西標「要寫能量」，關掉就不用
   function setEmode(state, roleId, f, atUs) {
@@ -2737,11 +2741,12 @@ var CORE = (function () {
     v.pending = v.pending.filter(function (x) { return x !== p; });
     if (v.proposed && !v.pending.some(function (x) { return x.kind === 'join'; })) state.villages = villagesOf(state).filter(function (x) { return x !== v; });
   }
-  // 搬進去：大家都同意了，自己加入村子和朝向
+  // 搬進去：大家都同意了，自己按加入；沒說哪一塊就自動放在最靠近的空位（畫面不挑地）
   function joinVillage(state, me, vid, pid, pos, rot, now) {
     now = now || nowUs(); var v = villageById(state, vid), p = pendingOf(v, pid); if (p.kind !== 'join' || p.who !== me) bad('這不是你的');
     var w = waitingFor(v, p); if (w.length) bad('還有人沒同意：' + w.map(function (x) { return nameOf(state, x); }).join('、'));
     if (villageOf(state, me)) bad('一個人只住一個村子，先搬走');
+    if (!pos) { pos = suggestedSpot(state, vid) || freeSpots(state, vid)[0]; rot = 0; }
     var pr = spotProblem(v, pos, rot, null); if (pr) bad(pr);
     v.members.push({ serial: me, pos: [pos[0], pos[1]], rot: cleanRot(rot) }); v.pending = v.pending.filter(function (x) { return x !== p; }); delete v.proposed; unvacate(v, pos);
     state.records.push({ kind: 'village', at: now, serial: me, text: abbrev(me) + ' ' + nameOf(state, me) + ' 搬進了村子' });
@@ -3230,7 +3235,8 @@ var CORE = (function () {
   function tryClean(r) { try { return { role: cleanRole(r, null) }; } catch (e) { return { error: e.message }; } }
 
   /* ---------- 存檔 ---------- */
-  var KEY = 'arrive-v10', OLD_KEY = 'arrive-v8';
+  // 預覽版用另一個存檔位置（build.sh 的 SAVE_KEY），兩邊的存檔互不影響
+  var KEY = (typeof ARRIVE_SAVE_KEY === 'string' && ARRIVE_SAVE_KEY) || 'arrive-v10', OLD_KEY = 'arrive-v8';
   // 一條需要。舊存檔（2026-12-18 以前）：原本的公告變成勾著「做到了就拿掉」的需要，上次確認是掛上去那天；原本的長期需要不勾；可以給、期限丟掉；接在需要下面的線，線上那樣東西原本記在可以給的第一樣
   function cleanNotice(n) {
     obj(n, '需要'); var pinned = !!n.pinned, owner = str(n.owner, 11, '需要'), at = num(n.atUs, '需要');
@@ -3288,9 +3294,8 @@ var CORE = (function () {
     return LZ_MARK + z;
   }
   function decodeSave(raw) { return raw && raw.slice(0, LZ_MARK.length) === LZ_MARK ? codec.decompress(raw.slice(LZ_MARK.length)) : raw; }
-  var io = { loadIssue: null, saveError: null, blocked: false, lastSize: 0, oldModel: false, oldModel4: false };
-  var BEFORE_KEY = KEY + '-before-model3', BEFORE4_KEY = KEY + '-before-model4';
-  // v10 has its own key. The original v9 document never reads or overwrites this copy.
+  var io = { loadIssue: null, saveError: null, blocked: false, lastSize: 0 };
+  // 新的存在自己的位置，v9、v8 的那一份只讀不寫；每次存以前，上一次的留一份在 -previous
   const rawSeen=new WeakMap(), ROLL=KEY+'-previous';
   function readCopy(raw){
     io.readError='';
@@ -3502,7 +3507,6 @@ var CORE = (function () {
           if (!(j.model >= 5)) { fillTerms(out, nowUs()); retireGuide(out); if (out.issued.indexOf(GUIDE) < 0) out.issued.push(GUIDE); }
           out.alloc = cleanAlloc(out, j);
           if (validation) return out;
-          io.oldModel = ver === 9 && !(j.model >= 3); io.oldModel4 = ver === 9 && j.model === 3;
           return out;
         }
       }
@@ -3806,7 +3810,7 @@ var CORE = (function () {
     cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, setContact: setContact, postNotice: postNotice, removeNotice: removeNotice, canBook: canBook, search: search, KEY: KEY, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY, DAILY_LIMIT: DAILY_LIMIT, parseCount: parseCount, shortTime: shortTime,
     version: version, pending: pending, tomorrow: tomorrow, tomorrowOf: tomorrowOf, dropPending: dropPending, resourceOf: resourceOf, resourceName: resourceName, setDailyMax: setDailyMax, setCond: setCond, condOn: condOn, setRules: setRules, setProblem: setProblem, addResource: addResource, setResource: setResource, removeResource: removeResource, cleanRules: cleanRules, cleanRes: cleanRes,
     dailyMax: dailyMax, givenToday: givenToday, remainingToday: remainingToday, stockOf: stockOf, restock: restock, availTotal: availTotal,
-    setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
+    ecoText: ecoText, pactOpen: pactOpen, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, ruleChanges: ruleChanges, ruleReminders: ruleReminders, ruleVerView: ruleVerView, ruleKey: ruleKey, ruleTime: ruleTime, pairBy: pairBy, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount,
