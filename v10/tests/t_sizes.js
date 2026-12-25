@@ -38,9 +38,11 @@ var SEE = "(function(){var ok=function(b){var r=b.getBoundingClientRect(),x=r.le
       assert((await pg.isVisible('#view-table')) || (await H.ev("!!document.getElementById('aModal')")), tag + '點缺件、按「找這一件」按得到（' + (box === '#aModal' ? '跳出來的框' : '右邊那一欄') + '）');
       await H.ev("ATLAS.close()");
       // 12 件的大目標：分頁，第一頁看得到目標和缺件
-      await H.ev("(function(){var S=APP.state(),r=CORE.curChar(APP.me()).id,ps=[];for(var i=1;i<=12;i++)ps.push({name:'零件'+i+'號長一點的名字',kind:i%3?'物質件':'能量件',need:i%4+1,own:i>8?i%4+1:0,to:i%2?'木匠':''});var g=CORE.saveGoal(S,r,{name:'很大的目標要很多零件',share:false,parts:ps},APP.now());APP.changed();APP.goHouse(null,{graphGoal:g.id});})()"); await pg.waitForTimeout(150);
+      await H.ev("(function(){var S=APP.state(),r=CORE.curChar(APP.me()).id,ps=[];for(var i=1;i<=12;i++)ps.push({name:'零件'+i+'號長一點的名字',kind:i%3?'物質件':'能量件',need:i===2?24:i%4+1,own:i>8?i%4+1:0,to:i%2?'木匠':''});var g=CORE.saveGoal(S,r,{name:'很大的目標要很多零件',share:false,parts:ps},APP.now());APP.changed();APP.goHouse(null,{graphGoal:g.id});})()"); await pg.waitForTimeout(150);
       var d = await H.ev(SEE), over = await H.ev("(function(){var l=[...document.querySelectorAll('#aPan .a-node')].map(function(b){return b.getBoundingClientRect();}),n=0;l.forEach(function(p,i){l.forEach(function(q,j){if(j>i&&p.left<q.right-2&&q.left<p.right-2&&p.top<q.bottom-2&&q.top<p.bottom-2)n++;});});return n;})()");
       assert(d.goal && d.miss >= 1 && over === 0, tag + '12 件的大目標：看得到目標和缺件，格子不疊在一起（' + JSON.stringify(d) + '）');
+      var cov = await H.ev("(function(){var R=function(e){return e.getBoundingClientRect();},f=R(document.getElementById('aField')),bars=[...document.querySelectorAll('#aStage .a-zoom,#aStage .a-turn,#aStage .a-inbar>*')].map(R),out=[];document.querySelectorAll('#aPan .a-node').forEach(function(b){var r=R(b),t=b.querySelector('b').textContent.slice(0,8);bars.forEach(function(q){if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1&&q.top<innerHeight)out.push(t+' 被鈕蓋住');});var n=b.querySelector('.node-n');[n,b.querySelector('.node-state')].forEach(function(x){if(x&&(R(x).right>r.right-3||x.scrollWidth>x.clientWidth+1||R(x).height>24))out.push(t+' 字超出：'+x.textContent);});});return out.join('、');})()");
+      assert(cov === '', tag + '12 件的大目標：翻頁和縮放的鈕不蓋住格子，每一格的字放得下' + (cov ? '：' + cov : ''));
       if (OUT) await pg.screenshot({ path: OUT + '/v10_size_' + W + '_big.png' });
       assert(H.errs.length === 0, tag + '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
       await H.close();

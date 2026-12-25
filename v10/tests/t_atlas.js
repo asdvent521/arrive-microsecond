@@ -22,7 +22,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   assert(await H.ev("document.querySelectorAll('#aParts .pPost')[1].disabled") && (await pg.textContent('#aRoom')).indexOf('還能掛 9 條') >= 0, '自己有的不用刊登；下面寫還能掛 9 條');
   await submit();
   var e = await g('雞蛋'), p = await g('餐盒'), s = await g('秘密基地'), core = await g('野餐便當');
-  assert(e.state === '缺件' && e.n.indexOf('0／3 份') >= 0 && p.state === '已有' && s.state === '缺件' && s.n.indexOf('還沒刊登') >= 0 && core.n === '1／3 件', '圖上：雞蛋缺件 0／3 份、餐盒已有、秘密基地還沒刊登、目標 1／3 件（' + JSON.stringify([e, p, s, core]) + '）');
+  assert(e.state === '缺件' && e.n.indexOf('0／3') >= 0 && p.state === '已有' && s.state === '缺件' && s.n.indexOf('還沒刊登') >= 0 && core.n === '1／3 件', '圖上：雞蛋缺件 0／3 份、餐盒已有、秘密基地還沒刊登、目標 1／3 件（' + JSON.stringify([e, p, s, core]) + '）');
   assert((await H.ev("APP.state().notices.filter(function(n){return n.owner==='" + J1 + "';}).map(function(n){return n.need;}).join()")) === '雞蛋', '只刊登勾的那一件');
   if (OUT) await pg.screenshot({ path: OUT + '/v10_atlas_1.png' });
   // 2. 點雞蛋：要、備妥、路上、還找；找這一件 → 阿澄的雞蛋 → 勾 2 份換
@@ -43,7 +43,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   for (var i = 0; i < 2; i++) { await H.finger("function(){ return document.querySelector('#tmain [data-act=\"redeem\"]'); }", '兌現'); await H.popOk('換到了'); await pg.waitForTimeout(80); if (await H.popOpen()) await H.popOk('好'); }
   await H.home(); e = await g('雞蛋'); assert(e.state === '待確認', '兌現了：待確認，還不算已有（' + e.state + '）');
   await H.node('雞蛋'); await H.ga('finish'); assert((await H.ev("document.querySelectorAll('#aGot input:checked').length")) === 2, '確認已有：收到的兩顆先勾好'); await submit();
-  e = await g('雞蛋'); assert(e.state === '缺件' && e.n.indexOf('2／3 份') >= 0, '確認了 2 份：2／3 份，還是缺件（' + e.n + '）');
+  e = await g('雞蛋'); assert(e.state === '缺件' && e.n.indexOf('2／3') >= 0, '確認了 2 份：2／3 份，還是缺件（' + e.n + '）');
   // 我自己有 1 份 → 齊了；別的目標
   await H.node('雞蛋'); await H.ga('own'); await pg.waitForTimeout(100); e = await g('雞蛋'); assert(e.state === '已有', '「我自己有」補上最後 1 份：已有');
   assert((await H.ev("APP.state().notices.filter(function(n){return n.owner==='" + J1 + "';}).length")) === 0, '補齊了：公告收起來');

@@ -332,17 +332,15 @@ function makeMap(){
  return {v,goals,things,docks,all,main,rows,batch,nodes:[main,...batch]};
 }
 const focused=()=>mapData.nodes.find(x=>x.key===selected)||mapData.main;
-// 每一格最下面那一行：作用和份數（組件）、換過幾次或可以給幾份（資源）
+// 每一格最下面那一行：作用或還沒刊登（組件）、換過幾次或可以給幾份（資源）。份數寫在狀態旁邊，窄的手機才放得下
 function summary(n){
  if(n.goal){const v=mapData.v;return v.full?v.count+'／'+v.total+' 件':'缺 '+v.rows.length+' 件'}
- if(n.part){
-  const off=self()&&n.status==='缺件'&&n.post!=='on'&&!mapData.v.done?'還沒刊登':'',q=n.need>1?n.ready+'／'+n.need+' 份':!n.need&&n.find>1?n.find+' 份':'';
-  return [off&&q?'':n.kind||'',q,off].filter(Boolean).join('・');
- }
+ if(n.part)return self()&&n.status==='缺件'&&n.post!=='on'&&!mapData.v.done?'還沒刊登':n.kind||'';
  if(n.need1)return n.need1.make?'做 '+n.need1.make:'寫的需要';
  if(!self())return n.key==='main'?'資源圖':n.stock!=null?'可換 '+n.stock+' 份':'';
  return '換過 '+n.logs.length+' 次';
 }
+const countText=n=>!n.part?'':n.need>1?n.ready+'／'+n.need:!n.need&&n.find>1?n.find+' 份':'';
 function stateText(n){
  if(n.goal)return n.status==='已產生'?'已產生':'想做';
  if(n.key==='main')return '目前角色';
@@ -388,17 +386,18 @@ function node(n){
  const color=n.goal?(n.status==='已產生'?'good':'target'):statusColor[n.status]||'person',core=n.key==='main';
  return `<button type="button" data-ga="node" data-id="${E(n.key)}" title="${E(n.name)}・${E(stateText(n))}・${E(summary(n))}" aria-pressed="${n.key===selected}" class="a-node ${color} ${core?'core':''} ${n.key===selected?'selected':''}">
  <span class="mark-pic">${Pic(n.name,core&&!n.goal?'person':n.kind||'物質件',core?58:40)}</span>
- <span class="node-info"><span class="node-state"><i></i>${E(stateText(n))}</span><b>${E(n.name)}</b><span class="node-n">${E(summary(n))}</span></span></button>`;
+ <span class="node-info"><span class="node-state"><i></i>${E(stateText(n))}${countText(n)?'<em>'+countText(n)+'</em>':''}</span><b>${E(n.name)}</b><span class="node-n">${E(summary(n))}</span></span></button>`;
 }
 function surface(isShort){
  const D=mapData,empty=!D.batch.length,own=self();
  const zoomBar=`<div class="a-zoom">${[['out','minus','縮小'],['in','add','放大'],['fit','fit','回到原位'],...(isShort?[]:[['full',full?'close':'expand',full?'離開全螢幕':'放大到全螢幕']])].map(([a,k,t])=>btn(a,'',k,'square','',t)).join('')}</div>`;
+ const turn=D.all>PAGE?'<div class="a-turn">'+btn('prev','','back','square','','上一頁')+(page+1)+'／'+Math.ceil(D.all/PAGE)+btn('next','','next','square','','下一頁')+'</div>':'';
  const v=D.v,progress=mode==='goals'?v.full?v.count+'／'+v.total+' 件・'+v.status:'刊登的缺件 '+v.rows.length+' 件':'';
- const head=isShort?`<div class="a-inbar">${mode==='goals'||mode==='items'?`<div class="a-top-tools">${goalTools()}${own&&mode==='goals'?btn('new','新增目標','add','textonly'):''}</div>`:''}${roleSelect()}<span class="a-prog">${progress||E(A.roleOf(serial).name)+'・'+about()}</span></div>`:`<div class="a-legend">${mode==='goals'?['已有','缺件',...(D.rows.some(x=>x.status.startsWith('待'))?['待兌現']:[])].map(stateChip).join(''):'<span>這個角色的資源和需要</span>'}</div><span class="brief-progress">${E(progress)}</span>`;
+ const head=isShort?`<div class="a-inbar">${mode==='goals'||mode==='items'?`<div class="a-top-tools">${goalTools()}${own&&mode==='goals'?btn('new','新增目標','add','textonly'):''}</div>`:''}${roleSelect()}<span class="a-prog">${progress||E(A.roleOf(serial).name)+'・'+about()}</span>${turn}${empty?'':zoomBar}</div>`:`<div class="a-legend">${mode==='goals'?['已有','缺件',...(D.rows.some(x=>x.status.startsWith('待'))?['待兌現']:[])].map(stateChip).join(''):'<span>這個角色的資源和需要</span>'}</div><span class="brief-progress">${E(progress)}</span>`;
  return `<section id="aStage" class="a-stage ${full?'expanded':''}">${head}
   <div class="a-field" id="aField"><div class="a-pan" id="aPan"></div></div>
-  ${empty?`<div class="a-empty">${I('nodes',45)}<b>${filter?'找不到':own?'先寫一個想做的東西，或加一樣你能給的':'目前沒有公開的東西'}</b>${own?filter?btn('clear','清掉','','line'):btn('new','新增目標','add','solid')+btn('addRes','新增資源','add','line'):''}</div>`:zoomBar}
-  ${D.all>PAGE?'<div class="a-turn">'+btn('prev','','back','square','','上一頁')+(page+1)+'／'+Math.ceil(D.all/PAGE)+btn('next','','next','square','','下一頁')+'</div>':''}</section>`;
+  ${empty?`<div class="a-empty">${I('nodes',45)}<b>${filter?'找不到':own?'先寫一個想做的東西，或加一樣你能給的':'目前沒有公開的東西'}</b>${own?filter?btn('clear','清掉','','line'):btn('new','新增目標','add','solid')+btn('addRes','新增資源','add','line'):''}</div>`:isShort?'':zoomBar}
+  ${isShort?'':turn}</section>`;
 }
 // 算好每一格、每個小標記、每條線的位置（跟縮放無關的座標）
 function layout(fw,fh,kind){

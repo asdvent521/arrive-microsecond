@@ -131,7 +131,7 @@ async function open(pagePath, opts) {
     // 資源圖那邊的框：擋下來的那一句；最上面那一條訊息
     aErr: function () { return pg.evaluate("(function(){var e=document.getElementById('aError');return e&&!e.hidden?e.textContent:'';})()"); },
     toast: function () { return pg.evaluate("(function(){var e=document.getElementById('gToast');return e&&!e.hidden?e.textContent:'';})()"); },
-    graph: function () { return pg.evaluate("[...document.querySelectorAll('#aPan .a-node')].map(function(b){return {name:b.querySelector('b').textContent,state:b.querySelector('.node-state').textContent.trim(),n:b.querySelector('.node-n').textContent}})"); },
+    graph: function () { return pg.evaluate("[...document.querySelectorAll('#aPan .a-node')].map(function(b){return {name:b.querySelector('b').textContent,state:b.querySelector('.node-state').childNodes[1].textContent.trim(),n:[b.querySelector('.node-state em'),b.querySelector('.node-n')].filter(Boolean).map(function(x){return x.textContent;}).join('・')}})"); },
     home: async function (o) { await pg.evaluate("APP.goHouse(null," + JSON.stringify(o || {}) + ")"); await pg.waitForTimeout(150); },
     // 資源圖的「交換網絡」：從自己的資源圖按那一顆
     net: async function () { await H.home(); await H.ga('mode', '[data-id="network"]'); await pg.waitForTimeout(150); },
