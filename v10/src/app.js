@@ -80,7 +80,8 @@ var APP = (function () {
   function setClock(t) { if (mode === 'practice') clock = t; }
   // 練完、跳過、離開：已經有角色的回到原本的角色，還沒有的回示範的圖（由畫面接著問「建立你的角色」）
   function endPractice() { leave(); markSeen(); lookIfNew(); }
-  function markSeen() { var t = (mode ? real : state).tutorial; t.seen = true; t.ask = false; if (!mode && !me.blank) changed(); }
+  // 看過了就不再存一次：再練的人，正式存檔一個字都不動
+  function markSeen() { var t = (mode ? real : state).tutorial; if (t.seen && !t.ask) return; t.seen = true; t.ask = false; if (!mode && !me.blank) changed(); }
 
   /* ---------- 那一微秒：每格判定（約了就是會到，沒取消的照選的判）；頁面沒開著過了的時段照時間順序補判 ---------- */
   setInterval(function () {

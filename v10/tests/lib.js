@@ -92,6 +92,8 @@ async function open(pagePath, opts) {
       for (var k = 0; k < 6 && !(await pg.evaluate(function (s) { return !!document.querySelector(s); }, sel)); k++) { var nx = await pg.evaluate("(function(){var b=document.querySelector('#tmain [data-act=\"pageNext\"]');return !!b&&!b.disabled;})()"); if (!nx) break; await H.click('#tmain [data-act="pageNext"]'); }
       await H.click(sel);
     },
+    // 已經勾了一份的再多勾一份（＋）
+    tickOneMore: function (id) { return H.click('#tmain .tq [data-act="tick"][data-id="' + id + '"]'); },
     // 跟他換：序號框到他的資源表（code 可以是 J3 或 J3-2），勾他的、下一步勾我的、勾我的、下一步選時間，選一個時間送出。
     // when：{ slot: 時段 id }｜{ at: 幾秒後 }｜{ key: '早安' }；回送出的那一份 id（密鑰回 greet id）
     trade: async function (code, getIds, giveIds, when) {
