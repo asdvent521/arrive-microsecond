@@ -1,14 +1,14 @@
-// 打招呼密鑰和固定約：到他的那張紙勾好東西、選時間選「見面的時候」寫密鑰（2026-12-20）、對方在事件簿最上面看到提醒、更多 → 打招呼密鑰按「好」才成立；
+// 打招呼密鑰和固定約：到他的那張紙勾好東西、選時間選「見面的時候」寫密鑰、對方在事件簿最上面看到提醒、更多 → 打招呼密鑰按「好」才成立；
 // 兩個人都在框裡輸入密鑰 → 後輸入的那一刻當場換一次（白光、事件簿那一行標「密鑰」）；只有一個人輸入，1 分鐘沒等到就取消、什麼都不記；第三個人輸入說找不到。
 // 密鑰不能跟第二個人重複、不分大小寫、框不自動大寫。固定約：成交結果裡兩邊都勾 → 成立，換日多一行標「每天」、按「停」結束。
-// 2026-12-18：一樣換一樣（各選一樣，沒有出價）；密鑰、固定約的「誰約的」空著；沒有「接受」，對方改了出問題怎麼辦或家規，事件簿最上面提醒，旁邊「看」「停掉」。
-// node v9/tests/t_greet.js <test9.html>
+// 一樣換一樣（各選一樣，沒有出價）；密鑰、固定約的「誰約的」空著；沒有「接受」，對方改了出問題怎麼辦或家規，事件簿最上面提醒，旁邊「看」「停掉」。
+// node v10/tests/t_greet.js <v10/index.html>
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 (async function () {
   var H = await lib.open(process.argv[2]), pg = H.pg;
   await H.fresh();
-  // 1. 設密鑰（2026-12-20 併進選時間）：到阿澄的那張紙勾她的諮詢、勾我的早餐，選時間選「見面的時候」寫密鑰送出
+  // 1. 設密鑰：到阿澄的那張紙勾她的諮詢、勾我的早餐，選時間選「見面的時候」寫密鑰送出
   await H.serial('J2');
   assert(!(await H.ev("[...document.querySelectorAll('#tmain button')].some(function(b){return b.textContent.indexOf('打招呼密鑰')>=0;})")), '他的那張紙下面沒有「跟他設打招呼密鑰」（併進選時間）');
   await H.tickOne('get', 'r2b'); await H.click('#tickBar [data-act="tickNext"]'); await H.tickOne('give', 'r1b'); await H.click('#tickBar [data-act="tickTime"]');
@@ -71,7 +71,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.click('#popBody [data-daily]'); await H.popOk();
   var st = await H.ev("(function(){var s=CORE.standingsOf(APP.state())[0];return s?{active:s.active,a:s.a,b:s.b,last:s.lastDay,today:CORE.dayNum(APP.now())}:null;})()");
   assert(st && st.active && st.last === st.today && (await H.msg()).indexOf('固定約成立了') >= 0, '兩邊都勾：固定約成立');
-  // 6b. 沒有「接受」（2026-12-18）：阿澄改了出問題怎麼辦（明天起），J1 的事件簿最上面提醒，固定約一條、密鑰一條，各有「看」「停掉」；小樂跟阿澄沒有固定約、密鑰，看不到
+  // 6b. 沒有「接受」：阿澄改了出問題怎麼辦（明天起），J1 的事件簿最上面提醒，固定約一條、密鑰一條，各有「看」「停掉」；小樂跟阿澄沒有固定約、密鑰，看不到
   await H.nav('res'); await H.edit('#tmain tr.prob textarea[data-ed=problem]', '壞了隔天補一份');
   assert((await H.msg()) === '改了，明天起算', '阿澄改了出問題怎麼辦：明天起');
   var remOf = "JSON.stringify(Array.from(document.querySelectorAll('#tmain .remind [data-act=\"ruleSee\"]')).map(function(b){return b.dataset.kind;}).sort())";

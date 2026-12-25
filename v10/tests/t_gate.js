@@ -1,7 +1,7 @@
-// 展示和家規兩個生態系（2026-12-12）：示範的阿明（後山・菜園）只設家規、不展示；我只展示時看不到他、找不到他的東西、說要我也設家規；
+// 展示和家規兩個生態系：示範的阿明（後山・菜園）只設家規、不展示；我只展示時看不到他、找不到他的東西、說要我也設家規；
 // 我設了家規 → 看得到他的名字和家規、按「申請」→ 已經申請了；換成阿明 → 最上面「申請你 J5-2 的家規」按通過 → 回到我看得到他的青菜；
 // 自己的資源表有「展示我的資源表」「設家規」兩個勾，改了寫明天起；創角色那張有兩個勾。直放截圖。
-// node v9/tests/t_gate.js <test9.html> [截圖資料夾]
+// node v10/tests/t_gate.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
 var OUT = process.argv[3] || path.join(__dirname, 'shots'); require('fs').mkdirSync(OUT, { recursive: true });
 var J1 = '00000000001', J5 = '00000000005';

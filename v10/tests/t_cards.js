@@ -1,8 +1,8 @@
-// 用交換認識人（2026-12-14，草稿十七）：創角色選地區、性別年齡選填、沒有生產背景；資源表的地區、頭像、能量模式（預設關、打開要寫能量源、關著不寫大卡）、「空的」固定在第一行（2026-12-18，沒有「空的」的勾）、東西的地區；
-// 看需要（2026-12-21，草稿二十一）：資源圖標題旁的大鈕「看需要」到公告欄的卡片看法；一張卡片＝一條需要（需要、類別、給了我就能做出、名字、地區，沒有頭像）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；
+// 用交換認識人：創角色選地區、性別年齡選填、沒有生產背景；資源表的地區、頭像、能量模式（預設關、打開要寫能量源、關著不寫大卡）、「空的」固定在第一行、東西的地區；
+// 看需要：資源圖標題旁的大鈕「看需要」到公告欄的卡片看法；一張卡片＝一條需要（需要、類別、給了我就能做出、名字、地區，沒有頭像）；按翻頁、手指往左滑看下一張；按撕下來、手指往右滑存進交友簿（不通知）；
 // 卡片下面四顆：翻頁、跟他換、看他的資源圖、撕下來；點卡片到他的資源表勾；他缺的我有排前面、寫「你的 ＿＿ 對得上」、跟他換時先勾好；寫需要（給了我就能做出最多 40 字）；
 // 篩地區、性別、他需要的我有；交友簿列撕下來的需要、跟他換、需要拿掉了、丟掉；更多 → 聯絡方式那張改性別年齡。直放、轉橫截圖。
-// node v9/tests/t_cards.js <test9.html> [截圖資料夾]
+// node v10/tests/t_cards.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
 var OUT = process.argv[3] || path.join(__dirname, 'shots'); require('fs').mkdirSync(OUT, { recursive: true });
 var J1 = '00000000001';
@@ -28,7 +28,7 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   assert(id && (await H.msg()).indexOf('加了一樣') >= 0 && (await H.main()).indexOf('明天起新增') >= 0, '空白那一行寫名字、勾行為就加了一樣，不用寫大卡：' + await H.msg());
   await H.edit('#tmain [data-ed="resArea"][data-id="' + id + '"]', 'any'); await pg.waitForTimeout(150);
   assert(await H.ev("CORE.areaText(CORE.resourceOf(CORE.pending(CORE.firstChar(APP.me()),APP.now()),'" + id + "').area)") === '不限地區', '行為可以選不限地區');
-  // 「空的」固定在第一行（2026-12-18）：不用自己加，沒有「空的」的勾；一般的東西不能取名「空的」
+  // 「空的」固定在第一行：不用自己加，沒有「空的」的勾；一般的東西不能取名「空的」
   assert(await H.ev("!document.querySelector('#tmain [data-act=\"emptyItem\"]') && !!document.querySelector('#tmain tr.emptyrow') && document.querySelector('#tmain tr.emptyrow').textContent.indexOf('空的') >= 0 && CORE.version(CORE.firstChar(APP.me()),APP.now()).resources[0].id === CORE.EMPTY_ID"), '「空的」固定在第一行，沒有「空的」的勾');
   await H.setIn('resNewName', '空的'); await H.click('#tmain tr[data-id="resNew"] [data-act="addRes"][data-k="act"]');
   assert(await H.ev("CORE.pending(CORE.firstChar(APP.me()),APP.now()).resources.filter(function(x){return x.name==='空的';}).length") === 1, '一般的東西不能取名「空的」：' + await H.msg());
@@ -43,7 +43,7 @@ var PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42
   await pg.setInputFiles('#avIn', { name: 'a.png', mimeType: 'image/png', buffer: PNG }); await pg.waitForTimeout(600);
   assert(await H.ev("/^data:image\\/jpeg;base64,/.test(CORE.firstChar(APP.me()).avatar||'')") && await H.ev("!!document.querySelector('#tmain img.av')"), '放頭像：縮小存成 JPEG、資源表上看得到');
   if (OUT) await pg.screenshot({ path: OUT + '/v9_cards_res.png', fullPage: true });
-  // 3. 看需要（2026-12-21，取代滑卡片）：要展示資源表的人（創角色沒勾展示，改今天這一版當作昨天勾的）
+  // 3. 看需要：要展示資源表的人（創角色沒勾展示，改今天這一版當作昨天勾的）
   await H.ev("(function(){var v=CORE.firstChar(APP.me()).versions[0];v.show=true;APP.changed();})()");
   // 首頁第一顆大鈕「看需要」：到公告欄的卡片看法（公告欄的主要看法）
   await H.click('#homeBtn'); await pg.waitForTimeout(500);

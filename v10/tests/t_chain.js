@@ -1,6 +1,6 @@
-// 公告欄接成一圈（2026-12-18 需要併成一種、沒有接受）：示範那條三人的鏈縮排列在需要下面、整條鏈；用手指接上去（接到需要下面拿我的一樣給他、或要他資源表上的一樣）排成岔路、線接回起點成一圈（我是圈主）；
+// 公告欄接成一圈：示範那條三人的鏈縮排列在需要下面、整條鏈；用手指接上去（接到需要下面拿我的一樣給他、或要他資源表上的一樣）排成岔路、線接回起點成一圈（我是圈主）；
 // 圈主開一起成交的時段、大家在事件簿最上面看到提醒、按一次「好」（約了就是會到）、平台先勾好（給的人勾對方的「空的」，兩邊各一樣）、那一微秒全部成交、誰約的都空著、勾著「做到了就拿掉」的需要被拿掉、其他岔路收到「已經有人做到了」；不用回報的送禮鏈；人數超過上限不算接成。
-// node v9/tests/t_chain.js <test9.html>
+// node v10/tests/t_chain.js <v10/index.html>
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '00000000005';
 (async function () {
@@ -46,7 +46,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J5 = '0000000000
   }
   var wants = await H.ev("(function(){var s=CORE.slotOf(APP.state(),'" + sid + "').slot,W=function(a,b){return CORE.wantsOf(s,a,b).map(function(id){return CORE.resourceName(APP.roleOf(b),id);}).join();};return [W('" + J2 + "','" + J5 + "'),W('" + J5 + "','" + J2 + "'),W('" + J5 + "','" + J3 + "'),W('" + J3 + "','" + J5 + "'),W('" + J3 + "','" + J1 + "'),W('" + J1 + "','" + J3 + "'),W('" + J1 + "','" + J2 + "'),W('" + J2 + "','" + J1 + "')].join('|');})()");
   assert(wants === '手機拍照教學|空的|幫忙搬東西一小時|空的|早餐一頓|空的|一小時諮詢|空的', '平台先選好：拿的人選那樣東西，給的人選對方的「空的」，每一對兩邊各一樣（' + wants + '）');
-  // 誰約的（2026-12-20）：平台替接成一圈先勾好的，那一格都空著。沒有「先接受誰的規則」
+  // 誰約的：平台替接成一圈先勾好的，那一格都空著。沒有「先接受誰的規則」
   await H.becomeMe(J5); await H.nav('log');
   var lead5 = await H.ev("JSON.stringify(['" + J2 + "','" + J3 + "'].map(function(o){var m=APP.me().serial,e=CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + sid + "'&&((e.a===m&&e.b===o)||(e.b===m&&e.a===o));}),tr=e?document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]'):null;return tr?[!!tr.querySelector('.lead'),tr.querySelector('small.cnt').textContent,tr.textContent.indexOf('接受')>=0]:null;}))");
   assert(lead5 === JSON.stringify([[false, '你給 1 樣、收 1 樣', false], [false, '你給 1 樣、收 1 樣', false]]) && (await H.ev("(document.querySelector('#tmain .remind')||{textContent:''}).textContent")).indexOf('接受') < 0, '阿明跟阿澄、跟小樂那兩行：兩個都是來約的，「誰約的」空著；各寫「你給 1 樣、收 1 樣」；沒有「看規則・接受」');

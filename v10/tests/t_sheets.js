@@ -1,8 +1,8 @@
 // 五張紙：事件簿、日曆、資源表、公告欄、更多都是 A4 橫式（297:210），一打開是今天的事件簿，780×360 看整張、360×780 可以左右滑、有「轉橫看整張紙」；
 // 序號或密鑰框（簡寫、11 位數、找不到、自己；沒有骰子）、回我自己；事件簿翻天、點日期到日曆紙（前後一個月、每格跟磚一樣、點一格翻到那天、他的日曆照藏）、空白那一行寫時間開時段；
-// 用手指走一遍（2026-12-20 勾）：公告欄列表跟他換 → 勾他的、勾我的（樣數不一樣按不了選時間，回他的再勾「空的」補）→ 選時間送出 → 等他按好、收回、再送、他按好 → 約好了（沒有會到的勾）、取消再約 → 那一微秒白光、那一行成交、誰約的、紅字簽名、今天給了幾樣 → 那一行兌現 → 下面那張（以前收到的）兌現；
+// 用手指走一遍：公告欄列表跟他換 → 勾他的、勾我的（樣數不一樣按不了選時間，回他的再勾「空的」補）→ 選時間送出 → 等他按好、收回、再送、他按好 → 約好了（沒有會到的勾）、取消再約 → 那一微秒白光、那一行成交、誰約的、紅字簽名、今天給了幾樣 → 那一行兌現 → 下面那張（以前收到的）兌現；
 // 資源表：第一行固定「空的」、空白行寫名字再勾種類加一樣、補／減、下架、沒有價錢；更多 → 每天最多給幾樣、條件（打開了規則表才有對接條件）、規則表；他的規則不用接受；他的那張紙不能改；讀 v8 存檔。
-// node v9/tests/t_sheets.js <test9.html> [截圖資料夾]
+// node v10/tests/t_sheets.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert, path = require('path');
 var OUT = process.argv[3] || path.join(__dirname, 'shots'); require('fs').mkdirSync(OUT, { recursive: true });
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
@@ -70,7 +70,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   var openRow = await H.ev("document.querySelector('#tmain tr[data-id=\"" + opened.id + "\"]').textContent"); assert(openRow.indexOf('我開的') >= 0 && openRow.indexOf('0／2') >= 0, '那一行：我開的、等人來約（0／2）');
   await H.finger("function(){ return document.querySelector('#tmain tr[data-id=\"" + opened.id + "\"] [data-act=\"delSlot\"]'); }", '取消這個時段'); assert((await H.ev("APP.me().slots.some(function(x){return x.id==='" + opened.id + "';})")) === false && !(await H.popOpen()) && (await H.msg()) === '取消了這個時段', '取消沒人約的時段（不用問）');
   await H.clickText('今天', '#tmain');
-  // 6. 用手指走一遍（2026-12-20 勾）：公告欄列表「跟他換」→ 勾他的、勾我的、選時間送出 → 事件簿「等他按好」（改、收回）→ 他按好 → 「約好了」（淡黃、倒數、取消）
+  // 6. 用手指走一遍：公告欄列表「跟他換」→ 勾他的、勾我的、選時間送出 → 事件簿「等他按好」（改、收回）→ 他按好 → 「約好了」（淡黃、倒數、取消）
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.addSlot(S,'" + J2 + "',t+40e6,1,t);APP.changed();})()");
   var sid = await H.ev("CORE.roleOf(APP.state(),'" + J2 + "').slots.filter(function(s){return !s.judged&&s.bookings.length===0&&s.atUs<APP.now()+60e6;})[0].id");
   await H.nav('find');
@@ -204,7 +204,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   assert((await H.main()).indexOf('對方可換的食物') >= 0 && (await H.main()).indexOf('東西放在管理室，壞了隔天補') >= 0 && (await H.main()).indexOf('接受') === (await H.main()).indexOf('不用按接受') + 3 && (await H.main()).indexOf('兩方都通') < 0 && (await H.ev("!document.querySelector('#tmain [data-act=\"accept\"]')")), '隔天：看他的規則看得到這一條和出問題怎麼辦；不用按接受（沒有接受的鈕、沒有「要重新接受」）');
   assert((await H.ev("Array.from(document.querySelectorAll('#tmain tr[data-row]')).filter(function(t){return /^c\\d/.test(t.dataset.id);}).map(function(t){return t.lastChild.textContent;}).join()")) === '我通,我通', '兩條對接條件旁邊都標「我通」（阿澄有 14 份可換、有便當）');
   await H.clickText('回我自己', '#tother'); await H.becomeMe(J1);
-  // 10c. 名字後面的括弧是生產背景（第 12 輪；2026-12-04 改成能量源＋工具、拿掉自然的勾）：資源表最上面打字就改（明天起）；補（二十一）那一套拿掉；公告欄、事件簿、他的那張紙最上面都看得到
+  // 10c. 名字後面的括弧是生產背景：資源表最上面打字就改（明天起）；公告欄、事件簿、他的那張紙最上面都看得到
   await H.nav('res');
   assert((await H.ev("document.querySelector('#tmain [data-ed=bg]').value")) === '瓦斯' && (await H.ev("document.querySelector('#tmain [data-ed=tool]').value")) === '鍋' && !(await H.ev("!!document.querySelector('#tmain [data-ed=nature]')")) && (await H.main()).indexOf('角色編號 J1-1') >= 0 && (await H.ev("!document.querySelector('.tagset') && !document.querySelector('[data-ed=tagMode]')")), '資源表最上面：能量源「瓦斯」、工具「鍋」、沒有自然的勾、角色編號 J1-1；舊的括弧設定沒有了');
   await H.edit('#tmain [data-ed="bg"]', '一二三四五六七'); assert((await H.msg()).indexOf('最多 6 個字') >= 0, '生產背景 7 個字擋下來');

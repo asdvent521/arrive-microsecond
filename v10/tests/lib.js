@@ -1,5 +1,5 @@
 // v10 瀏覽器測試共用：開頁、重置、手指按、換到五張紙或更多裡的一張、序號或密鑰框、斷言
-// 沒有網路的地方跑：V9_OFFLINE=1（外面的字型、樣式一律回空的，不然會等到逾時）
+// v10 不連外：有任何一個外面的網址就擋掉，記成一個錯誤（每個測試最後都檢查沒有錯誤）
 var { chromium } = require('/opt/node22/lib/node_modules/playwright');
 var path = require('path');
 var fails = 0;
@@ -8,19 +8,17 @@ var TABS = { log: '事件簿', cal: '日曆', res: '資源表', find: '公告欄
 var NAME = { chars: '我的角色', log: '事件簿', cal: '日曆', res: '資源表', find: '公告欄', more: '更多', rules: '規則表', daily: '每天最多給幾樣', gpage: '家規頁', cards: '公告欄', book: '交友簿', emode: '能量模式', cond: '條件', together: '一起成交', greet: '打招呼密鑰', slots: '我開的時段', house: '我的能量之家', village: '鄰居和村子', map: '交換關係', role: '聯絡方式和不玩了', help: '說明', orules: '他的規則' };
 async function open(pagePath, opts) {
   opts = opts || {};
-  var browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  var browser = await chromium.launch();
   var ctx = await browser.newContext({ viewport: { width: opts.width || 780, height: opts.height || 360 }, deviceScaleFactor: 2, hasTouch: !!opts.touch });
   var pg = await ctx.newPage();
-  if (opts.noWebGL) await pg.addInitScript(function () { var g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t) { return /webgl/.test(t) ? null : g.apply(this, arguments); }; });   // 3D 用不了
   var errs = [];
-  if (process.env.V9_OFFLINE) await pg.route('http*://**', function (r) { r.fulfill({ status: 200, contentType: 'text/css', body: '' }); });
+  await pg.route('http*://**', function (r) { errs.push('連到外面：' + r.request().url()); r.abort(); });
   pg.on('pageerror', function (e) { errs.push(String(e)); });
   pg.on('console', function (m) { if (m.type() === 'error' && m.text().indexOf('ERR_') < 0) errs.push(m.text()); });
   var file = 'file://' + path.resolve(pagePath);
   await pg.goto(file); await pg.waitForTimeout(400);
   var H = {
     pg: pg, browser: browser, errs: errs, file: file, NAME: NAME,
-    // 重置：預設放一個示範的「我」（J1）並跳過教學；raw＝真的第一次打開（從創角色開始）
     // 重置：預設是不帶過去紀錄的示範資料，放一個示範的「我」（J1）並跳過教學；raw＝真的第一次打開（從創角色開始，示範角色帶過去的紀錄）；history＝帶過去紀錄
     fresh: async function (o) { o = o || {}; await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.waitForTimeout(400); if (!o.raw) { if (!o.history) await pg.evaluate("APP.resetAll({ history: false })"); await pg.evaluate("APP.demo()"); await pg.evaluate("ATLAS.close();APP.goTable(null, 'log')"); await pg.waitForTimeout(200); } },
     close: function () { return browser.close(); },
@@ -48,7 +46,7 @@ async function open(pagePath, opts) {
     nav: async function (sheet) {
       // 一打開是自己的資源圖：先按最上面那一排的「事件簿」到表格世界
       if (await pg.isVisible('#view-house')) { await H.finger("function(){ return document.querySelector('#view-house nav [data-ga=\"sheet\"][data-id=\"log\"]'); }", '資源圖上面的「事件簿」'); await pg.waitForTimeout(150); }
-      if (sheet === 'cards') await H.clickText('公告欄', '#ttabs');   // 公告欄打開先是卡片（2026-12-21 看需要）
+      if (sheet === 'cards') await H.clickText('公告欄', '#ttabs');   // 公告欄打開先是卡片
       else if (sheet === 'find') { await H.clickText('公告欄', '#ttabs'); await H.finger("function(){ return document.querySelector('#tmain .modes [data-act=\"open\"][data-s=\"find\"]'); }", '公告欄的「列表」'); }
       else if (TABS[sheet]) await H.clickText(TABS[sheet], '#ttabs');
       else { await H.clickText('更多', '#ttabs'); await H.finger("function(){ return document.querySelector('#tmain tr[data-id=" + JSON.stringify(sheet) + "] [data-act=\"open\"]'); }", '更多裡的「' + NAME[sheet] + '」'); }
@@ -85,7 +83,7 @@ async function open(pagePath, opts) {
     },
     // 事件簿上跟某人那一行
     entryRow: function (slotId, other) { return "(function(){var m=APP.me().serial,e=CORE.entriesOf(APP.state()).find(function(e){return e.slot==='" + slotId + "'&&((e.a===m&&e.b==='" + other + "')||(e.b===m&&e.a==='" + other + "'));});return e?document.querySelector('#tmain tr[data-id=\"'+e.id+'\"]'):null;})()"; },
-    // 勾（2026-12-20）：在現在這張資源表勾一樣（side：get＝他的、give＝我的）；同一樣再按一次就多一份
+    // 勾：在現在這張資源表勾一樣（side：get＝他的、give＝我的）；同一樣再按一次就多一份
     tickOne: async function (side, id) {
       var sel = '#tmain [data-act="tick"][data-side="' + side + '"][data-id="' + id + '"]';
       // 一張紙放不下的翻到那一張（‹ 第 1／2 張 ›）

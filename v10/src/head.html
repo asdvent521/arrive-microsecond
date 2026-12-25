@@ -59,7 +59,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media (orientation:portrait) and (max-width:700px){#rotHint{display:block}}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 10px 4px}
 .stage{container-type:inline-size;min-width:680px;max-width:1400px;margin:0 auto}
-.msg{margin:0 0 8px;padding:6px 10px;border-radius:var(--r-s);background:var(--blue-soft);font-size:.88rem;white-space:pre-line;position:sticky;left:0;max-width:calc(100vw - 20px);box-sizing:border-box}   /* 直放的手機上紙比畫面寬：那一句話貼著畫面左邊、照畫面寬度換行，不用左右拖才看得完（2026-12-19） */
+.msg{margin:0 0 8px;padding:6px 10px;border-radius:var(--r-s);background:var(--blue-soft);font-size:.88rem;white-space:pre-line;position:sticky;left:0;max-width:calc(100vw - 20px);box-sizing:border-box}   /* 直放的手機上紙比畫面寬：那一句話貼著畫面左邊、照畫面寬度換行，不用左右拖才看得完 */
 /* 按鈕：紙外面（最上面一列、教學列、彈出框）用一般大小；紙裡面照 mm */
 .mini{font-family:var(--serif);font-size:.9rem;border:1px solid var(--gold);background:var(--gold);color:var(--gold-ink);border-radius:6px;padding:3px 12px;line-height:1.4;white-space:nowrap;cursor:pointer}
 .mini.o{background:transparent;color:var(--gold)}
@@ -91,7 +91,7 @@ a.lk{word-break:break-all}
 .page td.r{text-align:right;font-variant-numeric:tabular-nums}
 .page td small{display:block;font-size:calc(var(--mm)*2.8);color:#666;font-family:var(--serif);line-height:1.3}
 .page td small.warn,.page .warn{color:var(--stamp)}
-.page td .it{display:block}   /* 一格裡的一樣東西自己一行（2026-12-19） */
+.page td .it{display:block}   /* 一格裡的一樣東西自己一行 */
 .page td.k{font-family:var(--serif);color:var(--ink);font-size:calc(var(--mm)*3.2);line-height:1.6}
 .page td input.w,.page td input[type=text],.page td input[type=search]{border:0;background:transparent;width:100%;font:inherit;color:inherit;padding:0;min-height:0}
 .page td input.w.r{text-align:right}
@@ -122,7 +122,7 @@ button.box{cursor:pointer}
 .page .foot b{color:#000}
 .page .remind{font-size:calc(var(--mm)*3);color:var(--stamp);margin:0 0 calc(var(--mm)*1.5);line-height:1.4}
 .page .remind .mini{margin:0 calc(var(--mm)*.6)}
-/* 資源表上的「需要」（2026-12-13；2026-12-18 併成一種）：每條寫上次確認和「做到了就拿掉」的勾；可能過時的變淡 */
+/* 資源表上的「需要」：每條寫上次確認和「做到了就拿掉」的勾；可能過時的變淡 */
 .page .needs{font-size:calc(var(--mm)*3);margin:0 0 calc(var(--mm)*1.5);line-height:1.7;display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--mm)*.6) calc(var(--mm)*1.6)}
 .page .needs .lab2{color:#666;font-size:calc(var(--mm)*2.6)}
 .page .needs .nd{color:var(--ink,#1d3a6e);border-bottom:calc(var(--mm)*.2) dotted #AAA;padding:0 calc(var(--mm)*.6)}
@@ -130,7 +130,7 @@ button.box{cursor:pointer}
 .page .needs .nd input[type=text]{width:calc(var(--mm)*34);font-size:calc(var(--mm)*3)}
 .page .needs .stale,.page tr.stale td{opacity:.55}
 .page .needs .nd .arr{display:inline-flex;align-items:center;margin-left:calc(var(--mm)*1.2);vertical-align:middle} .page .needs .nd .mini{margin:0 0 0 calc(var(--mm)*.8)} .page .needs .nd.add{border-bottom:0}
-/* 2026-12-18（草稿十九）：資源表最上面那一行小字、固定的「空的」那一行、人情鏈的鈕、兩邊各選幾樣、選的框上面列他那一版規則、日曆上人情的小記號 */
+/* 資源表最上面那一行小字、固定的「空的」那一行、人情鏈的鈕、兩邊各選幾樣、選的框上面列他那一版規則、日曆上人情的小記號 */
 .page .motto{font-size:calc(var(--mm)*3.1);color:#555;margin:0 0 calc(var(--mm)*1.4);letter-spacing:.04em}
 .page tr.emptyrow td{background:#F4F1E8;color:#6B655A}
 .page td small.fav{margin-top:calc(var(--mm)*.6)} .page td small.fav .mini{margin:calc(var(--mm)*.3) calc(var(--mm)*.6) calc(var(--mm)*.3) 0} .page td small.fav .warn{display:inline}
@@ -140,7 +140,7 @@ button.box{cursor:pointer}
 .page .calp .favdot{position:absolute;right:calc(var(--mm)*1.6);bottom:calc(var(--mm)*1.6);width:calc(var(--mm)*1.9);height:calc(var(--mm)*1.9);border-radius:50%;background:#9C4450;z-index:1}
 .tagp{display:inline-block;font-family:var(--serif);font-size:calc(var(--mm)*2.6);line-height:1.5;padding:0 calc(var(--mm)*1.2);border-radius:999px;border:calc(var(--mm)*.25) solid var(--teal);color:var(--teal);white-space:nowrap;vertical-align:middle}
 .tagp.bad{border-color:var(--stamp);color:var(--stamp)} .tagp.off{border-color:#AAA;color:#888}
-/* 類別和標籤（補十九）：大類的鈕、小類的下拉、標籤格、怎麼對上的 */
+/* 類別和標籤：大類的鈕、小類的下拉、標籤格、怎麼對上的 */
 .tagp.cat{border-color:var(--gold);color:#6B4F0C;background:var(--gold-soft)} .tagp.tag{border-color:#8A6E2F;color:#8A6E2F;margin-left:calc(var(--mm)*.6)}
 .page .how{font-family:var(--serif);font-size:calc(var(--mm)*2.6);color:var(--blue);margin-right:calc(var(--mm)*1)}
 .page .cats{display:flex;flex-wrap:wrap;gap:calc(var(--mm)*.6) calc(var(--mm)*.4);margin:0 0 calc(var(--mm)*1);align-items:center} .page .cats .mini{margin:0}
@@ -152,7 +152,7 @@ button.box{cursor:pointer}
 .page .cats .mini{min-height:32px;font-size:max(calc(var(--mm)*2.9),13px);padding:4px 6px;line-height:1.2}
 .page .fields .foodline{width:100%;font-size:calc(var(--mm)*3.4);gap:calc(var(--mm)*.8)} .page .fields .foodline.warn{color:var(--stamp)} .page .fields .foodline.warn .mini{border-color:var(--stamp);color:var(--stamp)}
 .page .fields .tagset{font-size:calc(var(--mm)*3);color:var(--muted)} .page .fields .tagset b{color:var(--pen);font-family:var(--hand);font-size:calc(var(--mm)*3.8)} .page .fields .tagset select.cs{font-size:calc(var(--mm)*3)}
-/* 第 12 輪：誰約的那一格（2026-12-18 改名，圈來約的那個）、紅字的小鈕、出問題怎麼辦的格子、生產背景旁的「自然」小字 */
+/* 誰約的那一格、紅字的小鈕、出問題怎麼辦的格子、生產背景旁的「自然」小字 */
 .page .lead{font-family:var(--serif);color:var(--ink);font-size:calc(var(--mm)*3.4);white-space:nowrap} .page .lead b{display:inline-block;font-weight:400;min-width:calc(var(--mm)*5.2);line-height:calc(var(--mm)*5.2);text-align:center;border:calc(var(--mm)*.35) solid transparent;border-radius:50%} .page .lead b.on{border-color:var(--stamp);color:var(--stamp);font-weight:700}
 .mini.warn{border-color:var(--stamp);color:var(--stamp);background:transparent} .page td small .warn{color:var(--stamp)} .page td small span.warn{display:block}
 .page td textarea.prob{min-height:calc(var(--mm)*8);font-size:calc(var(--mm)*3.3)} .page tr.prob td.k{font-size:calc(var(--mm)*3.4)} .page tr.prob td.k small{display:block;font-size:calc(var(--mm)*2.6);color:#666}
@@ -210,7 +210,7 @@ button.box{cursor:pointer}
 .opt .pq{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .opt .pq b{min-width:1.4em;text-align:center}
 .pop .arr.daily{display:flex;margin-top:10px;font-size:.92rem;white-space:normal}
-/* 框裡的勾和選項：字可以換行、選單不超出框（直放的手機上「接上去」那個框原本會撐出畫面，2026-12-19） */
+/* 框裡的勾和選項：字可以換行、選單不超出框（直放的手機上「接上去」那個框不這樣會撐出畫面） */
 .pop .arr:not(.daily){display:inline;white-space:normal} .pop .arr:not(.daily) input{vertical-align:middle;margin-right:5px} .pop .body select,.pop .body input[type=text]{max-width:100%}
 /* 白光、彈出 */
 .whiteflash{position:fixed;top:0;bottom:0;left:0;right:0;pointer-events:none;background:#fff;opacity:0;z-index:60}
@@ -258,7 +258,7 @@ button.box{cursor:pointer}
 .hnat.empty{font-size:1.05rem;border-style:dashed}
 @media (orientation: landscape){.hnat:not(.edit){display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden;padding:6px 12px} .hnat:not(.edit) .small{display:inline;flex:none} .hnat:not(.edit) .natext{display:inline-block;flex:1;min-width:0;max-height:1.45em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom} .hnat.empty .small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}}   /* 轉橫只顯示一行，點了才打開看全部和改 */
 .hrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;pointer-events:none} .hrow>*{pointer-events:auto} .hbig{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .hbig .btn.big{font-size:1.1rem;padding:10px 22px;min-height:46px}
-@media (max-width:340px){.hbig .btn.big{padding:10px 14px}}   /* 2026-12-19 大鈕變三顆（滑卡片、事件簿、公告欄）：很窄的手機（320 寬）左右留白縮一點，三顆還是排同一列 */
+@media (max-width:340px){.hbig .btn.big{padding:10px 14px}}   /* 三顆大鈕（看需要、事件簿、公告欄）：很窄的手機（320 寬）左右留白縮一點，三顆還是排同一列 */
 body.in-house #view-table{display:none}
 #hstage{position:absolute;inset:0}
 #hstage canvas{display:block}
@@ -293,7 +293,7 @@ body.in-house #view-table{display:none}
 .pop .body{white-space:pre-line;overflow:auto;font-size:.92rem;min-height:0}
 .pop .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* 2026-12-14 用交換認識人：頭像、地區、家規頁、滑卡片、交友簿 */
+/* 用交換認識人：頭像、地區、家規頁、交友簿 */
 .av{display:inline-block;width:calc(var(--mm)*9);height:calc(var(--mm)*9);border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:calc(var(--mm)*1);border:1px solid #CCC;background:#EEE}
 .av.none{display:inline-flex;align-items:center;justify-content:center;color:#888;font-size:calc(var(--mm)*4)}
 .av.lg{width:calc(var(--mm)*26);height:calc(var(--mm)*26);font-size:calc(var(--mm)*10)}
@@ -324,7 +324,7 @@ label.file{cursor:pointer}
 .bookl{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--mm)*110),1fr));gap:calc(var(--mm)*2)}
 .bookl .bk .acts{display:flex;gap:calc(var(--mm)*1);align-items:center;flex-wrap:wrap;margin-top:calc(var(--mm)*1)}
 .bookl .bk.gone .card{opacity:.55}
-/* 2026-12-21 看需要：一張卡片＝一條需要（不放頭像） */
+/* 看需要：一張卡片＝一條需要（不放頭像） */
 .card.need .cneed{font-weight:bold;font-size:calc(var(--mm)*5.2);line-height:1.3;color:var(--ink)}
 .card.need .ccat{display:inline-block;color:#666;border:1px solid #CCC;border-radius:4px;padding:0 calc(var(--mm)*1);margin:calc(var(--mm)*.6) 0}
 .card.need .cmake{margin:calc(var(--mm)*1) 0;padding-left:calc(var(--mm)*1.5);border-left:calc(var(--mm)*.6) solid var(--gold)}
@@ -334,7 +334,7 @@ label.file{cursor:pointer}
 .page .warnline{text-align:center;margin-top:calc(var(--mm)*2)}
 .page small.mk{display:block;color:#555}
 .page .needs .nd small.mk{display:inline;margin-left:calc(var(--mm)*1)}
-/* 2026-12-20 勾：每一行最前面一格「勾」、最下面那一條 */
+/* 勾：每一行最前面一格「勾」、最下面那一條 */
 .page button.tick{font-family:var(--serif);font-size:calc(var(--mm)*3.2);min-width:44px;min-height:36px;border:calc(var(--mm)*.3) solid var(--blue);color:var(--blue);background:#fff;border-radius:calc(var(--mm)*1);cursor:pointer}
 .page button.tick:disabled{opacity:.35;cursor:default}
 .page .tq{display:inline-flex;align-items:center;gap:calc(var(--mm)*.6);white-space:nowrap} .page .tq b{color:var(--blue);min-width:1.2em;text-align:center} .page .tq .mini{margin:0;min-height:30px;padding:0 calc(var(--mm)*1.4)}
