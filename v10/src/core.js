@@ -581,7 +581,16 @@ var CORE = (function () {
 
   /* ---------- 規則 5：查詢，排序只照事實 ---------- */
   function nextSlot(role, atUs) { var s = role.slots.filter(function (x) { return x.atUs >= atUs; }).sort(function (x, y) { return x.atUs - y.atUs; })[0]; return s || null; }
-  function dockCount(state, serial) { return state.dockings.filter(function (d) { return d.traded && !d.tutorial && !d.noCount && (d.a === serial || d.b === serial); }).length; }
+  // 紀錄裡的這一樣是不是「空的」。舊存檔把 0 點、沒寫種類的都標成空的，裡面有真的給了的（例如「試聽 5 分鐘」），所以連名字一起看
+  function gaveNothing(it) { return it.id === EMPTY_ID || (!!it.empty && it.name === EMPTY_NAME); }
+  // 這一筆算不算次數：跟另一個人成交，而且至少一邊真的給了東西。個人的對接過幾次、對接條件、排序、資源圖都用這一個，不然自己換自己、空的換空的就能把次數刷高
+  // 舊紀錄少了其中一邊給了什麼的，看不出是不是空的換空的，照算
+  function countsDock(d) {
+    if (!d.traded || d.tutorial || d.noCount || pk(d.a) === pk(d.b)) return false;
+    var a = d.itemsA || [], b = d.itemsB || [];
+    return !a.length || !b.length || !a.concat(b).every(gaveNothing);
+  }
+  function dockCount(state, serial) { return state.dockings.filter(function (d) { return (d.a === serial || d.b === serial) && countsDock(d); }).length; }
   function byFacts(state, atUs) { return function (x, y) { var sx = nextSlot(x, atUs), sy = nextSlot(y, atUs); return (sx ? sx.atUs : Infinity) - (sy ? sy.atUs : Infinity) || dockCount(state, y.serial) - dockCount(state, x.serial); }; }
   function others(state, me) { return state.roles.filter(function (r) { return r !== me; }); }
   // 我可以去找的人：我（人）通他某個角色的條件；可能來找我的人：他（人）通我某個角色的條件
@@ -1748,10 +1757,10 @@ var CORE = (function () {
     return { found: true, waiting: true, greet: g, until: now + GREET_WAIT_US };
   }
   function waitingOn(state, me, now) { now = now || nowUs(); expireGreetWaits(state, now); var w = state.greetWaits || {}, out = null; Object.keys(w).forEach(function (k) { if (w[k].who === me) out = { greet: k, until: w[k].at + GREET_WAIT_US }; }); return out; }
-  // 當場換一次：a 用他那個角色開一個現在的時段、b 自動約、照配好的東西選、馬上判。同一對人今天已經成交過的，照樣記一筆、亮磚，但不算進對接過幾次
+  // 當場換一次：a 用他那個角色開一個現在的時段、b 自動約、照配好的東西選、馬上判。同一對人今天已經有一筆算進次數的，照樣記一筆、亮磚，但不再算進對接過幾次
   function greetDock(state, g, now) {
     var today = dayNum(now);
-    var repeat = state.dockings.some(function (d) { return d.traded && dayNum(d.atUs) === today && ((d.a === g.a && d.b === g.b) || (d.a === g.b && d.b === g.a)); });
+    var repeat = state.dockings.some(function (d) { return countsDock(d) && dayNum(d.atUs) === today && ((d.a === g.a && d.b === g.b) || (d.a === g.b && d.b === g.a)); });
     var slot = addSlot(state, g.a, now, 1, now - 1, false, charOf(state, g.ra) ? g.ra : null); slot.greet = g.id; slot.noCount = repeat;
     book(state, g.b, slot.id, now - 1, true, charOf(state, g.rb) ? g.rb : null);
     agreePair(state, slot, g.b, g.a, g.itemsA, g.itemsB, null, now - 1, copyTerms(g.terms));   // 密鑰：配對時兩邊都按好了；規則照見面那一刻兩邊的規則表（見第 5 節），誰約的空著
@@ -3848,7 +3857,7 @@ var CORE = (function () {
     ecoText: ecoText, pactOpen: pactOpen, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, ruleChanges: ruleChanges, ruleReminders: ruleReminders, ruleVerView: ruleVerView, ruleKey: ruleKey, ruleTime: ruleTime, pairBy: pairBy, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
-    canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount,
+    canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount, countsDock: countsDock, gaveNothing: gaveNothing,
     addSlot: addSlot, slotOf: slotOf, participants: participants, slotRoleId: slotRoleId, slotChar: slotChar, book: book, cancelBooking: cancelBooking, setWants: setWants, wantsOf: wantsOf, wantsValid: wantsValid, wantsGone: wantsGone, goneText: goneText, wantCount: wantCount, pairCounts: pairCounts, cancelNotices: cancelNotices, ackCancel: ackCancel, contactVisible: contactVisible,
     DOCK_WINDOW_US: DOCK_WINDOW_US, judge: judge, expire: expire, myBookings: myBookings, settleDirection: settleDirection,
     sendOffer: sendOffer, reviseOffer: reviseOffer, withdrawOffer: withdrawOffer, declineOffer: declineOffer, acceptOffer: acceptOffer, expireOffers: expireOffers, offersOf: offersOf, offersFor: offersFor, offerAt: offerAt, offerNotes: offerNotes, ackOfferNote: ackOfferNote, demoAgree: demoAgree, cancelPair: cancelPair, selfTrade: selfTrade, okGreet: okGreet, noGreet: noGreet, agreePair: agreePair, pairHas: pairHas, pairKey: pairKey, circleOfSlot: circleOfSlot, migrateOffers: migrateOffers, checkOffer: checkOffer, tickIds: tickIds, OFFER_MIN_US: OFFER_MIN_US, DEMO_PEOPLE: DEMO_PEOPLE, DEMO_OK_US: DEMO_OK_US,

@@ -295,17 +295,17 @@ function ledger(){
  const ensure=(key,raw)=>{if(!things.has(key))things.set(key,{key,logs:[],...raw});return things.get(key)};
  activeItems(c,self()).forEach(x=>ensure(roleId+'/'+x.id,{rid:x.id,name:x.name,kind:x.kind,status:x.state,stock:C.stockOf(c,x.id).avail,issuer:serial}));
  if(!self())return {things,docks};
- const ds=s.dockings.filter(d=>d.traded&&!d.tutorial&&!d.noCount&&C.partyOf(d.a)!==C.partyOf(d.b)&&(d.ra===roleId||d.rb===roleId)).sort((a,b)=>b.atUs-a.atUs);
+ const ds=s.dockings.filter(d=>C.countsDock(d)&&(d.ra===roleId||d.rb===roleId)).sort((a,b)=>b.atUs-a.atUs);
  for(const d of ds){
    const amA=d.ra===roleId,other=amA?d.b:d.a,orole=amA?d.rb:d.ra,row={d,other,orole,at:d.atUs,ref:d.id,items:[]};
    for(const [items,dir,k] of [[amA?d.itemsA:d.itemsB,'給出',roleId],[amA?d.itemsB:d.itemsA,'收到',orole]]){
     const grouped=new Map();
-    for(const x of items){if(x.empty||x.id===C.EMPTY_ID)continue;const key=k+'/'+x.id;if(!grouped.has(key))grouped.set(key,{key,rid:x.id,qty:0,name:x.name,kind:x.kind,dir});grouped.get(key).qty++}
+    for(const x of items){if(C.gaveNothing(x))continue;const key=k+'/'+x.id;if(!grouped.has(key))grouped.set(key,{key,rid:x.id,qty:0,name:x.name,kind:x.kind,dir});grouped.get(key).qty++}
     for(const x of grouped.values()){
       ensure(x.key,{issuer:dir==='給出'?serial:other,irole:k,rid:x.rid,name:x.name,kind:x.kind,status:dir==='給出'?'已下架':'收到'}).logs.push({...x,other,at:d.atUs,ref:d.id});row.items.push(x);
     }
    }
-   if(row.items.length)docks.push(row);
+   docks.push(row);
  }
  return {things,docks};
 }
@@ -546,7 +546,7 @@ function actions(n){
 function records(n,all=false){
  const log=n.logs;if(!log.length)return note('還沒有成交紀錄。');
  return `<div class="a-log">${log.slice(0,all?log.length:3).map(x=>{
- const h=x.items?x.items.map(z=>z.dir+' '+z.name+(z.qty>1?' ×'+z.qty:'')).join('、'):x.dir+' '+x.name+' ×'+x.qty;
+ const h=x.items?x.items.map(z=>z.dir+' '+z.name+(z.qty>1?' ×'+z.qty:'')).join('、')||'以前的紀錄，沒記下換了什麼':x.dir+' '+x.name+' ×'+x.qty;
  return `<button type="button" data-ga="day" data-id="${x.at}"><span class="a-jump ${x.dir==='收到'?'receive':''}">${I('swap',15)}</span><span><b>${E(nameOf(x.other))}</b><small>${E(h)}</small></span><time>${E(fmt(x.at))}</time></button>`;
  }).join('')}</div>`;
 }

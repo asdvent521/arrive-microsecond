@@ -1168,14 +1168,18 @@ ok('打招呼密鑰：要對方同意才成立；平常換什麼兩邊樣數要�
   C.enterKey(s, J2, '早安', T0 + 100e6); var r = C.enterKey(s, J1, '早安', T0 + 130e6);
   assert.ok(r.found && r.docked && r.docking && r.docking.traded && r.docking.atUs === T0 + 130e6 && r.docking.greet === g.id, '乙先、甲 30 秒後輸入：當場換一次，那一微秒是甲輸入的那一刻');
   assert.ok(r.slot.greet === g.id && r.docking.by === null, '密鑰的「誰約的」空著');
-  assert.strictEqual(C.dockCount(s, J1), 1, '算一次對接'); assert.strictEqual(C.myGreets(s, J1, T0 + 131e6)[0].lastDay, C.dayNum(T0 + 130e6), '上次哪天');
+  assert.strictEqual(C.dockCount(s, J1), 0, '空的換空的：照樣換成、記一筆，不算進對接過幾次'); assert.strictEqual(C.myGreets(s, J1, T0 + 131e6)[0].lastDay, C.dayNum(T0 + 130e6), '上次哪天');
   assert.ok(s.entries.some(function (e) { return e.slot === r.slot.id && e.greet && e.status === 'traded'; }), '事件簿多一行');
   assert.ok(C.viewHouse(s, J1, null, T0 + 131e6).bricks.find(function (b) { return b.day === C.dayNum(T0 + 130e6); }).level === 1, '亮一塊磚');
+  // 改成甲給一杯茶：那天空的換空的那一筆不佔名額，真的給東西的第一筆算一次
+  C.proposeGreet(s, J1, J2, { key: '早安', give: ['y'], get: [E] }, T0 + 140e6); C.agreeGreet(s, J2, g.id);
+  C.enterKey(s, J1, '早安', T0 + 150e6); var r1 = C.enterKey(s, J2, '早安', T0 + 160e6);
+  assert.ok(r1.docking.traded && !r1.docking.noCount, r1.docking.reason); assert.deepStrictEqual([C.dockCount(s, J1), C.dockCount(s, J2)], [1, 1], '算一次對接');
   // 同一對人一天第二次：照樣記一筆、亮磚，但不算進對接過幾次
   C.enterKey(s, J1, '早安', T0 + 200e6); var r2 = C.enterKey(s, J2, '早安', T0 + 210e6);
   assert.ok(r2.docked && r2.docking.traded && r2.docking.noCount, '第二次：成交、記一筆');
   assert.strictEqual(C.dockCount(s, J1), 1, '不算進對接過幾次');
-  assert.strictEqual(C.viewHouse(s, J1, null, T0 + 211e6).bricks.find(function (b) { return b.day === C.dayNum(T0 + 210e6); }).level, 2, '磚照樣算');
+  assert.strictEqual(C.viewHouse(s, J1, null, T0 + 211e6).bricks.find(function (b) { return b.day === C.dayNum(T0 + 210e6); }).level, 3, '磚照樣算');
   // 規則照常：改成甲給畫（只有 1 份）、乙給「空的」：換一次成交，再換東西不夠就不成交、照事實記錄
   C.proposeGreet(s, J1, J2, { key: '早安', give: ['x'], get: [E] }, T0 + 250e6); C.agreeGreet(s, J2, g.id);
   C.enterKey(s, J1, '早安', T0 + 260e6); assert.ok(C.enterKey(s, J2, '早安', T0 + 261e6).docking.traded);
@@ -2061,7 +2065,7 @@ ok('兩個角色的示範人物（第 13 輪）：阿澄（廚房）、小樂（
   assert.ok(C.save(st)); var st2 = C.load(); assert.strictEqual(C.charsOf(C.roleOf(st2, who1)).length, 2, '再讀一次不會多補');
   delete global.localStorage;
 });
-ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一個角色約、選、一樣換一樣；誰約的圈來約的那個角色；兩邊給的算同一份每天最多給幾樣；背包、對接過幾次、關係圖、磚都算；同一個角色不能約自己；一個時段只用一個角色來約；跟別人不重複配；存檔讀得回來', function () {
+ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一個角色約、選、一樣換一樣；誰約的圈來約的那個角色；兩邊給的算同一份每天最多給幾樣；背包、關係圖、磚都算，對接過幾次不算；同一個角色不能約自己；一個時段只用一個角色來約；跟別人不重複配；存檔讀得回來', function () {
   var s = base(), J12 = J1 + '-2', c2 = C.openChar(s, J1, { bg: '相機' }, T0 - DAY), r = s.roles[0];
   var ph = C.addResource(s, c2.id, { name: '一張照片', kind: 'thing', eUse: 10, keepDays: 3 }, T0 - DAY); C.restock(s, c2.id, ph.id, 3);
   var slot = C.addSlot(s, J1, T0 + 60e6, 3, T0, false, J1 + '-1');
@@ -2085,7 +2089,7 @@ ok('自己的角色之間也能換（2026-11-21）：開時段的角色和另一
   var hs = s.holds.filter(function (h) { return h.docking === d.id; }).map(function (h) { return [h.issuer, h.issuerRole, h.holder, h.holderRole, h.name]; }).sort();
   assert.deepStrictEqual(hs, [[J1, J1 + '-1', J1, J12, '一杯茶'], [J1, J12, J1, J1 + '-1', '一張照片']].sort(), '背包：自己給自己，記得是哪個角色給哪個角色');
   assert.strictEqual(C.stockOf(c2, ph.id).reserved, 1, '照片保留一份');
-  assert.strictEqual(C.dockCount(s, J1), n0 + 2, '對接過幾次：自己換自己也算（加上跟乙那一次）');
+  assert.strictEqual(C.dockCount(s, J1), n0, '對接過幾次：自己換自己不算，跟乙那一次兩邊都是空的也不算');
   var rel = C.relations(s, J1, T0 + 62e6); assert.ok(rel.some(function (x) { return x.serial === J12; }), '交換關係圖：自己的另一個角色也是一個點');
   var b = C.viewHouse(s, J1, J1, T0 + 62e6).bricks.find(function (x) { return x.day === C.dayNum(T0 + 60e6); }); assert.strictEqual(b.level, 2, '磚：兩筆成交（自己一筆、乙一筆）');
   var dd = C.dayDetail(s, J1, J1, C.dayNum(T0 + 60e6), T0 + 62e6), self = dd.entries.find(function (e) { return e.other.serial === J12; });
