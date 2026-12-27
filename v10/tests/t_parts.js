@@ -1,6 +1,6 @@
 // 改組件和換來的東西：從缺件卡片換到別的東西先問用在哪裡、不先勾；用過的那一件不能改成別的材料；存的時候被擋下來，原來的公告和用過的都沒動；
 // 還有空位不說掛滿、真的掛滿才說；刪掉做好的目標，用掉的還是用掉了；成交後改名，到期的那一份問主人；200 件的目標打得開、存得進去。
-// 有人給了一部分、還差幾份的，別人照樣能從圖上補；同名的行為不先勾成物質件，標出來；要的份數改少，多的放開。
+// 有人給了一部分、還差幾份的，別人照樣能從圖上補；同名的行為不先勾成物質件，標出來；要的份數改少，多的放開；舊存檔裡多算的，一打開就整理好、存起來。
 // node v10/tests/t_parts.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
@@ -80,6 +80,16 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await setup([['油漆', 1], ['餐盒', 1, 1]]); await H.ev("(function(){var S=APP.state(),now=APP.now(),t=now-125e6,b=CORE.firstChar(APP.roleOf('" + J2 + "'));CORE.version(b,now).resources.push({id:'work',name:'油漆',kind:'act',def:'幫忙刷一面牆',keepDays:null,tags:[]});CORE.restock(S,b.id,'work',2,now);var o=CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['r1b'],give:['work'],at:t+120e6,origin:S.goals[0].parts[0].nid},t);CORE.acceptOffer(S,'" + J1 + "',o.id,t+1);CORE.judge(S,t+120e6+1);window.__h=S.holds.filter(function(h){return h.holder==='" + J1 + "';}).pop().id;APP.changed();})()");
   await redeem(); q = await ask(); assert(q.indexOf('你拿到了「油漆」（行為），要用在哪裡') >= 0 && q.indexOf('便當的油漆') >= 0, '問的時候標出是行為（' + q + '）'); await H.node('油漆'); await H.ga('finish');
   assert((await modal()).indexOf('油漆（行為）') >= 0 && (await H.ev("document.querySelectorAll('#aGot input:checked').length")) === 0, '確認已有：標出是行為，沒有先勾'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_act.png' }); await H.click('#aGot input'); await submit(); assert((await g('油漆')).state === '已有', '自己勾：還是可以用');
+  // 13. 舊存檔：要 1 顆、確認用了 1 顆、做好了，另外 2 顆還算在這一件。一打開不用按什麼，就寫路上 0，也存起來；重開一樣
+  await setup([['雞蛋', 3]]); await H.ev("(function(){var S=APP.state(),now=APP.now(),t=now-125e6,g=S.goals[0],p=g.parts[0],a=CORE.curChar(APP.me());CORE.restock(S,a.id,'r1b',9,now);var o=CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['r1b','r1b','r1b'],give:['egg','egg','egg'],at:t+120e6,origin:p.nid},t);CORE.acceptOffer(S,'" + J1 + "',o.id,t+1);CORE.judge(S,t+120e6+1);" +
+    "var h=S.holds.filter(function(x){return x.holder==='" + J1 + "'&&x.name==='雞蛋';});CORE.redeem(S,'" + J1 + "',h[0].id,now);CORE.confirmPart(S,a.id,g.id,p.id,{holds:[h[0].id]},now);S.goals=[g];APP.changed();" +
+    "var x=JSON.parse(JSON.stringify(S)),q=x.goals[0].parts[0];q.need=1;x.goals[0].done=now;CORE.save(x);})()");   // 存一份以前的版本留下的樣子，馬上重開，由重開的那一頁自己整理
+  var eggs = function () { return H.ev("(function(){var s=CORE.load();return [Object.keys(s.alloc).length,s.holds.filter(function(h){return h.holder==='" + J1 + "'&&h.name==='雞蛋';}).length].join();})()"); }; assert((await eggs()) === '3,3', '舊存檔：3 份都算在這一件');
+  for (var turn = 1; turn <= 2; turn++) {
+    await pg.reload(); await pg.waitForTimeout(600); e = await g('雞蛋'); await H.node('雞蛋'); q = await modal();
+    assert(e.state === '已有' && /要 1.*備妥 1.*路上 0.*還找 0/.test(q) && (q.match(/的雞蛋/g) || []).length === 1, '第 ' + turn + ' 次打開：路上 0，來源只剩用掉的那一筆'); if (OUT && turn === 1) await pg.screenshot({ path: OUT + '/v10_parts_old.png' });
+    await closeBox(); assert((await eggs()) === '1,3', '存檔也整理好了，3 筆收貨都在');
+  }
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');
 })().catch(function (e) { console.error(e); process.exit(1); });

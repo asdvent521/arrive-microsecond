@@ -301,6 +301,16 @@ ok('自己備妥變多：只放開多出來的，剛好的留著；以前做好�
   var w2 = many(3, 0, 2); C.saveGoal(w2.s, R(A), { id: w2.g.id, name: '便當', parts: [Object.assign({}, w2.g.parts[0], { own: 3 })] }, t); assert.deepStrictEqual([nums(w2.s, '雞蛋', t + 1), w2.s.notices.length], [[3, 0, 0], 0]);
   var w3 = many(1, 0, 1), b; C.saveGoal(w3.s, R(A), { id: w3.g.id, name: '便當', parts: [Object.assign({}, w3.g.parts[0], { own: 1 })] }, t); C.produceGoal(w3.s, R(A), w3.g.id, t + 1); w3.s.alloc[w3.hs[0].id] = { p: w3.g.parts[0].id, ok: false }; b = copyOf(w3.s); C.syncGoals(b, t + 2); assert.strictEqual(C.freeHolds(b, R(A), t + 3)[0].part, null);
 });
+ok('舊存檔裡多算的兩份：第一次整理就回報有改（才會存檔、重畫），第二次回 0；三筆收貨都在', function () {
+  var w = many(3, 0, 3), s = w.s, p = w.g.parts[0], t = w.t, hid = w.hs.map(function (h) { return h.id; }); C.redeem(s, A, hid[0], t); C.confirmPart(s, R(A), w.g.id, p.id, { holds: [hid[0]] }, t + 1);
+  s.goals[0].parts[0].need = 1; s.goals[0].done = t + 2; s.notices = []; s.goals[0].parts[0].nid = null; assert.deepStrictEqual(nums(s, '雞蛋', t + 3), [1, 2, 0], '以前存成這樣：要 1、路上 2');
+  var b = copyOf(s), held = JSON.stringify(b.holds); assert.deepStrictEqual([C.expire(b, t + 10), C.expire(b, t + 50010)], [2, 0]); assert.deepStrictEqual([nums(b, '雞蛋', t + 50020), Object.keys(b.alloc), JSON.stringify(b.holds) === held], [[1, 0, 0], [hid[0]], true]); assert.strictEqual(C.expire(copyOf(b), t + 100000), 0, '存過再開：不用再整理');
+});
+ok('整理目標：動到的都回報，沒動就回 0（公告被拿掉、目標改名、不用再等空位）', function () {
+  var mk = function () { var s = world([[A, '甲', []]]); C.saveGoal(s, R(A), { name: '便當', parts: [{ name: '雞蛋', kind: '物質件', need: 1, own: 0, post: true }] }, T0); return s; }, twice = function (s) { return [C.syncGoals(s, T0 + 1), C.syncGoals(s, T0 + 2)]; };
+  assert.deepStrictEqual(twice(mk()), [0, 0]); var a = mk(); a.notices = []; assert.deepStrictEqual(twice(a), [1, 0]); var b = mk(); b.goals[0].name = '大便當'; assert.deepStrictEqual([twice(b), b.notices[0].make], [[1, 0], '大便當']);
+  var c = mk(); c.goals[0].parts[0].own = 1; c.goals[0].parts[0].full = true; c.goals[0].parts[0].nid = null; assert.deepStrictEqual(twice(c), [1, 0]);
+});
 ok('缺「油漆」這個物質件，換來同名的行為：公告照找、不算給那一件；寫成能量件的才算', function () {
   var run = function (kind) { var w = given([act('e', '油漆')], 'e', [{ name: '油漆', kind: kind, need: 1, own: 0, post: true }]); return [nums(w.s, '油漆', w.t), w.s.notices.length, C.fitsPart(w.g.parts[0], w.h)]; };
   assert.deepStrictEqual([run('物質件'), run('能量件')], [[[0, 0, 1], 1, false], [[0, 1, 0], 0, true]]);

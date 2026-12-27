@@ -3702,23 +3702,25 @@ var CORE = (function () {
     return inActiveCircle(state, p.nid) || offersOf(state).some(function (o) { return hit(o.origin); }) || state.roles.some(function (r) { return r.slots.some(function (s) { return !s.judged && Object.keys(s.pacts || {}).some(function (k) { return hit(s.pacts[k].origin); }); }); });
   }
   function dropPartNotice(state, p, why) { var n = p.nid && noticeOf(state, p.nid); p.nid = null; if (n) dropNotice(state, n, why); }
-  // 給這一件的超過要的份數（要的份數改少、自己備妥變多）：多出來的放開，可以用在別的目標。確認過的不動；還沒確認的，已經拿到的先留著
+  // 給這一件的超過要的份數（要的份數改少、自己備妥變多）：多出來的放開，可以用在別的目標。確認過的不動；還沒確認的，已經拿到的先留著。回放開了幾份
   function releaseExtra(state, p, atUs) {
-    var xs = allocated(state, p.id, atUs), way = xs.filter(function (x) { return !x.ok; }), keep = Math.max(0, p.need - p.own - (xs.length - way.length)), al = allocOf(state); if (way.length <= keep) return;
-    var got = function (x) { return x.st === 'redeemed'; }; way.filter(got).concat(way.filter(function (x) { return !got(x); })).slice(keep).forEach(function (x) { delete al[x.h.id]; });
+    var xs = allocated(state, p.id, atUs), way = xs.filter(function (x) { return !x.ok; }), keep = Math.max(0, p.need - p.own - (xs.length - way.length)), al = allocOf(state); if (way.length <= keep) return 0;
+    var got = function (x) { return x.st === 'redeemed'; }; way.filter(got).concat(way.filter(function (x) { return !got(x); })).slice(keep).forEach(function (x) { delete al[x.h.id]; }); return way.length - keep;
   }
-  // 份數一變就先放開多出來的，公告再跟著走：還要找、有勾刊登的才掛；找到 0 份就收起來；又要找了只有勾著刊登的再掛上去，掛滿 10 條就先不掛、提醒一次
+  // 份數一變就先放開多出來的，公告再跟著走：還要找、有勾刊登的才掛；找到 0 份就收起來；又要找了只有勾著刊登的再掛上去，掛滿 10 條就先不掛、提醒一次。
+  // 回改了幾處：每一格的計時器靠這個數字決定要不要存檔和重畫，所以動到的都要算，沒動就是 0
   function syncGoals(state, atUs) {
     var n = 0, al = allocOf(state), way = {}; Object.keys(al).forEach(function (k) { if (al[k].p && !al[k].ok) way[al[k].p] = true; });
     goalsOf(state).forEach(function (g) {
       if (!charOf(state, g.role)) return;
       g.parts.forEach(function (p) {
-        if (way[p.id]) releaseExtra(state, p, atUs);
-        if (p.nid && !noticeOf(state, p.nid)) { p.nid = null; p.post = false; }   // 在公告欄刪掉的：當成取消刊登
-        if (!p.post || g.done) { if (p.nid && !partBusy(state, p)) { dropPartNotice(state, p, '目標改了'); n++; } delete p.full; return; }
+        var unfull = function () { if (p.full) { delete p.full; n++; } };
+        if (way[p.id]) n += releaseExtra(state, p, atUs);
+        if (p.nid && !noticeOf(state, p.nid)) { p.nid = null; p.post = false; n++; }   // 在公告欄刪掉的：當成取消刊登
+        if (!p.post || g.done) { if (p.nid && !partBusy(state, p)) { dropPartNotice(state, p, '目標改了'); n++; } unfull(); return; }
         var s = partStat(state, g, p, atUs), nt = p.nid && noticeOf(state, p.nid);
-        if (!s.find) { if (nt && !inActiveCircle(state, p.nid)) { p.nid = null; closeNeeds(state, [nt], atUs, []); n++; } delete p.full; return; }
-        if (nt) { nt.make = g.name; return; }
+        if (!s.find) { if (nt && !inActiveCircle(state, p.nid)) { p.nid = null; closeNeeds(state, [nt], atUs, []); n++; } unfull(); return; }
+        if (nt) { if (nt.make !== g.name) { nt.make = g.name; n++; } return; }
         if (!needRoom(state, g.role)) { if (!p.full) { p.full = true; noteTo(state, serialOfChar(g.role), '「' + g.name + '」還要找「' + p.name + '」' + s.find + ' 份，公告欄已經掛滿 ' + NEED_MAX + ' 條，還沒刊登', null, atUs); n++; } return; }
         p.nid = postNotice(state, serialOfChar(g.role), { role: g.role, need: p.name, make: g.name, once: true }, atUs).id; delete p.full; n++;
       });
