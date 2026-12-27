@@ -143,6 +143,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
  const d=dialog(g?'編輯目標':'新增目標',
  (previous?note('原本那條需要會變成第一件，沿用同一張公告。'):'')+field('想做出什麼？','aGoal','例如：野餐便當',g?g.name:initial,C.GOAL_NAME)+'<div id="aSame" hidden></div>'+
  `<div class="a-row"><b>組件</b>${btn('append','加一件','add','thin')}</div>
+ ${note('要跟別人換的，寫收到就用得上的東西：材料、工具、借場地 1 小時都可以。錢、靈感、信任不行。')}
  <div id="aParts"></div><datalist id="aNames"></datalist>
  ${btn('append','再加一件','add','dashed')}
  <p class="a-note" id="aRoom" role="status"></p>
