@@ -3702,12 +3702,18 @@ var CORE = (function () {
     return inActiveCircle(state, p.nid) || offersOf(state).some(function (o) { return hit(o.origin); }) || state.roles.some(function (r) { return r.slots.some(function (s) { return !s.judged && Object.keys(s.pacts || {}).some(function (k) { return hit(s.pacts[k].origin); }); }); });
   }
   function dropPartNotice(state, p, why) { var n = p.nid && noticeOf(state, p.nid); p.nid = null; if (n) dropNotice(state, n, why); }
-  // 公告跟著份數走：還要找、有勾刊登的才掛；找到 0 份就收起來；又要找了只有勾著刊登的再掛上去，掛滿 10 條就先不掛、提醒一次
+  // 給這一件的超過要的份數（要的份數改少、自己備妥變多）：多出來的放開，可以用在別的目標。確認過的不動；還沒確認的，已經拿到的先留著
+  function releaseExtra(state, p, atUs) {
+    var xs = allocated(state, p.id, atUs), way = xs.filter(function (x) { return !x.ok; }), keep = Math.max(0, p.need - p.own - (xs.length - way.length)), al = allocOf(state); if (way.length <= keep) return;
+    var got = function (x) { return x.st === 'redeemed'; }; way.filter(got).concat(way.filter(function (x) { return !got(x); })).slice(keep).forEach(function (x) { delete al[x.h.id]; });
+  }
+  // 份數一變就先放開多出來的，公告再跟著走：還要找、有勾刊登的才掛；找到 0 份就收起來；又要找了只有勾著刊登的再掛上去，掛滿 10 條就先不掛、提醒一次
   function syncGoals(state, atUs) {
-    var n = 0;
+    var n = 0, al = allocOf(state), way = {}; Object.keys(al).forEach(function (k) { if (al[k].p && !al[k].ok) way[al[k].p] = true; });
     goalsOf(state).forEach(function (g) {
       if (!charOf(state, g.role)) return;
       g.parts.forEach(function (p) {
+        if (way[p.id]) releaseExtra(state, p, atUs);
         if (p.nid && !noticeOf(state, p.nid)) { p.nid = null; p.post = false; }   // 在公告欄刪掉的：當成取消刊登
         if (!p.post || g.done) { if (p.nid && !partBusy(state, p)) { dropPartNotice(state, p, '目標改了'); n++; } delete p.full; return; }
         var s = partStat(state, g, p, atUs), nt = p.nid && noticeOf(state, p.nid);
@@ -3793,7 +3799,6 @@ var CORE = (function () {
     var free = freeHolds(state, role, atUs), xs = ids.map(function (id) { var x = free.find(function (y) { return y.h.id === id; }); if (!x) bad('這一份已經用在別的地方了'); if (!x.got) bad('「' + x.h.name + '」還沒兌現，拿到了再確認'); return x; });
     if (s.ready + own + xs.length > p.need) bad('只缺 ' + (p.need - s.ready) + ' 份，選了 ' + (own + xs.length) + ' 份');
     p.own += own; xs.forEach(function (x) { al[x.h.id] = { p: p.id, ok: true }; });
-    if (p.need - s.ready - own - xs.length <= 0) Object.keys(al).forEach(function (k) { if (al[k].p === p.id && !al[k].ok) delete al[k]; });   // 已經齊了：路上多出來的放開，可以用在別的目標
     syncGoals(state, atUs); return partStat(state, g, p, atUs);
   }
   // 確認已產生：組件都有了，本人真的做出來了
@@ -3830,7 +3835,7 @@ var CORE = (function () {
   }
 
   return {
-    inheritStore:inheritStore, cleanGoals:cleanGoals, partForNotice:partForNotice, saveGoal:saveGoal, goalStats: goalStats, partStat: partStat, removeGoal: removeGoal, syncGoals: syncGoals, freeHolds: freeHolds, assignHold: assignHold, confirmPart: confirmPart, produceGoal: produceGoal, registerGoal: registerGoal, goalViews: goalViews, goalMarks: goalMarks, partNamed: partNamed, partBusy: partBusy, postState: postState, needRoom: needRoom, needFind: needFind, needMet: needMet, originOf: originOf, sameName: sameName, USES: USES, PART_MAX: PART_MAX, GOAL_NAME: GOAL_NAME, PARTS_MAX: PARTS_MAX,
+    inheritStore:inheritStore, cleanGoals:cleanGoals, partForNotice:partForNotice, saveGoal:saveGoal, goalStats: goalStats, partStat: partStat, removeGoal: removeGoal, syncGoals: syncGoals, freeHolds: freeHolds, assignHold: assignHold, confirmPart: confirmPart, produceGoal: produceGoal, registerGoal: registerGoal, goalViews: goalViews, goalMarks: goalMarks, partNamed: partNamed, partBusy: partBusy, postState: postState, needRoom: needRoom, needFind: needFind, needMet: needMet, originOf: originOf, sameName: sameName, fitsPart: fitsPart, USES: USES, PART_MAX: PART_MAX, GOAL_NAME: GOAL_NAME, PARTS_MAX: PARTS_MAX,
     termOf: termOf, sameTerm: sameTerm, pactOf: pactOf, dealAsks: dealAsks, decideDeal: decideDeal, okDeal: okDeal, noDeal: noDeal, keepsOf: keepsOf, takeBack: takeBack, touchedDeals: touchedDeals, repeatBlock: repeatBlock, fillTerms: fillTerms, retireGuide: retireGuide, matchOf: matchOf, matchText3: matchText3, practiceState: practiceState, emptyState: emptyState, newId: newId, restore:restore, readCopy:readCopy, migrateV9:migrateV9, houseClosed:houseClosed, canSeeEntry:canSeeEntry,
     abbrev: abbrev, expand: expand, digitsAfter: digitsAfter, Decoder: Decoder, route: route,
     FUNCS: FUNCS, cleanNotice: cleanNotice, SHAPES: SHAPES, LOOKS: LOOKS, look: look, radiusOf: radiusOf, VIS: VIS, allObjects: allObjects, findObject: findObject, cleanWorld: cleanWorld, cleanRole: cleanRole, tryClean: tryClean,

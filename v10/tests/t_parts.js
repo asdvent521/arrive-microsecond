@@ -1,8 +1,9 @@
 // 改組件和換來的東西：從缺件卡片換到別的東西先問用在哪裡、不先勾；用過的那一件不能改成別的材料；存的時候被擋下來，原來的公告和用過的都沒動；
 // 還有空位不說掛滿、真的掛滿才說；刪掉做好的目標，用掉的還是用掉了；成交後改名，到期的那一份問主人；200 件的目標打得開、存得進去。
+// 有人給了一部分、還差幾份的，別人照樣能從圖上補；同名的行為不先勾成物質件，標出來；要的份數改少，多的放開。
 // node v10/tests/t_parts.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
-var J1 = '00000000001', J2 = '00000000002';
+var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
 (async function () {
   var OUT = process.argv[3], H = await lib.open(process.argv[2], { width: 390, height: 844, touch: true }), pg = H.pg;
   var g = async function (name) { return (await H.graph()).find(function (x) { return x.name === name; }) || {}; };
@@ -61,6 +62,24 @@ var J1 = '00000000001', J2 = '00000000002';
   await closeBox(); await H.fresh(); await H.ev("(function(){var a=CORE.curChar(APP.me()),ps=[];for(var i=1;i<=200;i++)ps.push({name:'零件'+i,kind:'物質件',need:1,own:i%2});CORE.saveGoal(APP.state(),a.id,{name:'機器',parts:ps},APP.now());APP.changed();})()");
   var t0 = Date.now(); await H.home({ graphMode: 'goals' }); assert((await g('機器')).n === '100／200 件', '200 件的目標打得開（' + (Date.now() - t0) + ' 毫秒）'); await H.ga('edit'); assert((await H.ev("document.querySelectorAll('#aParts .part-row').length")) === 200, '改目標：200 件都在'); await name(199, '最後一件'); await submit();
   assert((await H.aErr()) === '' && (await H.ev("APP.state().goals[0].parts.length+APP.state().goals[0].parts[199].name")) === '200最後一件', '改了第 200 件：存得進去、一件都沒少'); await pg.reload(); await pg.waitForTimeout(500); assert((await H.ev("APP.state().goals[0].parts.length")) === 200, '重開：200 件都在');
+  // 9. 要 3 顆、自備 1 顆、路上 1 顆：圖上寫還找 1 份，別人從公開的圖照樣能補，拿到了還沒確認也一樣；補齊了鈕才不見
+  await setup([['雞蛋', 3, 0], ['餐盒', 1, 1]], 'egg'); await H.ev("(function(){var S=APP.state(),g=S.goals[0],a=CORE.curChar(APP.me());CORE.confirmPart(S,a.id,g.id,g.parts[0].id,{own:1},APP.now());CORE.saveGoal(S,a.id,{id:g.id,name:g.name,share:true,parts:g.parts},APP.now());a.versions.forEach(function(v){v.show=true;});" +
+    "var c=CORE.firstChar(APP.roleOf('" + J3 + "')),v=CORE.version(c,APP.now());v.resources.push({id:'egg3',name:'雞蛋',kind:'thing',def:'',keepDays:null,tags:[]});CORE.restock(S,c.id,'egg3',2,APP.now());APP.changed();})()");
+  var look = async function () { await H.becomeMe(J3); await H.ev("APP.goHouse('" + J1 + "',{graphMode:'goals',graphGoal:APP.state().goals[0].id})"); await pg.waitForTimeout(150); return g('雞蛋'); }, acts = function () { return H.ev("[...document.querySelectorAll('#aModal .a-actions [data-ga]')].map(function(b){return b.dataset.ga;}).join()"); };
+  await H.home({ graphMode: 'goals' }); e = await g('雞蛋'); assert(e.state === '待兌現' && e.n === '1／3・還找 1 份', '自己看：待兌現，還找 1 份（' + e.n + '）'); await H.node('便當'); assert((await modal()).indexOf('待兌現・還找 1 份') >= 0, '點目標：還差那一行兩件事都寫'); assert(await H.ev("(function(){var m=document.querySelector('#aModal .a-missing');return m.scrollWidth<=m.clientWidth+1;})()"), '那一行沒有超出去'); await closeBox();
+  e = await look(); assert(e.n.indexOf('還找 1 份') >= 0, '別人看：格子上寫還找 1 份（' + e.n + '）'); await H.node('雞蛋'); assert((await acts()) === 'respond' && /路上 1.*還找 1/.test(await modal()), '路上 1 顆：還是有「我可以給，跟他換」'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_respond.png' }); await closeBox();
+  await H.becomeMe(J1); await redeem(); e = await g('雞蛋'); assert(e.state === '待確認', '甲兌現了，還沒確認（' + e.state + '）'); await look(); await H.node('雞蛋'); assert((await acts()) === 'respond', '等他確認：一樣能補'); await H.ga('respond'); await pg.waitForTimeout(150);
+  assert((await H.ev("APP.view().name")) === 'table' && (await H.msg()).indexOf('你的「雞蛋」對得上，勾我的那一頁先幫你勾好了') >= 0, '按了就到他的資源表，自己的雞蛋先勾好（' + await H.msg() + '）'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_respond_go.png' });
+  await H.becomeMe(J1); await H.ev("(function(){var S=APP.state(),g=S.goals[0];CORE.confirmPart(S,CORE.curChar(APP.me()).id,g.id,g.parts[0].id,{own:1},APP.now());APP.changed();})()"); await look(); await H.node('雞蛋'); assert((await acts()) === '', '不缺了：沒有鈕（' + await acts() + '）'); await closeBox(); await H.becomeMe(J1);
+  // 10. 還差的沒刊登：就算有一份在路上，自己的圖上也寫還沒刊登
+  await H.ev("(function(){var S=APP.state(),g=S.goals[0],a=CORE.curChar(APP.me()),ps=g.parts.map(function(p){return Object.assign({},p);});ps[0].need=5;ps[0].post=false;CORE.saveGoal(S,a.id,{id:g.id,name:g.name,share:true,parts:ps},APP.now());APP.changed();})()"); await H.home({ graphMode: 'goals' }); e = await g('雞蛋'); await H.node('雞蛋'); assert(e.state === '待確認' && e.n === '2／5・還沒刊登' && (await modal()).indexOf('還沒刊登，別人看不到你缺這一件') >= 0, '待確認、還差 2 顆、沒刊登：說得清楚（' + e.n + '）'); await closeBox();
+  // 11. 份數改少：編輯框先說會放開幾份，存好就放開
+  await H.ga('edit'); await H.ev("(function(){var x=document.querySelector('#aParts .pNeed');x.value=2;x.dispatchEvent(new Event('input',{bubbles:true}));})()"); assert((await modal()).indexOf('不缺，多的 1 份會放開') >= 0, '改成 2 顆：寫多的 1 份會放開'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_less.png' });
+  assert(await H.ev("(function(){var m=document.querySelector('#aParts');return m.scrollWidth<=m.clientWidth+1;})()"), '那一行沒有超出去'); await submit(); e = await g('雞蛋'); assert(e.state === '已有' && (await H.ev("CORE.freeHolds(APP.state(),CORE.curChar(APP.me()).id,APP.now()).filter(function(x){return !x.part;}).length")) === 1, '存好：已有 2 顆，換來的那 1 顆可以用在別的目標（' + e.state + '）');
+  // 12. 缺油漆（物質件），換來同名的行為：問的時候標出是行為，確認已有不先勾，自己勾還是可以
+  await setup([['油漆', 1], ['餐盒', 1, 1]]); await H.ev("(function(){var S=APP.state(),now=APP.now(),t=now-125e6,b=CORE.firstChar(APP.roleOf('" + J2 + "'));CORE.version(b,now).resources.push({id:'work',name:'油漆',kind:'act',def:'幫忙刷一面牆',keepDays:null,tags:[]});CORE.restock(S,b.id,'work',2,now);var o=CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['r1b'],give:['work'],at:t+120e6,origin:S.goals[0].parts[0].nid},t);CORE.acceptOffer(S,'" + J1 + "',o.id,t+1);CORE.judge(S,t+120e6+1);window.__h=S.holds.filter(function(h){return h.holder==='" + J1 + "';}).pop().id;APP.changed();})()");
+  await redeem(); q = await ask(); assert(q.indexOf('你拿到了「油漆」（行為），要用在哪裡') >= 0 && q.indexOf('便當的油漆') >= 0, '問的時候標出是行為（' + q + '）'); await H.node('油漆'); await H.ga('finish');
+  assert((await modal()).indexOf('油漆（行為）') >= 0 && (await H.ev("document.querySelectorAll('#aGot input:checked').length")) === 0, '確認已有：標出是行為，沒有先勾'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_act.png' }); await H.click('#aGot input'); await submit(); assert((await g('油漆')).state === '已有', '自己勾：還是可以用');
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');
 })().catch(function (e) { console.error(e); process.exit(1); });
