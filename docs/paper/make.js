@@ -27,7 +27,7 @@ var EX = {
       { name: '醃蘿蔔一罐', kind: '物質', cat: '食物', sub: '農產自種', def: '一罐 500 克', eUse: '10', eBring: '30', keep: '14', n: 3, used: 1 },
       { name: '青菜一把', kind: '物質', cat: '食物', sub: '農產自種', def: '當天早上摘的一把', eUse: '5', eBring: '0', keep: '2', n: 5, used: 2 },
       { name: '教你種九層塔', kind: '行為', cat: '教學', sub: '園藝', def: '在菜園教到你自己會換盆', eUse: '90', eBring: '0', keep: '30', n: 2, used: 0 },
-      { name: '醃蘿蔔做法', kind: '訊息', cat: '教學', sub: '烹飪', def: '視訊講到你會做', area: '不限地區', eUse: '20', eBring: '0', keep: '', n: 3, used: 0 }
+      { name: '醃蘿蔔做法', kind: '行為', cat: '教學', sub: '烹飪', def: '視訊講到你會做', area: '不限地區', eUse: '20', eBring: '0', keep: '', n: 3, used: 0 }
     ],
     problem: '東西當面交；送不到或壞了，改天補一次。醃蘿蔔開罐壞了，拿罐子來換一罐新的。'
   },
@@ -57,9 +57,9 @@ var EX = {
   board: {
     place: '里民活動中心', date: '10 月 14 日',
     rows: [
-      { id: 'J31-1', name: '阿美（自己・花剪）', need: '有人陪我去市場提菜', make: '每週送你一把自己種的花', cat: '搬運', ok: '10/14', when: '每天 18:30 市場口' },
-      { id: 'J102-2', name: '小周（自己・相機）', need: '想學醃菜', cat: '教學', ok: '10/11', when: '週六下午 活動中心' },
-      { id: 'J8-1', name: '老林（自己・扳手）', need: '雨傘骨架零件', make: '幫你修好家裡的傘', cat: '修理', ok: '9/30', when: '每天早上 公園涼亭' }
+      { id: 'J31-1', name: '阿美（自己・花剪）', need: '有人陪我去市場提菜', left: '2', make: '每週送你一把自己種的花', cat: '搬運', ok: '10/14', when: '每天 18:30 市場口' },
+      { id: 'J102-2', name: '小周（自己・相機）', need: '想學醃菜', left: '1', cat: '教學', ok: '10/11', when: '週六下午 活動中心' },
+      { id: 'J8-1', name: '老林（自己・扳手）', need: '雨傘骨架零件', left: '3', make: '幫你修好家裡的傘', cat: '修理', ok: '9/30', when: '每天早上 公園涼亭' }
     ]
   }
 };
@@ -73,7 +73,7 @@ function resPage(ex) {
     '<div class="row">需要' + [0, 1].map(function (k) { var x = (d.needs || [])[k] || []; return line(x[0], 58) + '<span class="small">確認 </span>' + line(x[1], 7) + '<span class="small">月</span>' + line(x[2], 7) + '<span class="small">日</span>'; }).join('　') + '</div><div class="row"><span class="small">需要：這個角色想要什麼；想讓更多人看到，就抄一行到公告欄那張紙。還需要就改確認日期，做到了、不要了就劃掉。</span></div>';
   var rows = '';
   for (var i = 0; i < N; i++) {
-    var it = items[i] || {}, kinds = ['訊息', '行為', '物質'];
+    var it = items[i] || {}, kinds = ['行為', '物質'];
     if (it.empty) { rows += '<tr><td class="c">1</td><td>空的</td><td class="c"><span class="muted">（不用勾）</span></td><td class="c"><span class="muted">（不掛）</span></td><td>什麼都不給<div class="dl">空的・不用交</div></td><td class="c">—</td><td><span class="muted">沒有格子，可以選好幾次</span></td></tr>'; continue; }
     var kind = kinds.map(function (k) { return '<span>' + box(it.kind === k) + k + '</span>'; }).join(' ');
     var cat = cats(it.cat, it.sub, false) + '<div class="sub">小類 ' + fill(it.sub) + '<span style="display:inline-block;width:14mm"></span>地區 ' + fill(it.area) + '</div>';
@@ -83,9 +83,9 @@ function resPage(ex) {
     rows += '<tr><td class="c">' + (i + 1) + '</td><td>' + fill(it.name) + '</td><td class="kinds">' + kind + '</td><td>' + cat + '</td><td>' + def + '</td><td class="c">' + fill(it.keep) + '</td><td class="grid">' + grid + '</td></tr>';
   }
   var table = '<table class="res"><colgroup><col style="width:5%"><col style="width:15%"><col style="width:14%"><col style="width:24%"><col style="width:24%"><col style="width:7%"><col style="width:11%"></colgroup>' +
-    '<thead><tr><th>#</th><th>東西</th><th>種類<small>訊息／行為／物質</small></th><th>類別<small>勾大類，寫小類・地區</small></th><th>怎樣算給到了<small>能量模式才寫大卡：用上＋拿過來</small></th><th>保留幾天<small>沒寫就一直留</small></th><th>有幾份<small>選走就劃掉一格</small></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    '<thead><tr><th>#</th><th>東西</th><th>種類<small>行為／物質</small></th><th>類別<small>勾大類，寫小類・地區</small></th><th>怎樣算給到了<small>能量模式才寫大卡：用上＋拿過來</small></th><th>保留幾天<small>沒寫就一直留</small></th><th>有幾份<small>選走就劃掉一格</small></th></tr></thead><tbody>' + rows + '</tbody></table>';
   var prob = '<div class="prob"><b>出問題怎麼辦</b><span class="small">（一定要寫；你給出去的東西出問題就照這一段，對方簽名前先看）</span><div class="pbody">' + fill(d.problem) + '</div></div>';
-  var foot = '<div class="foot"><b>一個角色一張</b>：工作和興趣這種想分開的東西，各開一個角色、各寫一張，每張的角色編號不一樣（J27-1、J27-2）。<b>地區</b>：每樣東西沒另外寫就跟上面的地區；訊息類可以寫「不限地區」。<b>能量</b>（能量模式才寫）：用上它＋拿過來比坐著多花幾大卡。食物抓熱量 1 成，走路每公里 30、汽車 800，差三成內算合理；空的不用寫。<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。<b>一樣換一樣</b>：不寫價錢，兩邊選的樣數要一樣多才成交。<b>空的</b>：第一行印好，什麼都不給；想只給不收就選對方的「空的」，樣數不夠也用它補。<b>有幾份</b>：別人選走一份就劃掉一格，格子劃完就給不出去了。</div>';
+  var foot = '<div class="foot"><b>一個角色一張</b>：工作和興趣這種想分開的東西，各開一個角色、各寫一張，每張的角色編號不一樣（J27-1、J27-2）。<b>地區</b>：每樣東西沒另外寫就跟上面的地區；視訊、講電話這種不用見面的行為可以寫「不限地區」。<b>能量</b>（能量模式才寫）：用上它＋拿過來比坐著多花幾大卡。食物抓熱量 1 成，走路每公里 30、汽車 800，差三成內算合理；空的不用寫。<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。<b>一樣換一樣</b>：不寫價錢，兩邊選的樣數要一樣多才成交。<b>空的</b>：第一行印好，什麼都不給；想只給不收就選對方的「空的」，樣數不夠也用它補。<b>有幾份</b>：別人選走一份就劃掉一格，格子劃完就給不出去了。</div>';
   return '<section class="page">' + head('資源表', '一個角色一張・改了就重寫一張，隔天才算', ex) + top + table + prob + foot + '</section>';
 }
 
@@ -129,8 +129,8 @@ function boardPage(ex) {
   var d = ex ? EX.board : { rows: [] }, N = 10;
   var top = '<div class="row">地點 ' + line(d.place, 60) + '<span class="gap"></span>貼出日期 ' + line(d.date, 40) + '</div>';
   var rows = '';
-  for (var i = 0; i < N; i++) { var r = d.rows[i] || {}; rows += '<tr><td>' + fill(r.id) + '</td><td>' + fill(r.name) + '</td><td>' + fill(r.need) + '</td><td>' + fill(r.make) + '</td><td>' + cats(r.cat, '', false) + '</td><td class="c">' + fill(r.ok) + '</td><td>' + fill(r.when) + '</td></tr>'; }
-  var table = '<table class="board"><colgroup><col style="width:7%"><col style="width:12%"><col style="width:18%"><col style="width:16%"><col style="width:24%"><col style="width:8%"><col style="width:15%"></colgroup><thead><tr><th>角色編號</th><th>名字<small>（生產背景）</small></th><th>需要</th><th>給了我就能做出<small>選填・不算承諾</small></th><th>類別<small>勾一個大類</small></th><th>確認日期<small>還需要就改日期</small></th><th>可以約的時間・地點</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  for (var i = 0; i < N; i++) { var r = d.rows[i] || {}; rows += '<tr><td>' + fill(r.id) + '</td><td>' + fill(r.name) + '</td><td>' + fill(r.need) + '</td><td class="c">' + fill(r.left) + '</td><td>' + fill(r.make) + '</td><td>' + cats(r.cat, '', false) + '</td><td class="c">' + fill(r.ok) + '</td><td>' + fill(r.when) + '</td></tr>'; }
+  var table = '<table class="board"><colgroup><col style="width:7%"><col style="width:12%"><col style="width:16%"><col style="width:7%"><col style="width:15%"><col style="width:22%"><col style="width:8%"><col style="width:13%"></colgroup><thead><tr><th>角色編號</th><th>名字<small>（生產背景）</small></th><th>需要</th><th>還差幾份<small>收到就改</small></th><th>給了我就能做出<small>選填・不算承諾</small></th><th>類別<small>勾一個大類</small></th><th>確認日期<small>還需要就改日期</small></th><th>可以約的時間・地點</th></tr></thead><tbody>' + rows + '</tbody></table>';
   var foot = '<div class="foot"><b>怎麼用</b>：看到你能幫上忙的，就照「可以約的時間」去找他，見面時各自在自己的事件簿寫一行、互簽。他可以給什麼，看他的資源表。<b>角色編號</b>：寫你用的那個角色（例如 J27-2）；能量模式打開的，名字後面括弧寫能量源和工具。<b>確認日期</b>：寫上去那天的日期；還需要就改成今天，超過 30 天沒改的，別人會當它可能過時。<b>類別</b>：需要的那一樣勾哪個大類，找的人一眼看得到。做到了、不要了，自己劃掉那一行。</div>';
   return '<section class="page">' + head('公告欄', '貼在社區布告欄・誰都可以寫一行・做到了就劃掉', ex) + top + table + foot + '</section>';
 }
