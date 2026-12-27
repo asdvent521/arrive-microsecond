@@ -161,7 +161,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
  const rowOf=(row,k)=>row.querySelector('.p'+k);
  function lacking(row){const st=stat.get(row.info.id);return Math.max(0,(+rowOf(row,'Need').value||1)-(+rowOf(row,'Own').value||0)-(st?st.ready-st.p.own+st.way:0))}
  function append(p){
-   const row=document.createElement('div');row.info={...p};row.className='part-row';const st=stat.get(p.id),used=st?st.ready-st.p.own:0;
+   const row=document.createElement('div');row.info={...p};row.className='part-row';const st=stat.get(p.id),used=st?st.ready-st.p.own:0,came=st?used+st.way:0;
    const idx=sources.findIndex(x=>p.source?x.source===p.source:p.rid&&x.rid===p.rid&&!x.source);
    row.innerHTML=`<div class="a-row"><b></b>${sources.length?'<select aria-label="從資源表帶入" class="pSource">'+o('','從資源表帶入','')+sources.map((x,i)=>o(''+i,x.label,''+idx)).join('')+'</select>':''}${btn('delrow','','bin','square','','拿掉這一件')}</div>
     <div class="a-fields three"><label>要什麼<input class="pName" maxlength="60" value="${E(p.name||'')}" placeholder="例如：白米"></label>
@@ -169,7 +169,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
     <label>我有幾份<input class="pOwn" type="number" min="0" max="${C.PART_MAX}" inputmode="numeric" value="${p.own||0}"></label></div>
     <div class="a-fields"><label>給誰用（人或工具）<input class="pTo" maxlength="60" list="aNames" value="${E(p.to||'')}" placeholder="不寫就是給目標用"></label>
     <label>作用<select class="pKind">${options(USES,p.kind||'物質件')}</select></label></div>
-    ${used?`<p class="a-note">換來的已經用了 ${used} 份</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
+    ${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
    const q=k=>rowOf(row,k);
    if(q('Source'))q('Source').onchange=()=>{
      const x=sources[q('Source').value];row.info.rid=x?.rid;row.info.source=x?.source;
@@ -228,10 +228,10 @@ function confirmHave(v,row,own){
   });
 }
 function partName(pid){for(const g of S().goals){const p=g.parts.find(x=>x.id===pid);if(p)return g.name+'的'+p.name}return ''}
-// 這一份要用在哪一件：列出這個角色還缺的（名字一樣的排前面）
+// 這一份要用在哪一件：列出這個角色還缺的（名字一樣的排最前面，再來是照那條缺件找來的）
 function placeFor(h){
- const out=[];S().goals.forEach(g=>{if(g.role!==roleId||g.done)return;C.goalStats(S(),g,T()).rows.forEach(r=>{if(r.find>0)out.push({g,p:r.p,hit:same(r.p.name,h.name),near:near(r.p.name,h.name)})})});
- return out.sort((a,b)=>b.hit-a.hit||b.near-a.near);
+ const out=[];S().goals.forEach(g=>{if(g.role!==roleId||g.done)return;C.goalStats(S(),g,T()).rows.forEach(r=>{if(r.find>0)out.push({g,p:r.p,hit:same(r.p.name,h.name),from:!!h.origin&&r.p.nid===h.origin,near:near(r.p.name,h.name)})})});
+ return out.sort((a,b)=>b.hit-a.hit||b.from-a.from||b.near-a.near);
 }
 function assignPop(hid){
  const x=C.freeHolds(S(),roleId,T()).find(y=>y.h.id===hid);if(!x)throw Error('這一份已經用掉了');
@@ -362,15 +362,16 @@ function heading(isShort){
  if(demo())bar(`<span><b>示範</b>阿禾的圖，隨便點都不會存檔。</span><span class="a-btns">${btn('practice','新手教學','','textonly')}${btn('start','開始使用','arrow','textonly')}</span>`);
  if(!own){const v=mapData&&mapData.v;bar(`<span>${v&&mode==='goals'?v.full?E(p.name)+'公開了這張圖，所以你看得到':E(p.name)+'只刊登了缺件，沒有公開整張圖':E(p.name)+'的圖'}</span><span class="a-btns">${btn('visit','他的資源表','res','textonly',serial)}${btn('ocal','他的日曆','cal','textonly',serial)}${btn('home','回到我的資源圖','back','textonly')}</span>`)}
  if(C.io.blocked||C.io.saveError||C.io.loadIssue)bar(`<span>${E(C.io.unavailable?'這個瀏覽器不能存檔，離開以前記得匯出。':C.io.saveError||C.io.loadIssue&&C.io.loadIssue.message||'還沒存進去，先匯出一份。')}</span>`+btn('storage','存檔','save','textonly'),'warn');
- if(own&&mapData)holdAsks().forEach(x=>bar(`<span>你拿到了${E(quote(x.h.name))}，要用在哪裡？</span><span class="a-btns">${x.list.slice(0,3).map(z=>btn('assign',E(z.g.name),'','solid mini',x.h.id,'',` data-part="${E(z.p.id)}" data-goal="${E(z.g.id)}"`)).join('')}${btn('assignMore','別的','','textonly',x.h.id)}${btn('later','先不用','','textonly',x.h.id)}</span>`,'ask'));
+ if(own&&mapData)holdAsks().forEach(x=>bar(`<span>${x.got?'你拿到了':'換到了、還沒拿到的'}${E(quote(x.h.name))}，要用在哪裡？</span><span class="a-btns">${x.list.slice(0,3).map(z=>btn('assign',E(z.hit?z.g.name:z.g.name+'的'+z.p.name),'','solid mini',x.h.id,'',` data-part="${E(z.p.id)}" data-goal="${E(z.g.id)}"`)).join('')}${btn('assignMore','別的','','textonly',x.h.id)}${btn('later','先不用','','textonly',askKey(x))}</span>`,'ask'));
  const utils=`<div class="a-utils">${btn('search','','find','square','','序號或密鑰')}${demo()?'':btn('storage','','save','square','','存檔')}${btn('help','','info','square','','說明')}</div>`;
  const nav=NAV.map(([id,k,ic])=>btn('sheet',k,ic,'nav',id)).join('');
  const needs=btn('sheet','看需要','find','solid needs','cards');
  return `<header class="a-header"><div class="a-nav ${isShort?'short':''}"><button type="button" class="a-logo" data-ga="home" aria-label="我的資源圖"><span>${I('logo',isShort?20:25)}</span>${isShort?'':'到達那微秒'}</button><nav>${nav}</nav>${isShort&&mapData?tabsHtml()+(own?needs:''):''}${utils}</div></header>${bars.join('')}`;
 }
-// 到手了、還沒指定用在哪裡的：名字對得上還缺的那一件才問
+// 還沒指定用在哪裡的，對得上還缺的那一件才問：到手了、名字對得上；或照那條缺件找來、給的是別的東西（一成交就問，公告照找，免得又換來一份）
+const askKey=x=>x.h.id+(x.got?'':'-way');   // 還沒拿到時說「先不用」的，拿到了再問一次
 function holdAsks(){
- return C.freeHolds(S(),roleId,T()).filter(x=>x.got&&!x.part&&!later.has(x.h.id)).map(x=>{const all=placeFor(x.h),seen=new Set();return {h:x.h,list:all.filter(z=>(z.hit||z.near)&&!seen.has(z.g.id)&&seen.add(z.g.id))}}).filter(x=>x.list.length).slice(0,2);
+ return C.freeHolds(S(),roleId,T()).filter(x=>!x.part&&!later.has(askKey(x))).map(x=>{const all=placeFor(x.h),seen=new Set();return {h:x.h,got:x.got,list:all.filter(z=>(z.from||x.got&&(z.hit||z.near))&&!seen.has(z.g.id)&&seen.add(z.g.id))}}).filter(x=>x.list.length).slice(0,2);
 }
 function about(){const p=A.roleOf(serial),sign=C.houseOf(p).sign;return (sign?E(sign)+'・':'')+C.ageOf(C.bornOf(p),C.dayNum(T())).text}
 function roleSelect(){const cs=C.charsOf(A.roleOf(serial)).filter(c=>self()||C.canSee(S(),mine(),c,T()));return cs.length>1?`<select id="graphRole" aria-label="選角色">${cs.map(c=>o(c.id,C.abbrevChar(c.id)+' '+(C.bgText(C.version(c,T()))||C.areaText(C.version(c,T()).area)||''),roleId)).join('')}</select>`:''}
@@ -670,7 +671,7 @@ function act(a,b){
  case 'assign':assign(id,b.dataset.part,b.dataset.goal);break;
  case 'assignMore':assignPop(id);break;
  case 'later':later.add(id);render();break;
- case 'delete':dialog('刪掉這個目標？',note('拿掉'+quote(g.name)+'的組件圖和它刊登的缺件。資源表和以前的紀錄都留著，收到的東西可以用在別的目標。'),'刪掉',()=>{C.removeGoal(S(),roleId,g.id);goalId='';A.changed();render(true)});break;
+ case 'delete':dialog('刪掉這個目標？',note('拿掉'+quote(g.name)+'的組件圖'+(g.done?'。資源表和以前的紀錄都留著；做的時候用掉的東西算用掉了，不會變回可以用的。':'和它刊登的缺件。資源表和以前的紀錄都留著，收到的東西可以用在別的目標。')),'刪掉',()=>{C.removeGoal(S(),roleId,g.id);goalId='';A.changed();render(true)});break;
  case 'produce':dialog('真的做出'+quote(g.name)+'了嗎？',note('做出來了再按。按了以後可以加入資源表，也能用於新目標。'),'確認已產生',()=>commit(()=>C.produceGoal(S(),roleId,g.id,T()),'做出來了：可以加入資源表，也能用於新目標'));break;
  case 'register':resource(g);break;
  case 'reuse':editor(null,'','',[{name:n.name,need:1,own:1,kind:'物質件',source:n.goal?g.id:null,rid:n.goal?g.rid:n.rid||null}]);break;

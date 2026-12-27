@@ -6,7 +6,8 @@ var SIZES = [[740, 360], [844, 390], [915, 412], [360, 780], [390, 844], [412, 9
 // 目標和缺件：中心在畫面裡、打得到自己
 var SEE = "(function(){var ok=function(b){var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,h=document.elementFromPoint(x,y);return r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1&&!!h&&(h===b||b.contains(h));};var g=document.querySelector('#aPan .a-node.core'),l=[...document.querySelectorAll('#aPan .a-node')].filter(function(b){return b.querySelector('.node-state').textContent.trim()==='缺件';});return {goal:!!g&&ok(g),miss:l.filter(ok).length,all:l.length,h:g?Math.round(g.getBoundingClientRect().top):null,wide:document.documentElement.scrollWidth-innerWidth};})()";
 (async function () {
-  var OUT = process.argv[3];
+  var OUT = process.argv[3], html = require('fs').readFileSync(process.argv[2], 'utf8');
+  assert(!/[{;]\s*inset\s*:/.test(html), '四邊各自寫 top、right、bottom、left，不用 inset：舊瀏覽器不認得，教學最後的鈕會跑到畫面外');
   await Promise.all([0, 1, 2].map(async function (w) {   // 三個瀏覽器分著看
     for (var i = w; i < SIZES.length; i += 3) {
       var W = SIZES[i][0], Hh = SIZES[i][1], tag = W + '×' + Hh + '：', H = await lib.open(process.argv[2], { width: W, height: Hh, touch: W < 1000 }), pg = H.pg;
