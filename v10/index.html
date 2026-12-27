@@ -1242,7 +1242,26 @@ var CORE = (function () {
 
   /* ---------- 規則 5：查詢，排序只照事實 ---------- */
   function nextSlot(role, atUs) { var s = role.slots.filter(function (x) { return x.atUs >= atUs; }).sort(function (x, y) { return x.atUs - y.atUs; })[0]; return s || null; }
-  function dockCount(state, serial) { return state.dockings.filter(function (d) { return d.traded && !d.tutorial && !d.noCount && (d.a === serial || d.b === serial); }).length; }
+  // 紀錄裡的這一樣是不是「空的」。舊存檔把 0 點、沒寫種類的都標成空的，裡面有真的給了的（例如「試聽 5 分鐘」），所以連名字一起看
+  function gaveNothing(it) { return it.id === EMPTY_ID || (!!it.empty && it.name === EMPTY_NAME); }
+  // 這一筆算不算次數：跟另一個人成交，而且至少一邊真的給了東西。個人的對接過幾次、對接條件、排序、資源圖都用這一個，不然自己換自己、空的換空的就能把次數刷高
+  // 舊紀錄少了其中一邊給了什麼的，看不出是不是空的換空的，照算
+  function countsDock(d) { return !!d.traded && !d.tutorial && (!d.noCount || owedDocks.has(d)) && pk(d.a) !== pk(d.b) && !emptySwap(d); }
+  function emptySwap(d) { var a = d.itemsA || [], b = d.itemsB || []; return a.length > 0 && b.length > 0 && a.concat(b).every(gaveNothing); }
+  // v9 和 v10 剛出來時的存檔，空換空也佔掉那一對人當天算的那一次，後面用密鑰真的換了的反而標成不計次。讀存檔時把這種找出來記在這裡，照算一次；紀錄和 noCount 都不改
+  // 要看得出當天前面只有空換空才算；前面有別的（真的換過、沒記下換了什麼）就照原本標的
+  var owedDocks = new WeakSet();
+  function findOwedDocks(state) {
+    if (!state.dockings.some(function (d) { return d.noCount && d.greet; })) return;
+    var days = {};
+    state.dockings.filter(function (d) { return d.traded && !d.tutorial && pk(d.a) !== pk(d.b); }).sort(function (x, y) { return x.atUs - y.atUs; }).forEach(function (d) {
+      var k = [pk(d.a), pk(d.b)].sort().join('|') + '|' + dayNum(d.atUs), x = days[k] || (days[k] = { empty: false, other: false });
+      if (emptySwap(d)) { x.empty = true; return; }
+      if (d.noCount && d.greet && x.empty && !x.other && (d.itemsA || []).concat(d.itemsB || []).some(function (it) { return !gaveNothing(it); })) owedDocks.add(d);
+      x.other = true;
+    });
+  }
+  function dockCount(state, serial) { return state.dockings.filter(function (d) { return (d.a === serial || d.b === serial) && countsDock(d); }).length; }
   function byFacts(state, atUs) { return function (x, y) { var sx = nextSlot(x, atUs), sy = nextSlot(y, atUs); return (sx ? sx.atUs : Infinity) - (sy ? sy.atUs : Infinity) || dockCount(state, y.serial) - dockCount(state, x.serial); }; }
   function others(state, me) { return state.roles.filter(function (r) { return r !== me; }); }
   // 我可以去找的人：我（人）通他某個角色的條件；可能來找我的人：他（人）通我某個角色的條件
@@ -2409,10 +2428,10 @@ var CORE = (function () {
     return { found: true, waiting: true, greet: g, until: now + GREET_WAIT_US };
   }
   function waitingOn(state, me, now) { now = now || nowUs(); expireGreetWaits(state, now); var w = state.greetWaits || {}, out = null; Object.keys(w).forEach(function (k) { if (w[k].who === me) out = { greet: k, until: w[k].at + GREET_WAIT_US }; }); return out; }
-  // 當場換一次：a 用他那個角色開一個現在的時段、b 自動約、照配好的東西選、馬上判。同一對人今天已經成交過的，照樣記一筆、亮磚，但不算進對接過幾次
+  // 當場換一次：a 用他那個角色開一個現在的時段、b 自動約、照配好的東西選、馬上判。同一對人今天已經有一筆算進次數的，照樣記一筆、亮磚，但不再算進對接過幾次
   function greetDock(state, g, now) {
     var today = dayNum(now);
-    var repeat = state.dockings.some(function (d) { return d.traded && dayNum(d.atUs) === today && ((d.a === g.a && d.b === g.b) || (d.a === g.b && d.b === g.a)); });
+    var repeat = state.dockings.some(function (d) { return countsDock(d) && dayNum(d.atUs) === today && ((d.a === g.a && d.b === g.b) || (d.a === g.b && d.b === g.a)); });
     var slot = addSlot(state, g.a, now, 1, now - 1, false, charOf(state, g.ra) ? g.ra : null); slot.greet = g.id; slot.noCount = repeat;
     book(state, g.b, slot.id, now - 1, true, charOf(state, g.rb) ? g.rb : null);
     agreePair(state, slot, g.b, g.a, g.itemsA, g.itemsB, null, now - 1, copyTerms(g.terms));   // 密鑰：配對時兩邊都按好了；規則照見面那一刻兩邊的規則表（見第 5 節），誰約的空著
@@ -4178,6 +4197,7 @@ var CORE = (function () {
           if (j.v >= 10 && out.offers.length !== (j.offers || []).length) bad('送出的那幾份有壞掉的');
           out.goals.forEach(function (g) { g.parts.forEach(function (p) { if (p.nid && !noticeOf(out, p.nid)) p.nid = null; }); });
           if (!(j.model >= 5)) { fillTerms(out, nowUs()); retireGuide(out); if (out.issued.indexOf(GUIDE) < 0) out.issued.push(GUIDE); }
+          findOwedDocks(out);
           out.alloc = cleanAlloc(out, j);
           if (validation) return out;
           return out;
@@ -4509,7 +4529,7 @@ var CORE = (function () {
     ecoText: ecoText, pactOpen: pactOpen, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
     COND_FIELDS: COND_FIELDS, OPS: OPS, condText: condText, passes: passes, eligible: eligible, ruleChanges: ruleChanges, ruleReminders: ruleReminders, ruleVerView: ruleVerView, ruleKey: ruleKey, ruleTime: ruleTime, pairBy: pairBy, assessPair: assessPair, reasonFor: reasonFor,
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
-    canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount,
+    canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount, countsDock: countsDock, gaveNothing: gaveNothing,
     addSlot: addSlot, slotOf: slotOf, participants: participants, slotRoleId: slotRoleId, slotChar: slotChar, book: book, cancelBooking: cancelBooking, setWants: setWants, wantsOf: wantsOf, wantsValid: wantsValid, wantsGone: wantsGone, goneText: goneText, wantCount: wantCount, pairCounts: pairCounts, cancelNotices: cancelNotices, ackCancel: ackCancel, contactVisible: contactVisible,
     DOCK_WINDOW_US: DOCK_WINDOW_US, judge: judge, expire: expire, myBookings: myBookings, settleDirection: settleDirection,
     sendOffer: sendOffer, reviseOffer: reviseOffer, withdrawOffer: withdrawOffer, declineOffer: declineOffer, acceptOffer: acceptOffer, expireOffers: expireOffers, offersOf: offersOf, offersFor: offersFor, offerAt: offerAt, offerNotes: offerNotes, ackOfferNote: ackOfferNote, demoAgree: demoAgree, cancelPair: cancelPair, selfTrade: selfTrade, okGreet: okGreet, noGreet: noGreet, agreePair: agreePair, pairHas: pairHas, pairKey: pairKey, circleOfSlot: circleOfSlot, migrateOffers: migrateOffers, checkOffer: checkOffer, tickIds: tickIds, OFFER_MIN_US: OFFER_MIN_US, DEMO_PEOPLE: DEMO_PEOPLE, DEMO_OK_US: DEMO_OK_US,
@@ -5629,7 +5649,7 @@ var SHEETS = (function () {
     ['每天最多給幾樣', '一個人一天最多給出去幾樣東西，所有角色共用，預設 ' + CORE.DEFAULT_DAILY + ' 樣，大部分的人不用改（更多→每天最多給幾樣，寫整數、隔天生效）。成交給出去的、人情鏈被收下的都算，「空的」不算；給滿了那一天後面的就不成交。沒用完的不會留到明天。'],
     ['地區', '每個角色選一個預設地區：縣市從清單選，區自己打（最多 6 個字，可以不寫）。資源表每樣東西可以另外選地區，線上就能做的行為可以選「不限地區」。別人篩地區照東西的地區。改了隔天才算。'],
     ['能量模式', '想認真算能量的人才打開（更多→能量模式，或資源表上面），照角色、隔天起算，預設關。打開以後：名字後面寫括弧（能量源・工具），例如「東恆（自己・鑿刀）」「阿澄（瓦斯・鍋）」「阿春（太陽・曬穀場）」，能量源一定要寫、工具可以空，各最多 6 個字；每樣東西要寫用上＋拿過來幾大卡。關著就不寫括弧、不寫大卡，照樣能換。'],
-    ['條件', '想挑對象的人才打開（更多→條件），照角色、隔天起算，預設關。打開以後在規則表寫對接條件（「欄位、比較、數值」，例如對方可換的東西至少 1 份、只收物質）；送出、按好和那一微秒各判一次，兩邊打開條件的都要通。關著的角色誰都可以換，畫面上也不寫條件通不通。'],
+    ['條件', '想挑對象的人才打開（更多→條件），照角色、隔天起算，預設關。打開以後在規則表寫對接條件（「欄位、比較、數值」，例如對方可換的東西至少 1 份、只收物質）；送出、按好和那一微秒各判一次，兩邊打開條件的都要通。關著的角色誰都可以換，畫面上也不寫條件通不通。「對方對接過幾次」只算跟別人成交、而且至少一邊真的給了東西的：自己的角色之間、兩邊都給「空的」不算。'],
     ['頭像', '每個角色可以放一張，選填，可以不是本人（畫、寵物、作品都行）；縮小以後存。之後連線時只擋色情和暴力。'],
     ['家規頁', '設家規的人可以在更多→家規頁寫一頁給想通過的人看：標題、一段文字、圖片（最多 6 張）、分隔線、問答題、請對方寫一段話，最多 20 塊，四種底色。只能是這幾種積木，不能放程式、不能放外部連結。有問答題的全答對馬上通過，答錯明天才能再答；請對方寫一段話的、或沒有問答題的，你看完按通過。改了馬上生效；勾「要大家重新通過」，以前通過的人要再通過一次。'],
     ['看需要和交友簿', '資源圖的「看需要」大鈕，或公告欄那張紙打開就是。同一個目標的缺件是同一張卡，寫他想做什麼、還缺哪幾件、名字、地區、上次確認。名字一樣的寫「你的「白米」對得上」，名字接近的寫「可能對得上」，同類的寫「看看合不合」；用途合不合你自己看。卡片沒有頭像。往左滑（或按「翻頁」）看下一張，往右滑（或按「撕下來」）存進交友簿；不會通知他，也不配對。點卡片或按「跟他換」到他的資源表勾。可以篩地區、他需要的我有、性別、年齡（對方有填才篩得到）、能量源；找的框和大類的鈕跟列表共用。交友簿最多 100 張，可以丟掉。達秒不會叫你匯款、買點數或加外部群組。'],
@@ -6542,17 +6562,17 @@ function ledger(){
  const ensure=(key,raw)=>{if(!things.has(key))things.set(key,{key,logs:[],...raw});return things.get(key)};
  activeItems(c,self()).forEach(x=>ensure(roleId+'/'+x.id,{rid:x.id,name:x.name,kind:x.kind,status:x.state,stock:C.stockOf(c,x.id).avail,issuer:serial}));
  if(!self())return {things,docks};
- const ds=s.dockings.filter(d=>d.traded&&!d.tutorial&&!d.noCount&&C.partyOf(d.a)!==C.partyOf(d.b)&&(d.ra===roleId||d.rb===roleId)).sort((a,b)=>b.atUs-a.atUs);
+ const ds=s.dockings.filter(d=>C.countsDock(d)&&(d.ra===roleId||d.rb===roleId)).sort((a,b)=>b.atUs-a.atUs);
  for(const d of ds){
    const amA=d.ra===roleId,other=amA?d.b:d.a,orole=amA?d.rb:d.ra,row={d,other,orole,at:d.atUs,ref:d.id,items:[]};
    for(const [items,dir,k] of [[amA?d.itemsA:d.itemsB,'給出',roleId],[amA?d.itemsB:d.itemsA,'收到',orole]]){
     const grouped=new Map();
-    for(const x of items){if(x.empty||x.id===C.EMPTY_ID)continue;const key=k+'/'+x.id;if(!grouped.has(key))grouped.set(key,{key,rid:x.id,qty:0,name:x.name,kind:x.kind,dir});grouped.get(key).qty++}
+    for(const x of items){if(C.gaveNothing(x))continue;const key=k+'/'+x.id;if(!grouped.has(key))grouped.set(key,{key,rid:x.id,qty:0,name:x.name,kind:x.kind,dir});grouped.get(key).qty++}
     for(const x of grouped.values()){
       ensure(x.key,{issuer:dir==='給出'?serial:other,irole:k,rid:x.rid,name:x.name,kind:x.kind,status:dir==='給出'?'已下架':'收到'}).logs.push({...x,other,at:d.atUs,ref:d.id});row.items.push(x);
     }
    }
-   if(row.items.length)docks.push(row);
+   docks.push(row);
  }
  return {things,docks};
 }
@@ -6793,7 +6813,7 @@ function actions(n){
 function records(n,all=false){
  const log=n.logs;if(!log.length)return note('還沒有成交紀錄。');
  return `<div class="a-log">${log.slice(0,all?log.length:3).map(x=>{
- const h=x.items?x.items.map(z=>z.dir+' '+z.name+(z.qty>1?' ×'+z.qty:'')).join('、'):x.dir+' '+x.name+' ×'+x.qty;
+ const h=x.items?x.items.map(z=>z.dir+' '+z.name+(z.qty>1?' ×'+z.qty:'')).join('、')||'以前的紀錄，沒記下換了什麼':x.dir+' '+x.name+' ×'+x.qty;
  return `<button type="button" data-ga="day" data-id="${x.at}"><span class="a-jump ${x.dir==='收到'?'receive':''}">${I('swap',15)}</span><span><b>${E(nameOf(x.other))}</b><small>${E(h)}</small></span><time>${E(fmt(x.at))}</time></button>`;
  }).join('')}</div>`;
 }
