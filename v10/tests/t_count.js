@@ -1,5 +1,6 @@
 // 對接過幾次刷不高：我開第二個角色，用手指自己空換空一次、再補到 100 次（互換、單方面給、空換空都有）；我的「對接過幾次」、別人看我那張資源表、資源圖都寫 0，
-// 打開條件「對方對接過至少 1 次」的小樂換不到；重新打開還是一樣。再跟阿澄真的換一次，四個地方都變 1、小樂那邊通了；重新打開還是 1；截圖
+// 打開條件「對方對接過至少 1 次」的小樂換不到；重新打開還是一樣。再跟阿澄真的換一次，四個地方都變 1、小樂那邊通了；重新打開還是 1；
+// 舊存檔裡先空換空、後面密鑰真的換了卻標成不計次的，打開以後四個地方都是 1、再打開一次還是 1，紀錄沒被改；截圖
 // node v10/tests/t_count.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J12 = J1 + '-2', J2 = '00000000002', J3 = '00000000003';
@@ -40,6 +41,16 @@ var J1 = '00000000001', J12 = J1 + '-2', J2 = '00000000002', J3 = '00000000003';
   if (OUT) { await H.nav('role'); await pg.screenshot({ path: OUT + '/v10_count_3_real1.png' }); }
   await pg.reload(); await pg.waitForTimeout(600);
   c = await counts(); assert(c.mine === '1' && c.other === '1' && c.graph === '1' && c.pass, '重新打開還是 1 次：' + JSON.stringify(c));
+  // 4. 舊存檔：昨天跟阿澄先空換空、再用密鑰真的換一次，後面那一筆照舊版標成不計次
+  await H.fresh();
+  var marks = "JSON.stringify(APP.state().dockings.filter(function(d){return d.traded;}).map(function(d){return [d.id,!!d.noCount,d.itemsA.map(function(i){return i.name;}),d.itemsB.map(function(i){return i.name;})];}))";
+  await H.ev("(function(){var s=APP.state(),E=CORE.EMPTY_ID,t=APP.now()-86400e6;if(CORE.dayNum(t)!==CORE.dayNum(t+300e6))t-=600e6;CORE.setRules(s,'" + J3 + "',{conditions:[{field:'dockCount',op:'>=',value:1}]},t);CORE.setCond(s,'" + J3 + "',true,t);var sl=CORE.addSlot(s,'" + J1 + "',t+60e6,1,t);CORE.book(s,'" + J2 + "',sl.id,t+1e6);CORE.setWants(s,sl.id,'" + J1 + "','" + J2 + "',[E]);CORE.setWants(s,sl.id,'" + J2 + "','" + J1 + "',[E]);CORE.judge(s,t+61e6);var g=CORE.proposeGreet(s,'" + J1 + "','" + J2 + "',{key:'早安',give:['r1b'],get:['r2a']},t+70e6);CORE.agreeGreet(s,'" + J2 + "',g.id);CORE.enterKey(s,'" + J1 + "','早安',t+120e6);var d=CORE.enterKey(s,'" + J2 + "','早安',t+125e6).docking;d.noCount=true;APP.changed();})()");
+  var m0 = await H.ev(marks); assert(JSON.parse(m0).length === 2 && JSON.parse(m0)[1][1] === true, '舊存檔備好：一筆空換空、一筆標成不計次的密鑰交換：' + m0);
+  for (var k = 1; k <= 2; k++) {
+    await pg.reload(); await pg.waitForTimeout(600);
+    c = await counts(); assert(c.mine === '1' && c.other === '1' && c.graph === '1' && c.pass && (await H.ev(marks)) === m0, '第 ' + k + ' 次打開舊存檔：四個地方都是 1 次、條件通了，紀錄沒被改：' + JSON.stringify(c));
+  }
+  if (OUT) { await H.nav('role'); await pg.screenshot({ path: OUT + '/v10_count_4_oldsave.png' }); }
   assert(H.errs.length === 0, '沒有頁面錯誤' + (H.errs.length ? '：' + H.errs.join(' | ') : ''));
   await H.close(); console.log(lib.fails() ? 'FAILED ' + lib.fails() : 'ALL OK');
 })().catch(function (e) { console.error(e); process.exit(1); });

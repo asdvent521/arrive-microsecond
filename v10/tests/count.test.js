@@ -117,4 +117,34 @@ ok('舊存檔少了新欄位的：正常的次數一筆都不少，自己換的�
     });
   });
 });
+// 舊版的密鑰：同一對人當天前面只要成交過（空換空也算），後面的就標不計次。kinds 照順序換：空＝一般空換空、空鑰＝密鑰空換空、換＝一般交換、鑰＝密鑰交換
+function oldDay(kinds, tweak) {
+  var s = world(), t = T0, had = {}, D1 = function (at) { return C.dayNum(at); };
+  kinds.forEach(function (k) {
+    if (k === '隔天') { t += DAY; return; } t += 600e6; var d;
+    if (k === '空') d = swap(s, A, B, [E], [E], t); else if (k === '乙空') d = swap(s, B, A, [E], [E], t); else if (k === '換') d = swap(s, A, B, ['a'], ['b'], t);
+    else if (k === '自換') d = swap(s, A, A2, [E], [E], t); else if (k === '別人空') d = swap(s, A, F, [E], [E], t);
+    else { var z = k === '空鑰', g = C.proposeGreet(s, A, B, { key: '早安', give: [z ? E : 'a'], get: [z ? E : 'b'] }, t - 5e6); C.agreeGreet(s, B, g.id); C.enterKey(s, A, '早安', t - 1e6); d = C.enterKey(s, B, '早安', t).docking; assert.ok(d.traded, d.reason); d.noCount = !!had[D1(t)]; }
+    if (k !== '自換' && k !== '別人空') had[D1(t)] = true;
+  });
+  if (tweak) tweak(s.dockings); return { s: s, at: t + 60e6 };
+}
+[
+  ['先一般空換空、再密鑰真的換', ['空', '鑰'], 1], ['先密鑰空換空、再密鑰真的換', ['空鑰', '鑰'], 1], ['空換空是乙開的時段', ['乙空', '鑰'], 1], ['空換空好幾次再真的換', ['空', '空鑰', '空', '鑰'], 1],
+  ['後面又用密鑰換一次，還是只補一次', ['空', '鑰', '鑰'], 1], ['中間夾著空換空也只補一次', ['空', '鑰', '空鑰', '鑰'], 1], ['隔天又是同樣情況，兩天各一次', ['空', '鑰', '隔天', '空鑰', '鑰'], 2],
+  ['先真的換過，密鑰照舊不計', ['換', '鑰'], 1], ['先空換空、真的換過、再密鑰', ['空', '換', '鑰'], 1], ['兩次都是密鑰真的換', ['鑰', '鑰'], 1], ['從頭到尾空換空', ['空', '空鑰', '空鑰'], 0], ['前一天空換空、隔天密鑰', ['空鑰', '隔天', '鑰'], 1],
+  ['看不出前面換過什麼就標了不計次的：不猜', ['鑰'], 0, function (l) { l[0].noCount = true; }],
+  ['前面只有自己換自己、跟別人空換空：不是這一對的，不猜', ['自換', '別人空', '鑰'], 0, function (l) { l[2].noCount = true; }],
+  ['前面那一筆沒記下換了什麼：前面那筆照算，後面不補', ['空', '換', '鑰'], 1, function (l) { delete l[1].itemsA; }],
+  ['密鑰那一筆沒記下換了什麼：不猜', ['空', '鑰'], 0, function (l) { delete l[1].itemsA; delete l[1].itemsB; }],
+  ['一般交換標了不計次的（舊版不會這樣）：照標的', ['空', '換'], 0, function (l) { l[1].noCount = true; }]
+].forEach(function (x) { ok('舊版標成不計次的：' + x[0] + '，算 ' + x[2] + ' 次', function () {
+  var o = oldDay(x[1], x[3]), marks = function (s) { return JSON.stringify(s.dockings.map(function (d) { return [d.id, !!d.noCount, d.itemsA, d.itemsB]; })); }, goods = function (s) { return JSON.stringify([s.holds.map(function (h) { return [h.id, h.holder, h.resource, h.name, h.status]; }), s.roles.map(function (r) { return r.chars.map(function (c) { return c.stock; }); })]); };
+  var s = reload(o.s, 'arrive-v10', function () {}), m0 = marks(s), g0 = goods(s); assert.strictEqual(g0, goods(o.s), '讀進來庫存、背包都沒動');
+  var r = check(s, [x[2], x[2]], o.at, x[0]); assert.strictEqual(marks(r), m0, '紀錄和 noCount 都沒改'); assert.strictEqual(goods(r), g0, '庫存、背包都沒改');
+}); });
+ok('補回來的那一次也佔掉當天的名額：讀進來以後當天再用密鑰換，不再多算；隔天照算', function () {
+  var o = oldDay(['空', '鑰']), s = reload(o.s, 'arrive-v10', function () {}); var go = function (t) { C.enterKey(s, A, '早安', t); return C.enterKey(s, B, '早安', t + 1e6).docking; };
+  assert.ok(go(o.at).noCount); s = check(s, [1, 1], o.at + 60e6, '同一天'); assert.ok(!go(o.at + DAY).noCount); check(s, [2, 2], o.at + DAY + 60e6, '隔天');
+});
 console.log('count.test.js ' + (nf ? nf + ' 項沒過' : 'ok') + '（' + n + ' 項）');

@@ -1246,10 +1246,20 @@ var CORE = (function () {
   function gaveNothing(it) { return it.id === EMPTY_ID || (!!it.empty && it.name === EMPTY_NAME); }
   // 這一筆算不算次數：跟另一個人成交，而且至少一邊真的給了東西。個人的對接過幾次、對接條件、排序、資源圖都用這一個，不然自己換自己、空的換空的就能把次數刷高
   // 舊紀錄少了其中一邊給了什麼的，看不出是不是空的換空的，照算
-  function countsDock(d) {
-    if (!d.traded || d.tutorial || d.noCount || pk(d.a) === pk(d.b)) return false;
-    var a = d.itemsA || [], b = d.itemsB || [];
-    return !a.length || !b.length || !a.concat(b).every(gaveNothing);
+  function countsDock(d) { return !!d.traded && !d.tutorial && (!d.noCount || owedDocks.has(d)) && pk(d.a) !== pk(d.b) && !emptySwap(d); }
+  function emptySwap(d) { var a = d.itemsA || [], b = d.itemsB || []; return a.length > 0 && b.length > 0 && a.concat(b).every(gaveNothing); }
+  // v9 和 v10 剛出來時的存檔，空換空也佔掉那一對人當天算的那一次，後面用密鑰真的換了的反而標成不計次。讀存檔時把這種找出來記在這裡，照算一次；紀錄和 noCount 都不改
+  // 要看得出當天前面只有空換空才算；前面有別的（真的換過、沒記下換了什麼）就照原本標的
+  var owedDocks = new WeakSet();
+  function findOwedDocks(state) {
+    if (!state.dockings.some(function (d) { return d.noCount && d.greet; })) return;
+    var days = {};
+    state.dockings.filter(function (d) { return d.traded && !d.tutorial && pk(d.a) !== pk(d.b); }).sort(function (x, y) { return x.atUs - y.atUs; }).forEach(function (d) {
+      var k = [pk(d.a), pk(d.b)].sort().join('|') + '|' + dayNum(d.atUs), x = days[k] || (days[k] = { empty: false, other: false });
+      if (emptySwap(d)) { x.empty = true; return; }
+      if (d.noCount && d.greet && x.empty && !x.other && (d.itemsA || []).concat(d.itemsB || []).some(function (it) { return !gaveNothing(it); })) owedDocks.add(d);
+      x.other = true;
+    });
   }
   function dockCount(state, serial) { return state.dockings.filter(function (d) { return (d.a === serial || d.b === serial) && countsDock(d); }).length; }
   function byFacts(state, atUs) { return function (x, y) { var sx = nextSlot(x, atUs), sy = nextSlot(y, atUs); return (sx ? sx.atUs : Infinity) - (sy ? sy.atUs : Infinity) || dockCount(state, y.serial) - dockCount(state, x.serial); }; }
@@ -4187,6 +4197,7 @@ var CORE = (function () {
           if (j.v >= 10 && out.offers.length !== (j.offers || []).length) bad('送出的那幾份有壞掉的');
           out.goals.forEach(function (g) { g.parts.forEach(function (p) { if (p.nid && !noticeOf(out, p.nid)) p.nid = null; }); });
           if (!(j.model >= 5)) { fillTerms(out, nowUs()); retireGuide(out); if (out.issued.indexOf(GUIDE) < 0) out.issued.push(GUIDE); }
+          findOwedDocks(out);
           out.alloc = cleanAlloc(out, j);
           if (validation) return out;
           return out;
