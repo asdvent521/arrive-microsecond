@@ -1154,6 +1154,7 @@ var CORE = (function () {
     now = now || nowUs(); me = pk(me); var n = 0;
     offersOf(state).slice().forEach(function (o) {
       if (o.to === me || DEMO_PEOPLE.indexOf(o.to) < 0 || now - o.sentAt < (o.to === GUIDE ? 0 : DEMO_OK_US)) return;
+      if (o.left && leftReady(state, o.left, o.from, o.to, o.to)) return;   // 剩下的清單要他自己列：等人換成他再按（不替他承諾）
       try { acceptOffer(state, o.to, o.id, now); } catch (e) { try { declineOffer(state, o.to, o.id, now, e.message); } catch (e2) { /* 已經沒有了 */ } }
       n++;
     });
@@ -3734,7 +3735,7 @@ var CORE = (function () {
   function leftReady(state, L, a, b, me) {
     if (!L) return ''; var sd = leftSides(L, a, b); if (!sd.active) return '先勾這一筆要滿足誰的需要';
     if (L.none || L.items.length) return '';
-    return sd.passive === me ? '先列會剩下什麼（不會剩就勾「沒有」），再按「改好了，送回去」' : '被動方（' + nameOfP(state, sd.passive) + '）還沒列會剩下什麼：按「改」把這一段拿掉，或按「不要」';
+    return sd.passive === me ? '先在「會剩下什麼？」列好（不會剩就勾「沒有」），按「好」會送回去給他按好' : '被動方（' + nameOfP(state, sd.passive) + '）還沒列會剩下什麼：按「改」把這一段拿掉，或按「不要」';
   }
   // 還沒按好的那一份：只改剩下的約定。收到的人改了，就換成他送的，等原本送的人按好；沒改什麼就不動
   function leftOffer(state, me, id, raw, now) {

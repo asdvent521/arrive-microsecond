@@ -341,6 +341,10 @@ label.file{cursor:pointer}
 .page .tickbar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:calc(var(--mm)*1) calc(var(--mm)*1.5);align-items:center;background:#FFF8DC;border:calc(var(--mm)*.3) solid var(--gold);border-radius:calc(var(--mm)*1.2);padding:calc(var(--mm)*1.4) calc(var(--mm)*2);margin:calc(var(--mm)*1.5) 0;font-size:calc(var(--mm)*3.2);box-shadow:0 -2px 6px rgba(0,0,0,.08)}
 .page .tickbar .mini{margin:0;min-height:34px}
 .page tr.pending{background:#FFF3C4}
+/* 剩下的東西：送出、按好的框裡那一段，和成交以後那一筆 */
+.lfbox{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:8px 0;background:var(--bg)} .lfbox summary{cursor:pointer;font-weight:600} .lfbox summary small{display:block;font-weight:400;color:var(--muted);font-size:.8rem}
+.lfrow,.lfact{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0} .lfrow input[type=text],.lfact input[type=text]{flex:1 1 8em;min-width:6em;min-height:32px} .lfrow input[type=number],.lfact input[type=number]{width:5.2em;min-height:32px} .lfrow select,.lfact select{min-height:32px;max-width:100%}
+.lfitem{border-top:1px dashed var(--line);padding:6px 0;font-size:.88rem;line-height:1.5} .lfitem small{color:var(--muted);margin-left:6px} .lftot{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;font-size:.9rem;line-height:1.5} .lftot .ok,.small.ok{color:var(--green,#2f7d4f)}
 .opt.tw{justify-content:flex-start;cursor:pointer} .opt.tw input[type=radio]{flex:none;width:20px;height:20px} .opt.tw span{flex:1} .opt.tw.off{opacity:.5}
 .opt.tw input[type=datetime-local],.opt.tw input[type=text]{display:block;margin-top:4px;min-height:34px;font-size:15px;max-width:100%}
 

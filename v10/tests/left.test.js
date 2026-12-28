@@ -45,7 +45,7 @@ ok('主動方不能替被動方列清單，被動方不能改主動方的條件�
   var s = world();
   throws(function () { C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 600e6, left: { need: [A], items: [chips(0, 4)] } }, T0); }, /剩下什麼由被動方（乙）列/);
   var o = C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 600e6, left: { need: [A], text: '木屑我載走', swap: true } }, T0);
-  throws(function () { C.acceptOffer(s, B, o.id, T0 + 1); }, /先列會剩下什麼/, '乙還沒列');
+  throws(function () { C.acceptOffer(s, B, o.id, T0 + 1); }, /先在「會剩下什麼？」列好/, '乙還沒列');
   throws(function () { C.leftOffer(s, B, o.id, Object.assign({}, o.left, { text: '木屑你載走', items: [chips(0, 4)] }), T0 + 1); }, /處理和交換條件由主動方（甲）寫/);
   var r = C.leftOffer(s, B, o.id, Object.assign({}, o.left, { items: [chips(0, 4)] }), T0 + 1); assert.ok(r.changed);
   throws(function () { C.acceptOffer(s, B, o.id, T0 + 2); }, /要等他按好/, '乙改了新清單：甲原本的邀請不算同意新清單');

@@ -317,7 +317,7 @@ function makeMap(){
  let main={key:'main',name:A.roleOf(serial).name,logs:docks,kind:'person',status:'目前角色'},rows=[];
  if(mode==='goals'){
    goalId=v.id;const g=v.g,tr=g&&things.get(roleId+'/'+(g.rid||g.base));
-   main={key:'main',name:v.name,status:v.done?'已產生':'目標',kind:'goal',logs:tr?tr.logs:[],goal:true};
+   main={key:'main',name:v.name,status:v.done?'已產生':'目標',kind:'goal',logs:tr?tr.logs:[],goal:true,left:own&&g?C.leftOfGoal(S(),g,M().serial):[]};
    const parts=g?new Map(C.goalStats(S(),g,T()).rows.map(r=>[r.p.id,r])):null;
    rows=v.rows.map(r=>{
      const st=parts&&parts.get(r.id),h=st&&(st.holds[0]||null),ref=st&&things.get(h?h.issuerRole+'/'+h.resource:roleId+'/'+st.p.rid);
@@ -339,7 +339,7 @@ const focused=()=>mapData.nodes.find(x=>x.key===selected)||mapData.main;
 const seeking=n=>!!n.part&&n.find>0&&!mapData.v.done;
 // 每一格最下面那一行：還沒刊登、已經有人給了一部分還找幾份、作用（組件），換過幾次或可以給幾份（資源）。份數寫在狀態旁邊，窄的手機才放得下
 function summary(n){
- if(n.goal){const v=mapData.v;return v.full?v.count+'／'+v.total+' 件':'缺 '+v.rows.length+' 件'}
+ if(n.goal){const v=mapData.v,lo=(n.left||[]).some(x=>!x.done);return (v.full?v.count+'／'+v.total+' 件':'缺 '+v.rows.length+' 件')+(lo?'・剩料待處理':'')}
  if(n.part)return seeking(n)&&self()&&n.post!=='on'?'還沒刊登':seeking(n)&&n.status!=='缺件'?'還找 '+n.find+' 份':n.kind||'';
  if(n.need1)return n.need1.make?'做 '+n.need1.make:'寫的需要';
  if(!self())return n.key==='main'?'資源圖':n.stock!=null?'可換 '+n.stock+' 份':'';
@@ -557,6 +557,12 @@ function sourcesHtml(n){
   return `<li><span>${E(nameOf(h.issuer))}的${E(h.name)}<small>${st}</small></span><span class="a-btns">${A.roleOf(h.issuer)?btn('other','看他的圖','','thin',h.issuer,'',` data-role="${E(h.issuerRole)}"`):''}${ok?'':btn('assignMore','改用在別的','','thin',h.id)}</span></li>`}).join('');
  return own||got?`<h3>哪裡來的</h3><ul class="a-from">${own}${got}</ul>`:'';
 }
+// 產出端：做這個目標換來的東西，約好會剩下什麼（只有自己看得到）；點開才看數量、誰負責和去向
+function leftHtml(n){
+ const L=n.left||[];if(!L.length)return '';
+ return `<div class="a-missing"><h3>${mapData.v.done?'成品和剩下的':'會剩下的'}</h3>${L.map(v=>{const names=v.totals.length?v.totals.map(t=>t.name).join('、'):v.batches.some(b=>b.items.length)?v.batches.flatMap(b=>b.items.map(x=>x.name)).filter((x,i,a)=>a.indexOf(x)===i).join('、'):'沒有剩下的';const open=v.totals.filter(t=>t.open);
+  return `<button type="button" data-ga="leftSee" data-id="${E(v.dock)}"><span><b>${E(names)}</b></span><small>${E(v.done?'處理完了':open.length?open.map(t=>t.name+'還有 '+C.fmtQty(t.open,t.unit)+'待處理').join('、'):'還沒填實際剩多少')}${I('next',14)}</small></button>`}).join('')}</div>`;
+}
 function detail(){
  const n=focused(),D=mapData,v=D.v,own=self();let body='',history='';
  if(n.goal&&v.full){
@@ -564,7 +570,7 @@ function detail(){
    body=`<div class="a-progress"><span>組件</span><strong>${v.count} <em>／ ${v.total} 件</em></strong></div><div class="a-track"><div style="width:${100*v.count/v.total}%"></div></div>
    <div class="a-break"><span>已有 ${v.count} 件</span><span>${v.done?'做出來了':left?'還差 '+left+' 件':'組件齊了，等'+(own?'你':'他')+'做出來'}</span></div>`;
    if(left)body+=`<div class="a-missing"><h3>還差</h3>${D.rows.filter(z=>z.status!=='已有').map(z=>`<button type="button" data-ga="select" data-id="${E(z.key)}"><span>${Pic(z.name,z.kind,30)}<b>${E(z.name)}</b></span><small>${E(z.status==='缺件'?'缺 '+z.find+' 份':z.status+(z.find?'・還找 '+z.find+' 份':''))}${I('next',14)}</small></button>`).join('')}</div>`;
-   if(own){const full=v.rows.filter(r=>r.post==='full');body+=`<div class="a-sharing">${I(v.share?'eye':'lock',15)}${v.share?'整張組件圖公開（照角色的展示和家規）':'整張圖只有你看得到；別人只看得到目標名字和刊登的缺件'}</div>`+(full.length?note('公告欄掛滿 '+C.NEED_MAX+' 條了，'+full.map(r=>quote(r.name)).join('、')+'還沒刊登。空出來會自動掛上去。'):'')}
+   if(own){const full=v.rows.filter(r=>r.post==='full');body+=`<div class="a-sharing">${I(v.share?'eye':'lock',15)}${v.share?'整張組件圖公開（照角色的展示和家規）':'整張圖只有你看得到；別人只看得到目標名字和刊登的缺件'}</div>`+(full.length?note('公告欄掛滿 '+C.NEED_MAX+' 條了，'+full.map(r=>quote(r.name)).join('、')+'還沒刊登。空出來會自動掛上去。'):'')+leftHtml(n)}
  }else if(n.goal)body=note('他刊登了 '+v.rows.length+' 件缺件，點一件看你能不能補。');
  else if(n.part){
    if(v.full)body=`<div class="a-use"><small>給誰用</small><b>${E(n.to||v.name)}的${E(n.kind)}</b></div><div class="a-count"><span>要 <b>${n.need}</b></span><span>備妥 <b>${n.ready}</b></span><span>路上 <b>${n.way}</b></span><span>還找 <b>${n.find}</b></span></div>`;
@@ -644,6 +650,7 @@ function act(a,b){
  if(a==='need'&&demo())return start(()=>{go('cards');SHEETS.needNewPop()});
  if(a!=='node')close();
  switch(a){
+ case 'leftSee':SHEETS.leftPop(id);break;
  case 'sheet':go(id);break;
  case 'home':openMap();break;
  case 'mode':setView(id);if(id==='goals'&&!mapData.goals.length&&self())editor();break;

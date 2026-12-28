@@ -122,7 +122,7 @@ var SHEETS = (function () {
         var o = r.o, sent = o.from === m.serial, oth = sent ? o.to : o.from, othRole = sent ? o.toRole : o.fromRole, myR = sent ? o.fromRole : o.toRole, ox = CORE.charOf(S(), othRole), mx = CORE.charOf(S(), myR), iGive = sent ? o.give : o.get, iGet = sent ? o.get : o.give;
         var nm = function (x, ids, giver) { return ids.map(function (id) { return termItem(o.terms, giver, id, x ? x.char : null, t, false, (o.was || {})[giver]); }).join(''); };
         var od = ' data-id="' + o.id + '"', acts = sent ? btn('offerEdit', '改', od, 'o') + btn('offerBack', '收回', od, 'o') : btn('offerOk', '好', od) + btn('offerEdit', '改', od, 'o') + btn('offerNo', '不要', od, 'o');
-        all.push('<tr class="future pending" data-row data-id="' + o.id + '"' + rowH(9.6) + '><td>' + hhmm(r.at) + '<span class="cd" data-left="' + r.at + '">' + leftText(r.at) + '</span>' + (o.re ? '<span class="cd">改</span>' : '') + '</td><td>' + lk(oth, othRole) + ' ' + esc(nameW(oth, othRole)) + (multi() && myR ? '<small>我用（' + esc(CORE.bgOf(S(), myR, t) || CORE.abbrevChar(myR)) + '）</small>' : '') + (o.slot ? '' : '<small>自己寫的時間</small>') + '</td><td>' + nm(mx, iGive, m.serial) + '</td><td>' + nm(ox, iGet, oth) + '</td><td>' + byMark(o.by, m.serial) + '</td><td><b class="' + (sent ? 'dim' : 'warn') + '">' + (sent ? '等他按好' : '等你按好') + '</b><small class="cnt">你給 ' + iGive.length + ' 樣、收 ' + iGet.length + ' 樣</small></td><td><span class="dim">按好才算</span></td><td>' + acts + '</td></tr>');
+        all.push('<tr class="future pending" data-row data-id="' + o.id + '"' + rowH(9.6) + '><td>' + hhmm(r.at) + '<span class="cd" data-left="' + r.at + '">' + leftText(r.at) + '</span>' + (o.re ? '<span class="cd">改</span>' : '') + '</td><td>' + lk(oth, othRole) + ' ' + esc(nameW(oth, othRole)) + (multi() && myR ? '<small>我用（' + esc(CORE.bgOf(S(), myR, t) || CORE.abbrevChar(myR)) + '）</small>' : '') + (o.slot ? '' : '<small>自己寫的時間</small>') + '</td><td>' + nm(mx, iGive, m.serial) + '</td><td>' + nm(ox, iGet, oth) + '</td><td>' + byMark(o.by, m.serial) + '</td><td><b class="' + (sent ? 'dim' : 'warn') + '">' + (sent ? '等他按好' : '等你按好') + '</b><small class="cnt">你給 ' + iGive.length + ' 樣、收 ' + iGet.length + ' 樣</small>' + (o.left ? '<small>' + esc(lfBrief(o.left)) + '</small>' : '') + '</td><td><span class="dim">按好才算</span></td><td>' + acts + '</td></tr>');
         return;
       }
       var e = r.e, mk = r.mk, self = CORE.selfPair(e.a, e.b), other = e.a === mk ? e.b : e.a, oSer = CORE.partyOf(other), onPlain = e.names[other] || nameOf(oSer), oRole = e.roles ? e.roles[other] : null, on = roleOf(oSer) ? nameW(oSer, oRole, e.atUs) : onPlain, myRole = e.roles ? e.roles[mk] : null, iUse = multi() && myRole ? '<small>我用（' + esc(CORE.bgOf(S(), myRole, e.atUs) || CORE.abbrevChar(myRole)) + '）</small>' : '', x = CORE.slotOf(S(), e.slot), s = x ? x.slot : null, dk = e.docking ? CORE.dockingOf(S(), e.docking) : null;
@@ -133,7 +133,7 @@ var SHEETS = (function () {
         var pact = CORE.pactOf(s, mk, other), pt = pact ? pact.terms : null, pa = (pact && pact.asks) || {}, gave = theirs.length ? theirs.map(function (id) { return termItem(pt, mk, id, mcs || mc, s.atUs, false, pa[mk]); }).join('') : dash;
         var got = (myPick.length ? myPick.map(function (id) { return termItem(pt, other, id, oc, s.atUs, true, pa[other]); }).join('') : dash) + (e.daily ? '<small>固定約，換同樣的</small>' : '');
         var isOwner = x.owner.serial === mk, pc = CORE.pairCounts(S(), s, mk, other), el = oc && mcs && !self ? CORE.eligible(S(), isOwner ? mcs : oc, isOwner ? oc : mcs, t, CORE.ruleTime(S(), s, e.a, e.b, t)) : null;
-        var pre = '<b>約好了</b>' + (pc.same ? '<small class="cnt">你給 ' + theirs.length + ' 樣、收 ' + myPick.length + ' 樣</small>' : '<small class="cnt warn">' + esc(pc.text) + '</small>') + (el && el.on ? '<small' + (el.ok ? '' : ' class="warn"') + '>' + esc(el.ok ? '條件都通' : '條件不通：' + el.reason) + '</small>' : '') + (open ? '<small class="warn">' + esc(open) + '</small>' : '');
+        var pre = '<b>約好了</b>' + (pc.same ? '<small class="cnt">你給 ' + theirs.length + ' 樣、收 ' + myPick.length + ' 樣</small>' : '<small class="cnt warn">' + esc(pc.text) + '</small>') + (el && el.on ? '<small' + (el.ok ? '' : ' class="warn"') + '>' + esc(el.ok ? '條件都通' : '條件不通：' + el.reason) + '</small>' : '') + (open ? '<small class="warn">' + esc(open) + '</small>' : '') + (pact && pact.left ? '<small>' + esc(lfBrief(pact.left)) + '</small>' : '');
         var circ = CORE.circleOfSlot(S(), s), canEdit = !self && !s.standing && !s.greet && !circ && !e.tutorial, d = ' data-id="' + s.id + '" data-other="' + other + '" data-me="' + mk + '"';
         var acts2 = (canEdit ? btn('pairEdit', '改', d, 'o') : '') + btn('pairCancel', s.standing ? '取消這一天' : '取消', d, 'o');
         all.push('<tr class="future" data-row data-id="' + e.id + '"' + rowH(9.6) + '><td>' + hhmm(e.atUs) + '<span class="cd" data-left="' + e.atUs + '">' + leftText(e.atUs) + '</span>' + tag + '</td>' + who + (s.together ? '<small>' + esc(CORE.togetherStatus(S(), s)) + '</small>' : '') + '</td><td>' + gave + '</td><td>' + got + '</td><td>' + byMark(CORE.pairBy(S(), s, e.a, e.b), mk) + '</td><td>' + pre + '</td><td><span class="dim">到時候自動簽</span></td><td>' + acts2 + '</td></tr>');
@@ -147,7 +147,7 @@ var SHEETS = (function () {
         if (open.length) redeemCell = btn('redeem', '兌現', ' data-id="' + open[0].id + '"'); else if (done.length) redeemCell = hhmm(done[done.length - 1].redeemedAt) + ' ' + sig(onPlain); else redeemCell = '<span class="dim">' + (holds.length ? '到期作廢' : '不用交') + '</span>';
         redeemCell += problemCell(holds, gaveHolds, m);
       }
-      if (e.status === 'traded' && mk === m.serial) redeemCell += favorCell(dk, m);
+      if (e.status === 'traded' && mk === m.serial) redeemCell += favorCell(dk, m) + leftCell(dk, m);
       var result = e.status === 'traded' ? '成交' : '沒成', reason = dk ? (CORE.reasonFor(S(), dk, mk) || e.reason) : e.reason;
       var gotText = gotItems.length ? gotItems.map(function (it) { var h = holds.find(function (y) { return y.resource === it.id; }); return itm(esc(it.name) + sm([dlvText(it), h ? (h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay)) : ''].filter(Boolean).join('・'))); }).join('') : dash;
       all.push('<tr data-row data-id="' + e.id + '" class="' + e.status + '"' + rowH(9.6) + '><td>' + hhmm(e.atUs) + tag + '</td>' + who + '</td><td>' + (gaveItems.length ? gaveItems.map(itemLine).join('') : dash) + '</td><td>' + gotText + '</td><td>' + byMark(dk ? dk.by : null, mk) + '</td><td>' + result + (e.status !== 'traded' && reason ? btn('why', '？', ' data-why="' + esc(reason) + '"', 'o') : '') + '</td><td>' + (e.status === 'traded' ? sig(onPlain) : '') + '</td><td>' + redeemCell + '</td></tr>');
@@ -217,6 +217,7 @@ var SHEETS = (function () {
     var out = [], t = now();
     var cps = CORE.codePassesFor(S(), m.serial); if (cps.length) out.push(cps.map(function (p) { return esc(p.name) + (p.via === 'quiz' ? ' 答對問答題，通過了你 ' : ' 用驗證碼通過了你 ') + esc(CORE.abbrevChar(p.of)) + ' 的家規'; }).join('、') + ' ' + btn('codeSeen', '知道了', '', 'o'));
     CORE.gateRequestsFor(S(), m.serial).forEach(function (q) { out.push(esc(q.name) + ' 申請你 ' + esc(CORE.abbrevChar(q.of)) + ' 的家規' + (q.quiz ? '（問答題全對）' : '') + (q.note ? '，他寫：「' + esc(q.note) + '」' : '') + ' ' + btn('gatePass', '通過', ' data-id="' + q.id + '"') + btn('gateNo', '不要', ' data-id="' + q.id + '"', 'o')); });
+    CORE.leftTodos(S(), m.serial).forEach(function (x) { if (x.mine) out.push('跟' + esc(nameOf(x.other)) + ' ' + esc(md(CORE.dayNum(x.atUs))) + ' 那一筆剩下的：' + esc(x.text.replace(new RegExp(nameOf(m.serial), 'g'), '我')) + ' ' + btn('leftSee', '看', ' data-id="' + x.dock + '"', 'o')); });
     CORE.favorReminders(S(), m.serial, t).forEach(function (f) { out.push('<span data-fav="' + f.id + '">' + esc(f.text) + '</span> ' + btn('favorYes', '收下', ' data-id="' + f.id + '"') + btn('favorNo', '不用了', ' data-id="' + f.id + '"', 'o') + (f.fail ? '（' + esc(f.fail) + '）' : '')); });
     CORE.offersFor(S(), m.serial).forEach(function (o) { if (o.to !== m.serial) return; var at = CORE.offerAt(S(), o); out.push(esc(nameOf(o.from)) + (o.re ? '想改跟你約好的那一份' : '想跟你換') + '（' + (at ? md(CORE.dayNum(at)) + ' ' + hhmm(at) : '') + '），按好才算 ' + btn('goLog', '去看', ' data-day="' + (at ? CORE.dayNum(at) : today()) + '" data-id="' + o.id + '"', 'o')); });
     CORE.dealAsks(S(), m.serial, t).forEach(function (a) {
@@ -333,17 +334,22 @@ var SHEETS = (function () {
       '<div class="lab">選時間</div>' + (opts.length ? '' : '<div class="small dim">他這個角色沒開時段，自己寫一個時間</div>') + opts.map(function (x) { return '<label class="opt tw' + (x.off ? ' off' : '') + '"><input type="radio" name="tw" value="' + x.v + '"' + (x.off ? ' disabled' : '') + (def === x ? ' checked' : '') + '><span>' + x.label + '</span></label>'; }).join('') +
       '<label class="opt tw"><input type="radio" name="tw" value="at"' + (def ? '' : ' checked') + '><span>自己寫一個時間<small>寫到分，至少 1 分鐘以後；他按好就開一個只給你們兩個的時段</small><input type="datetime-local" id="twAt" value="' + localAt(atDef) + '" aria-label="自己寫一個時間"></span></label>' +
       (canKey ? '<label class="opt tw"><input type="radio" name="tw" value="key"><span>見面的時候（打招呼密鑰）<small>兩個人見面時都在上面的框輸入，1 分鐘內都輸入了就當場換</small><input type="text" id="twKey" autocapitalize="off" autocomplete="off" maxlength="' + CORE.KEY_MAX + '" value="' + esc(t0k.key || '') + '" placeholder="例如：早安（不能像序號）" aria-label="打招呼密鑰"></span></label>' : '') +
-      '<div class="small muted">送出以後等他按「好」才算約好；勾了不留貨，到那一微秒成交才留。</div><div class="small warn" id="twErr" hidden></div>';
+      '<div class="small muted">送出以後等他按「好」才算約好；勾了不留貨，到那一微秒成交才留。</div>';
+    var rx = t0k.re ? CORE.slotOf(S(), t0k.re.slot) : null, rp = rx ? CORE.pactOf(rx.slot, m.serial, o.serial) : null, lf0 = orig ? orig.left : rp ? rp.left : null, on = CORE.noticeOf(S(), t0k.origin || ''), lock = on && (on.owner === m.serial || on.owner === o.serial) ? on.owner : null;
+    var lctx = { me: m.serial, other: o.serial, first: orig ? orig.by || orig.from : rx ? CORE.pairBy(S(), rx.slot, m.serial, o.serial) || m.serial : m.serial, lock: lock };
+    html += lfBox(lf0, !!lf0) + '<div class="small warn" id="twErr" hidden></div>';
     pop('選時間、送出', { html: html }, [{ label: '不送了' }, { label: '送出', pri: true, keep: true, fn: function () {
       var sel = document.querySelector('#popBody input[name=tw]:checked'), v = sel ? sel.value : '', f = { myRole: mc.id, to: t0k.to, toRole: t0k.toRole, get: t0k.get.slice(), give: t0k.give.slice(), origin:t0k.origin,re: t0k.re };
       if (v.indexOf('s:') === 0) f.slot = v.slice(2); else if (v === 'key') f.key = val('twKey').trim(); else { var d = new Date(val('twAt')); f.at = isNaN(d.getTime()) ? null : d.getTime() * 1000; }
+      if (v !== 'key') f.left = $('lfBox').open ? lfRead() : null;   // 見面的時候（密鑰）不記剩下的
       var res = null, err = null; try { res = t0k.offer ? CORE.reviseOffer(S(), m.serial, t0k.offer, f, now()) : CORE.sendOffer(S(), m.serial, f, now()); } catch (e) { err = e.message; }
-      if (err) { var el = $('twErr'); if (el) { el.textContent = err; el.hidden = false; } return; }
+      if (err) { var el = $('twErr'); if (el) { el.textContent = err; el.hidden = false; el.scrollIntoView({ block: 'nearest' }); } return; }
       KIT.close(); UI.tick = null; APP.changed();
       if (res && res.greet) { UI.other = null; UI.sheet = 'greet'; render(); msg('送出了：等 ' + o.name + ' 按好這組密鑰'); return; }
       var at = CORE.offerAt(S(), res); UI.other = null; UI.sheet = 'log'; UI.day = at ? CORE.dayNum(at) : null; UI.page = 0; UI.focus = res.id; render();
       msg('送出了，等 ' + o.name + ' 按好；按好以前你可以改、收回');
     } }]);
+    lfBind(lfDraft(lf0, m.serial, lock), lctx);
   }
   // 用另一個角色換（自己的角色之間）：在開時段那個角色的那一行按；三個以上角色先問用哪個
   function selfTick(slotId) {
@@ -362,8 +368,13 @@ var SHEETS = (function () {
   function offerOkPop(id) {
     var o = CORE.offersOf(S()).find(function (x) { return x.id === id; }); if (!o) { msg('這一份已經沒有了'); return; }
     var fx = CORE.charOf(S(), o.fromRole), tx = CORE.charOf(S(), o.toRole), at = CORE.offerAt(S(), o);
-    var html = ruleBox(fx ? fx.char : null, nameOf(o.from) + ' ') + '<div class="small"><b>時間</b>：' + (at ? esc(CORE.dayLabel(CORE.dayNum(at)).slice(5).replace('-', '/') + ' ' + hhmm(at)) : '') + (o.slot ? '' : '（他自己寫的時間，按好就開一個只給你們兩個的時段）') + '<br><b>他給你</b>：' + termNames(o, o.from, o.give, fx) + '<br><b>你給他</b>：' + termNames(o, o.to, o.get, tx) + '</div><div class="small muted">按「好」就是答應這一份換什麼、什麼時間，跟他按送出一樣算數；約了就是會到，不去就在那一微秒之前取消。</div>';
-    pop((o.re ? nameOf(o.from) + '想改約好的那一份' : nameOf(o.from) + '想跟你換'), { html: html }, [{ label: '先不要' }, { label: '好', pri: true, fn: function () { var r = run(function (keep) { var x = CORE.acceptOffer(S(), me().serial, id, now(), keep); if (keep === false) setTimeout(function () { msg('改成新的，換你送給他，等他按好'); }, 0); return x; }, '約好了（約了就是會到，不去就取消）'); if (r.asking) return; if (!r.ok) pop('按不了好', r.msg); else render(); } }]);
+    var html = ruleBox(fx ? fx.char : null, nameOf(o.from) + ' ') + '<div class="small"><b>時間</b>：' + (at ? esc(CORE.dayLabel(CORE.dayNum(at)).slice(5).replace('-', '/') + ' ' + hhmm(at)) : '') + (o.slot ? '' : '（他自己寫的時間，按好就開一個只給你們兩個的時段）') + '<br><b>他給你</b>：' + termNames(o, o.from, o.give, fx) + '<br><b>你給他</b>：' + termNames(o, o.to, o.get, tx) + '</div><div class="small muted">按「好」就是答應這一份換什麼、什麼時間，跟他按送出一樣算數；約了就是會到，不去就在那一微秒之前取消。</div>' + lfBox(o.left, !!o.left) + (o.left ? '<div class="small muted">改了「會剩下什麼」這一段，按「好」會先送回去，等' + esc(nameOf(o.from)) + '按好才算約好。</div>' : '');
+    var lctx = { me: o.to, other: o.from, first: o.by || o.from, lock: o.origin && (o.origin.owner === o.to || o.origin.owner === o.from) ? o.origin.owner : null };
+    pop((o.re ? nameOf(o.from) + '想改約好的那一份' : nameOf(o.from) + '想跟你換'), { html: html }, [{ label: '先不要' }, { label: '好', pri: true, keep: true, fn: function () {
+      var lr = APP.run(function () { return CORE.leftOffer(S(), me().serial, id, $('lfBox').open ? lfRead() : null, now()); }, ''); if (!lr.ok) { lfErr(lr.msg); if (!$('lfBox').open) $('lfBox').open = true; return; }
+      KIT.close(); if (lr.value.changed) { render(); msg('剩下的約定改了，換你送給' + nameOf(lr.value.offer.to) + '，等他按好'); return; }
+      var r = run(function (keep) { var x = CORE.acceptOffer(S(), me().serial, id, now(), keep); if (keep === false) setTimeout(function () { msg('改成新的，換你送給他，等他按好'); }, 0); return x; }, '約好了（約了就是會到，不去就取消）'); if (r.asking) return; if (!r.ok) pop('按不了好', r.msg); else render(); } }]);
+    lfBind(lfDraft(o.left, o.to, lctx.lock), lctx);
   }
   // 改：兩張資源表帶著勾好的打開（送的人改：照樣等他按好；收到的人改：換你送，等他按好）
   function offerEdit(id) {
@@ -371,6 +382,98 @@ var SHEETS = (function () {
     var mineSent = o.from === me().serial;
     tickGo(mineSent ? o.to : o.from, mineSent ? o.toRole : o.fromRole, { get: mineSent ? o.get : o.give, give: mineSent ? o.give : o.get, origin:o.origin&&o.origin.id,offer: o.id, re: o.re });
     msg('改好了再按「下一步」，最後一樣按「送出」');
+  }
+  /* ---------- 剩下的東西：送出、按好的框裡「會剩下什麼？」；成交以後那一筆的「剩下的」（規則在 CORE 的 left*） ---------- */
+  var UNITS = Object.keys(CORE.LEFT_UNITS);
+  function lfBrief(L) { if (!L) return ''; return L.none ? '剩下的：沒有' : L.items.length ? '剩下的：' + L.items.map(function (x) { return x.name + ' ' + x.min + '～' + x.max + ' ' + x.unit; }).join('、') : '剩下的：還沒列'; }
+  // 框裡那一段：誰有需要（兩個勾）、主動方是誰、被動方列的清單、主動方寫的條件。ctx：{ me, other, first, lock }
+  function lfHtml(L, ctx) {
+    var a = ctx.me, b = ctx.other, sd = CORE.leftSides(Object.assign({}, L, { first: ctx.first }), a, b), iPas = sd.passive === a, iAct = sd.active === a;
+    var nm = function (s) { return s === a ? '我' : nameOf(s); }, dis = function (on) { return on ? '' : ' disabled'; };
+    var needs = [a, b].map(function (s) { return '<label class="arr"><input type="checkbox" data-lf="need" value="' + s + '"' + (L.need.indexOf(s) >= 0 ? ' checked' : '') + (s === ctx.lock ? ' disabled' : '') + '>' + esc(nm(s)) + (s === ctx.lock ? '（從需要卡片來的）' : '') + '</label>'; }).join(' ');
+    var who = sd.active ? '<b>主動方：' + esc(nm(sd.active)) + '</b>（' + (L.need.length === 2 ? '兩邊都有需要，' + esc(nm(ctx.first)) + '先邀請' : '只有' + esc(nm(sd.active)) + '有需要') + '）・被動方：' + esc(nm(sd.passive)) : '<span class="warn">先勾這一筆要滿足誰的需要</span>';
+    var rows = (L.items.length || !iPas ? L.items : [{ name: '', unit: '公斤', min: '', max: '' }]).map(function (x, i) {
+      return '<div class="lfrow" data-lfrow="' + i + '"><input type="text" data-lf="name" value="' + esc(x.name) + '" placeholder="例如：木屑" maxlength="20" aria-label="剩下什麼"' + dis(iPas) + '><input type="number" data-lf="min" value="' + esc(x.min) + '" min="0" step="any" placeholder="下限" aria-label="下限"' + dis(iPas) + '>～<input type="number" data-lf="max" value="' + esc(x.max) + '" min="0" step="any" placeholder="上限" aria-label="上限"' + dis(iPas) + '><select data-lf="unit" aria-label="單位"' + dis(iPas) + '>' + UNITS.map(function (u) { return opt(u, u, x.unit); }).join('') + '</select>' + (iPas ? '<button type="button" class="mini o" data-lf="del" data-i="' + i + '" aria-label="拿掉這一項">✕</button>' : '') + '</div>';
+    }).join('');
+    var list = '<div class="lab">會剩下什麼（' + (iPas ? '你是被動方，你列' : sd.passive ? esc(nameOf(sd.passive)) + '列' : '被動方列') + '）</div>' + (iPas ? '<label class="arr"><input type="checkbox" data-lf="none"' + (L.none ? ' checked' : '') + '>沒有，不會剩下什麼</label>' : L.none ? '<div class="small">他說：沒有，不會剩下什麼</div>' : '') +
+      (L.none ? '' : rows + (iPas ? '<button type="button" class="mini o" data-lf="add">＋ 加一項</button>' : L.items.length ? '' : '<div class="small dim">還沒列，他會在按好的時候列</div>')) +
+      '<div class="small muted">每一項寫一個範圍：下限是保證給主動方的量（不夠被動方要補），上限是主動方最多負責的量（超過的歸被動方）。沒列到的都歸被動方。下限可以寫 0。</div>';
+    var terms = '<div class="lab">處理和交換條件（' + (iAct ? '你是主動方，你寫' : '主動方寫') + '）</div><input type="text" data-lf="text" value="' + esc(L.text) + '" maxlength="' + CORE.LEFT_TEXT + '" placeholder="例如：木屑我自己載走" aria-label="處理和交換條件"' + dis(iAct) + '><label class="arr"><input type="checkbox" data-lf="swap"' + (L.swap ? ' checked' : '') + dis(iAct) + '>被動方想拿走這批剩料，要另外拿一樣東西來換</label>';
+    return '<div class="small">這一筆要滿足誰的需要：' + needs + '</div><div class="small">' + who + '</div>' + list + terms + '<div class="small muted">誰負責處理、最後誰拿走是兩件事。平台裡怎麼分，不取代法律規定的清理責任。</div><div class="small warn" id="lfErr" hidden></div>';
+  }
+  function lfRead() {
+    var box = $('lfIn'), q = function (s) { return [].slice.call(box.querySelectorAll(s)); };
+    var items = q('[data-lfrow]').map(function (r) { var g = function (k) { return r.querySelector('[data-lf="' + k + '"]').value; }; return { name: g('name').trim(), unit: g('unit'), min: g('min'), max: g('max') }; }).filter(function (x) { return x.name || x.min !== '' || x.max !== ''; });
+    var t = box.querySelector('[data-lf="text"]'), sw = box.querySelector('[data-lf="swap"]'), no = box.querySelector('[data-lf="none"]');
+    return { need: q('[data-lf="need"]').filter(function (x) { return x.checked; }).map(function (x) { return x.value; }), none: no ? no.checked : !!(box.dataset.none === '1'), items: no && no.checked ? [] : items, text: t ? t.value.trim() : '', swap: sw ? sw.checked : false };
+  }
+  // 放進彈出框：勾誰有需要就重畫（主動方、誰能填哪一格跟著變）；加一項、拿掉一項
+  function lfBind(L, ctx) {
+    var box = $('lfIn'); if (!box) return;
+    var draw = function (x) { box.innerHTML = lfHtml(x, ctx); box.dataset.none = x.none ? '1' : ''; };
+    draw(L);
+    box.onchange = function (e) { var k = e.target.dataset.lf; if (k === 'need' || k === 'none') draw(lfRead()); };
+    box.onclick = function (e) { var b = e.target.closest('[data-lf]'); if (!b || b.tagName !== 'BUTTON') return; var x = lfRead(); if (b.dataset.lf === 'add') x.items.push({ name: '', unit: '公斤', min: '', max: '' }); if (b.dataset.lf === 'del') { var all = [].slice.call(box.querySelectorAll('[data-lfrow]')); all.splice(+b.dataset.i, 1); x.items = x.items.filter(function (y, i) { return i !== +b.dataset.i; }); } draw(x); };
+  }
+  function lfBox(L, open) { return '<details class="lfbox" id="lfBox"' + (open ? ' open' : '') + '><summary>會剩下什麼？<small>選填：例如加工完的木屑、包裝，先講好誰負責</small></summary><div id="lfIn"></div></details>'; }
+  function lfErr(t) { var el = $('lfErr'); if (el) { el.textContent = t; el.hidden = !t; if (t) el.scrollIntoView({ block: 'nearest' }); } }
+  function lfDraft(L, me0, lock) { return L ? JSON.parse(JSON.stringify(L)) : { need: lock ? [lock] : [me0], none: false, items: [], text: '', swap: false }; }
+
+  // 成交以後：那一筆剩下的。每一項：約定、實際、誰負責多少、補了多少、收了多少、去向；下面能填的照你是主動方還是被動方
+  function leftPop(dockId) {
+    var m = me().serial, v = CORE.leftView(S(), dockId, m); if (!v) { msg('這一筆沒有約定剩下的東西'); return; }
+    var iAct = v.mine === 'active', other = iAct ? v.passive : v.active, d = CORE.dockingOf(S(), dockId), backs = iAct ? CORE.leftBackChoices(S(), m, dockId) : [];
+    var nm = function (s) { return s === m ? '我' : nameOf(s); }, q = function (n, u) { return CORE.fmtQty(n, u); };
+    var head = '<div class="small"><b>主動方：' + esc(nm(v.active)) + '</b>（' + esc(v.why.replace(nameOf(m), '我')) + '）・被動方：' + esc(nm(v.passive)) + '<br>' + esc(md(CORE.dayNum(v.atUs))) + ' 跟' + esc(nameOf(other)) + '換的那一筆' + (v.text ? '<br>條件：' + esc(v.text) : '') + (v.swap ? '<br>被動方想拿走這批剩料，要另外拿一樣東西來換' : '') + '</div>';
+    var tot = v.totals.length ? '<div class="lftot">' + v.totals.map(function (t) { return '<div>' + esc(t.text.replace(new RegExp(nameOf(m), 'g'), '我')) + (t.open ? '<b class="warn">・還有 ' + esc(q(t.open, t.unit)) + '待處理</b>' : '<b class="ok">・處理完了</b>') + '</div>'; }).join('') + '</div>' : '';
+    var batches = v.batches.map(function (b) {
+      var title = '<div class="lab">' + (v.batches.length > 1 ? '第 ' + b.n + ' 批' + (b.n > 1 ? '（追加加工）' : '') : '這一批') + (b.status === 'ask' ? '・<span class="warn">' + esc(nm(v.passive)) + '提的，等' + esc(nm(v.active)) + '同意</span>' : '') + '</div>';
+      if (b.status === 'ask') return title + b.items.map(function (x) { return '<div class="small">' + esc(x.name + ' ' + x.min + '～' + x.max + ' ' + x.unit) + '</div>'; }).join('') + (iAct ? btn('lfAgree', '同意這批區間', ' data-b="' + b.id + '"', '') + btn('lfDrop', '不同意', ' data-b="' + b.id + '"', 'o') : btn('lfDrop', '收回', ' data-b="' + b.id + '"', 'o'));
+      if (!b.items.length) return title + '<div class="small dim">' + (v.none ? '約好：沒有剩下的' : '沒有列') + '</div>';
+      return title + b.items.map(function (x) {
+        var c = x.c, k = ' data-b="' + b.id + '" data-i="' + x.i + '"', u = x.unit, lines = [];
+        lines.push('<b>' + esc(x.name) + '</b>' + (x.listed ? '<small>約 ' + esc(x.min + '～' + x.max + ' ' + u) + '</small>' : '<small class="warn">沒列到的，全歸被動方</small>') + '　實際：' + (c.known ? '<b>' + esc(q(c.actual, u)) + '</b>' : '<span class="warn">還沒填</span>'));
+        if (c.known) {
+          lines.push(esc(nm(v.active)) + '負責 ' + esc(q(c.due, u)) + '・' + esc(nm(v.passive)) + '負責 ' + esc(q(c.pShare, u)) + (c.owe ? '　應補 ' + esc(q(c.owe, u)) + '・已補 ' + esc(q(c.supplied, u)) : ''));
+          if (c.due) lines.push('已交給' + esc(nm(v.active)) + ' ' + esc(q(c.got, u)) + (c.back ? '・換給' + esc(nm(v.passive)) + ' ' + esc(q(c.back, u)) : '') + (c.oweLeft ? '・<span class="warn">待補 ' + esc(q(c.oweLeft, u)) + '</span>' : '') + (c.toGive - c.oweLeft > 0 ? '・<span class="warn">待交 ' + esc(q(c.toGive - c.oweLeft, u)) + '</span>' : ''));
+          x.fates.forEach(function (f) { lines.push('<small>去向：' + esc(nm(f.by)) + ' ' + esc(f.howText) + ' ' + esc(q(f.q, u)) + (f.note ? '（' + esc(f.note) + '）' : '') + (f.how === 'back' ? (f.done ? '・那一筆兌現了' : '・<span class="warn">那一筆還沒兌現，還不算交付</span>') : '') + (f.by === m ? ' ' + btn('lfUnfate', '撤回', ' data-f="' + f.id + '"', 'o') : '') + '</small>'); });
+          var open = iAct ? c.aOpen : c.pOpen; if (open) lines.push('<span class="warn">' + (iAct ? '收到的' : '你負責的') + '還有 ' + esc(q(open, u)) + ' 沒記去向</span>');
+        }
+        var bt = btn('lfActual', c.known ? '改實際量' : '填實際量', k, c.known ? 'o' : '');
+        if (c.known && !iAct && c.oweLeft) bt += btn('lfSupply', '補了', k, '');
+        if (c.known && iAct && c.toGive > 0) bt += btn('lfGot', '收到了', k, '');
+        var hows = Object.keys(CORE.LEFT_HOW).filter(function (h) { return h !== 'back' || (iAct && backs.length); });
+        var fate = c.known && (iAct ? c.aOpen || (backs.length && c.toGive) : c.pOpen) ? '<div class="lfact">去向：<select data-lh' + k + ' aria-label="去向">' + hows.map(function (h) { return opt(h, CORE.LEFT_HOW[h]); }).join('') + '</select>' + (iAct && backs.length ? '<select data-ld' + k + ' aria-label="連哪一筆交換"><option value="">換給對方：連哪一筆</option>' + backs.map(function (z) { return opt(z.id, md(CORE.dayNum(z.atUs)) + ' ' + hhmm(z.atUs) + ' ' + itemsTextOf(z, v.passive)); }).join('') + '</select>' : '') + '<input type="text" data-ln' + k + ' maxlength="' + CORE.LEFT_NOTE + '" placeholder="給誰、怎麼清（選填）" aria-label="去向說明">' + btn('lfFate', '記去向', k, '') + '</div>' : '';
+        return '<div class="lfitem">' + lines.map(function (l) { return '<div>' + l + '</div>'; }).join('') + '<div class="lfact"><input type="number" data-lq' + k + ' min="0" step="any" placeholder="數量（' + esc(u) + '）" aria-label="數量">' + bt + '</div>' + fate + '</div>';
+      }).join('') + '<div class="lfact lfextra"><span class="small">沒列到的：</span><input type="text" data-xn="' + b.id + '" maxlength="20" placeholder="例如：包裝袋" aria-label="沒列到的東西"><input type="number" data-xq="' + b.id + '" min="0" step="any" placeholder="數量" aria-label="數量"><select data-xu="' + b.id + '" aria-label="單位">' + UNITS.map(function (u) { return opt(u, u, '個'); }).join('') + '</select>' + btn('lfExtra', '補登', ' data-b="' + b.id + '"', 'o') + '</div>';
+    }).join('');
+    var ask = !iAct && !v.batches.some(function (b) { return b.status === 'ask'; }) ? '<details class="lfbox"><summary>要追加加工？<small>動工前先列這一次會剩下什麼，' + esc(nameOf(other)) + '同意才算；前面的照原約定</small></summary><div class="lfrow" data-lfa><input type="text" data-a="name" maxlength="20" placeholder="例如：木屑" aria-label="剩下什麼"><input type="number" data-a="min" min="0" step="any" placeholder="下限" aria-label="下限">～<input type="number" data-a="max" min="0" step="any" placeholder="上限" aria-label="上限"><select data-a="unit" aria-label="單位">' + UNITS.map(function (u) { return opt(u, u); }).join('') + '</select></div>' + btn('lfAsk', '送給' + nameOf(other) + '同意', '', '') + '</details>' : '';
+    var todo = v.done ? '<div class="small ok">都處理完了。</div>' : '<div class="small"><b>還沒做完的</b>：' + v.todo.map(function (t) { return esc(t.text.replace(new RegExp(nameOf(m), 'g'), '我')); }).join('；') + '</div>';
+    pop('剩下的東西', { html: head + tot + todo + batches + ask + '<div class="small warn" id="lfErr" hidden></div><div class="small muted">掛上公告、對方說好、成交，都不代表已經收到或清完：收的人按「收到了」、換回去的那一筆兌現了才算。平台裡怎麼分，不取代法律規定的清理責任。</div>' }, [{ label: '關起來' }]);
+    var body = $('popBody'), val0 = function (sel) { var el = body.querySelector(sel); return el ? el.value : ''; };
+    body.onclick = function (e) {
+      var b = e.target.closest('[data-act^="lf"]'); if (!b) return; e.stopPropagation(); var bid = b.dataset.b, i = +b.dataset.i, k = '[data-b="' + bid + '"][data-i="' + b.dataset.i + '"]', qty = val0('[data-lq]' + k), t = now(), act = b.dataset.act;
+      var fn = {
+        lfActual: function () { return CORE.leftActual(S(), m, dockId, bid, i, qty, null, t); },
+        lfSupply: function () { return CORE.leftSupply(S(), m, dockId, bid, i, qty, null, t); },
+        lfGot: function () { return CORE.leftReceive(S(), m, dockId, bid, i, qty, null, t); },
+        lfFate: function () { return CORE.leftFate(S(), m, dockId, bid, i, { qty: qty, how: val0('[data-lh]' + k), dock: val0('[data-ld]' + k), note: val0('[data-ln]' + k) }, t); },
+        lfUnfate: function () { return CORE.leftUnfate(S(), m, dockId, b.dataset.f, t); },
+        lfExtra: function () { return CORE.leftExtra(S(), m, dockId, bid, { name: val0('[data-xn="' + bid + '"]'), qty: val0('[data-xq="' + bid + '"]'), unit: val0('[data-xu="' + bid + '"]') }, t); },
+        lfAsk: function () { var g = function (a) { return val0('[data-lfa] [data-a="' + a + '"]'); }; return CORE.leftAsk(S(), m, dockId, [{ name: g('name').trim(), unit: g('unit'), min: g('min'), max: g('max') }], t); },
+        lfAgree: function () { return CORE.leftAgree(S(), m, dockId, bid, t); },
+        lfDrop: function () { return CORE.leftDrop(S(), m, dockId, bid); }
+      }[act]; if (!fn) return;
+      var r = APP.run(fn, ''); if (!r.ok) { lfErr(r.msg); return; }
+      leftPop(dockId); msg({ lfActual: '記下實際量了', lfSupply: '記下補了', lfGot: '記下收到了', lfFate: '記下去向了', lfUnfate: '撤回了', lfExtra: '補登了', lfAsk: '送出了，等他同意', lfAgree: '同意了，這一批另外算', lfDrop: '拿掉了' }[act]);
+    };
+  }
+  function itemsTextOf(z, giver) { var its = (CORE.partyOf(z.a) === giver ? z.itemsA : z.itemsB).filter(function (it) { return !it.empty; }); return '他給的' + its.map(function (it) { return it.name; }).join('、'); }
+  // 事件簿那一筆旁邊：剩下的（處理完了／還差什麼）
+  function leftCell(dk, m) {
+    if (!dk || !dk.left) return ''; var v = CORE.leftView(S(), dk.id, m.serial); if (!v) return '';
+    var mine = v.todo.filter(function (x) { return x.who === m.serial || x.who === 'both'; });
+    return btn('leftSee', '剩下的', ' data-id="' + dk.id + '"', v.done ? 'o' : '') + '<small class="' + (v.done ? 'dim' : 'warn') + '">' + esc(v.done ? '處理完了' : (mine[0] || v.todo[0]).text.replace(new RegExp(nameOf(m.serial), 'g'), '我')) + '</small>';
   }
   /* ---------- 資源表 ---------- */
   function boxes(avail, reserved, max) {
@@ -1234,6 +1337,7 @@ var SHEETS = (function () {
 
     vLeave: function () { pop('離開', '離開不用誰同意，不改任何紀錄；剩一個人就散了。只給鄰居看的紀錄，他們就看不到了。', [{ label: '不要' }, { label: '離開', pri: true, fn: function () { run(function () { CORE.leaveVillage(S(), me().serial); }, '離開了'); } }]); },
     vAsk: function (b) { var o = roleOf(b.dataset.id); if (!o) return; pop('請 ' + o.name + ' 離開', '其他鄰居都同意才算。', [{ label: '不要' }, { label: '請他離開', pri: true, fn: function () { var r = run(function () { return CORE.askLeave(S(), me().serial, b.dataset.id, now()); }, ''); if (r.ok) msg(r.value.done ? o.name + ' 離開了' : '還要 ' + r.value.waiting.map(nameOf).join('、') + ' 同意'); } }]); },
+    leftSee: function (b) { leftPop(b.dataset.id); },
     bookNext: function (b) { tickGo(b.dataset.id, b.dataset.role || null); },
     cancelBook: function (b) { run(function () { CORE.cancelBooking(S(), b.dataset.me || me().serial, b.dataset.id, now()); }, '取消了，不留紀錄'); },
     addSlot: function () { run(function () { var tv = val('addSlotTime'); if (!tv) throw new Error('先在時間格寫時間'); var dn = dayOf(), at = CORE.dayStartUs(dn) + (+tv.slice(0, 2) * 3600 + +tv.slice(3, 5) * 60) * 1e6 + Math.floor(Math.random() * 1000); if (at <= now()) throw new Error('這個時間已經過了'); var s = CORE.addSlot(S(), me().serial, at, val('addSlotCap') || 1, now(), !!($('addSlotTogether') && $('addSlotTogether').checked), myChar().id); UI.focus = s.id; }, '開了時段，等人來約'); },
@@ -1343,5 +1447,5 @@ var SHEETS = (function () {
     var n = CORE.noticeOf(S(), nid); if (!n) return; var x = CORE.needCardOf(S(), myChar(), n, now()), one = x && (x.parts.find(function (y) { return y.id === nid; }) || x), pick = one && one.match && one.match.pick;
     tickGo(n.owner, n.role, { origin: nid, give: pick ? [pick] : [] }); if (pick) msg(CORE.matchText3(one.match) + '，勾我的那一頁先幫你勾好了（可以拿掉）');
   }
-  return { tickGo: tickGo, tickNeed: tickNeed, needNewPop: needNewPop, netHtml: netHtml, netAct: netAct, layoutMap: layoutMap, render: render, ui: UI, tab: tab, visit: visit, home: home, NAMES: NAMES, TABS: TABS, MORE: MORE };
+  return { leftPop: leftPop, tickGo: tickGo, tickNeed: tickNeed, needNewPop: needNewPop, netHtml: netHtml, netAct: netAct, layoutMap: layoutMap, render: render, ui: UI, tab: tab, visit: visit, home: home, NAMES: NAMES, TABS: TABS, MORE: MORE };
 })();
