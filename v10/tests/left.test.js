@@ -54,7 +54,8 @@ ok('主動方不能替被動方列清單，被動方不能改主動方的條件�
 });
 ok('甲先邀請、乙後補清單；只改資源說明不會害整筆失敗；被動方說「沒有」也是一版', function () {
   var s = world(), d = deal(s, 'none'); assert.ok(d.left.none); assert.strictEqual(d.left.batches[0].items.length, 0);
-  C.leftExtra(s, A, d.id, 'b1', { name: '包裝袋', unit: '個', qty: 2 }, T); var v = C.leftView(s, d.id, B); assert.deepStrictEqual([v.batches[0].items[0].c.pShare, v.batches[0].items[0].c.due], [2, 0], '說沒有、卻多出來的全歸乙');
+  C.leftExtra(s, A, d.id, 'b1', { name: '包裝袋', unit: '個', qty: 2 }, T); var v = C.leftView(s, d.id, B); assert.deepStrictEqual([v.batches[0].items[0].c.known, v.done, v.todo[0].who], [false, false, B], '甲補登的先等乙確認');
+  C.leftPendOk(s, B, d.id, 'b1', 0, T + 1); v = C.leftView(s, d.id, B); assert.deepStrictEqual([v.batches[0].items[0].c.pShare, v.batches[0].items[0].c.due], [2, 0], '說沒有、卻多出來的全歸乙');
   var s2 = world(), o = C.sendOffer(s2, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + DAY + 600e6, left: { need: [A] } }, T0); C.leftOffer(s2, B, o.id, Object.assign({}, o.left, { items: [chips(2, 4)] }), T0 + 1);
   C.setResource(s2, R(A), 'bento', { def: '多一顆滷蛋' }, T0 + 2, true); C.acceptOffer(s2, A, o.id, T0 + 3); C.judge(s2, T0 + DAY + 600e6 + 1); assert.ok(s2.dockings[0].traded && s2.dockings[0].left, '照樣成交、約定還在');
 });
@@ -62,6 +63,32 @@ ok('沒有打開這一段的交換照舊：沒有剩下的紀錄，也不當成�
   var s = world(), o = C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 600e6 }, T0); C.acceptOffer(s, B, o.id, T0 + 1); C.judge(s, T0 + 600e6 + 1);
   assert.ok(s.dockings[0].traded); assert.strictEqual(s.dockings[0].left, undefined); assert.strictEqual(C.leftView(s, s.dockings[0].id, A), null); assert.deepStrictEqual(C.leftTodos(s, A), []);
 });
+
+ok('複驗 1：兩邊都有需要，誰先邀請都一樣：被動方列好送回去，主動方沒改字按好就約好，不會反覆退回', function () {
+  [[A, B], [B, A]].forEach(function (pr) {
+    var inv = pr[0], oth = pr[1], s = world(), o = C.sendOffer(s, inv, { to: oth, get: inv === A ? ['cut'] : ['bento'], give: inv === A ? ['bento'] : ['cut'], at: T0 + 600e6, left: { need: [inv, oth] } }, T0);
+    assert.deepStrictEqual(C.leftSides(o.left, A, B), { active: inv, passive: oth }, '先邀請的是主動方');
+    var r = C.leftOffer(s, oth, o.id, { need: [oth, inv], items: [chips(2, 4)] }, T0 + 1); assert.ok(r.changed); assert.strictEqual(o.to, inv, '送回去給先邀請的人');
+    var r2 = C.leftOffer(s, inv, o.id, { need: [oth, inv], items: [chips(2, 4)] }, T0 + 2); assert.strictEqual(r2.changed, false, '沒改字：不用再退回');
+    var r3 = C.leftOffer(s, inv, o.id, { need: [inv, oth], items: [chips(2, 4)] }, T0 + 2); assert.strictEqual(r3.changed, false, '勾的順序不同也一樣');
+    C.acceptOffer(s, inv, o.id, T0 + 3); C.judge(s, T0 + 600e6 + 1); var d = s.dockings[0]; assert.deepStrictEqual([d.traded, d.left.active, d.left.first], [true, inv, inv]);
+  });
+});
+ok('複驗 3：改邀請失敗什麼都不動；約好以後只改時間，照原本按好的清單送不算越權，原本的約定留到對方按好', function () {
+  var s = world(), o = C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 600e6, left: { need: [A] } }, T0), before = JSON.stringify(o);
+  throws(function () { C.reviseOffer(s, B, o.id, { get: ['tea'], give: ['wood'], at: T0 + 900e6, left: { need: [A], items: [chips(4, 2)] } }, T0 + 1); }, /下限比上限大/);
+  assert.strictEqual(JSON.stringify(o), before, '方向、東西、時間都沒變');
+  C.leftOffer(s, B, o.id, { need: [A], items: [chips(2, 4)], text: '' }, T0 + 2); C.acceptOffer(s, A, o.id, T0 + 3);
+  var sl = s.roles[1].slots.concat(s.roles[0].slots).find(function (x) { return x.pacts && Object.keys(x.pacts).length; }), pact = Object.values(sl.pacts)[0];
+  var keep = JSON.parse(JSON.stringify(pact.left)); delete keep.at;
+  var re = C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 800e6, re: { slot: sl.id }, left: keep }, T0 + 4); assert.deepStrictEqual(re.left.items, [chips(2, 4)], '甲照原清單送：不擋');
+  throws(function () { C.sendOffer(s, A, { to: B, get: ['cut'], give: ['bento'], at: T0 + 850e6, re: { slot: sl.id }, left: Object.assign({}, keep, { items: [chips(2, 9)] }) }, T0 + 4); }, /./);
+  assert.deepStrictEqual(pact.left.items, [chips(2, 4)], '對方按好前原本的約定照舊');
+  C.reviseOffer(s, A, re.id, { get: ['cut'], give: ['bento'], at: T0 + 800e6, left: null }, T0 + 5); assert.strictEqual(re.left, undefined, '明確拿掉');
+  assert.deepStrictEqual(pact.left.items, [chips(2, 4)], '拿掉也要對方按好才算');
+  C.acceptOffer(s, B, re.id, T0 + 6); var x = C.slotOf(s, CORE_slot(s)).slot; assert.ok(!Object.values(x.pacts)[0].left, '對方按好了才拿掉');
+});
+function CORE_slot(s) { var sl = s.roles[1].slots.concat(s.roles[0].slots).filter(function (x) { return x.pacts && Object.keys(x.pacts).length; }); return sl[sl.length - 1].id; }
 
 /* ---------- 3. 數量怎麼算（案例 1～5） ---------- */
 ok('案例 1：約 2～4、實際 1：乙補 1；先交 1 顯示已交 1、待補 1；補齊交付後甲收 2，實際產生仍是 1', function () {
@@ -79,8 +106,10 @@ ok('案例 1：約 2～4、實際 1：乙補 1；先交 1 顯示已交 1、待�
 });
 ok('案例 2、3：實際 3 甲負責 3；實際 5 甲 4、乙 1，不能整批推給乙；邊界 2 和 4 剛好都是甲', function () {
   [[3, 3, 0], [5, 4, 1], [2, 2, 0], [4, 4, 0], [4.5, 4, 0.5]].forEach(function (k) {
-    var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, A, d.id, 'b1', 0, k[0], null, T); var c = item(s, d).c;
+    var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, B, d.id, 'b1', 0, k[0], null, T); var c = item(s, d).c;
     assert.deepStrictEqual([c.due, c.pShare, c.owe], [k[1], k[2], 0], '實際 ' + k[0]);
+    var s2 = world(), d2 = deal(s2, [chips(2, 4)]), r = C.leftActual(s2, A, d2.id, 'b1', 0, k[0], null, T);
+    assert.strictEqual(!!r.pend, k[2] > 0, '甲填的量讓乙多負責才要乙確認：實際 ' + k[0]);
   });
   var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, B, d.id, 'b1', 0, 5, null, T);
   assert.strictEqual(C.leftView(s, d.id, A).totals[0].text, '木屑共 5 公斤，甲處理 4 公斤，乙處理 1 公斤');
@@ -103,7 +132,8 @@ ok('案例 5：約 0～4、實際 0 沒人欠；約 2～4、實際 0，乙要補
 ok('公克換算：約 2～4 公斤，填 5000 公克算 5 公斤；填錯了可以改，前面記的說不通就擋', function () {
   var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, B, d.id, 'b1', 0, 5000, '公克', T); assert.strictEqual(item(s, d).c.actual, 5);
   C.leftReceive(s, A, d.id, 'b1', 0, 4, null, T + 1); throws(function () { C.leftActual(s, B, d.id, 'b1', 0, 3, null, T + 2); }, /實際量改不到 3 公斤/); assert.strictEqual(item(s, d).c.actual, 5, '擋下來就不動');
-  C.leftActual(s, B, d.id, 'b1', 0, 6, null, T + 3); assert.deepStrictEqual([item(s, d).c.due, item(s, d).c.pShare], [4, 2]);
+  C.leftActual(s, B, d.id, 'b1', 0, 6, null, T + 3); assert.deepStrictEqual([item(s, d).c.due, item(s, d).c.pShare, item(s, d).pend.q], [4, 1, 6], '甲收過了：乙再改要甲同意，先照原本的量');
+  C.leftPendOk(s, A, d.id, 'b1', 0, T + 4); assert.deepStrictEqual([item(s, d).c.due, item(s, d).c.pShare, item(s, d).pend], [4, 2, null]);
 });
 
 /* ---------- 4. 追加加工（案例 6） ---------- */
@@ -125,21 +155,76 @@ ok('案例 6：第一批約 2～4 實際 5，追加約 1～3 實際 2；追加�
 });
 
 /* ---------- 5. 換回木屑（案例 8） ---------- */
-ok('案例 8：乙另外拿柴換回木屑：只有提議或成交、還沒兌現，不算交付；兌現了才算，同一筆只連一次，重複按不重算', function () {
+ok('案例 8：乙另外拿柴換回木屑：指定乙給的那一樣；乙按收到木屑、柴兌現，兩邊都做了才結清；重按不重算、不能單方撤回', function () {
   var s = world(), d = deal(s, [chips(2, 4)], { text: '乙想拿走木屑，另外拿一樣東西換', swap: true }); C.leftActual(s, B, d.id, 'b1', 0, 4, null, T);
   assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '還沒有別的交換');
   var o = C.sendOffer(s, B, { to: A, get: [E], give: ['wood'], at: T + 600e6 }, T); assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '只是提議：連不上');
   C.acceptOffer(s, A, o.id, T + 1); assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '約好了還沒成交：連不上'); C.judge(s, T + 600e6 + 1);
-  var k = s.dockings[s.dockings.length - 1]; assert.ok(k.traded); assert.deepStrictEqual(C.leftBackChoices(s, A, d.id).map(function (x) { return x.id; }), [k.id]);
-  throws(function () { C.leftFate(s, A, d.id, 'b1', 0, { qty: 5, how: 'back', dock: k.id }, T + DAY); }, /只剩 4 公斤/);
-  C.leftFate(s, A, d.id, 'b1', 0, { qty: 4, how: 'back', dock: k.id }, T + DAY);
-  var x = item(s, d); assert.deepStrictEqual([x.c.toGive, x.c.backWait, x.fates[0].done, C.leftView(s, d.id, A).done], [0, 4, false, false], '成交了、還沒兌現：不算交付');
-  assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '連過的不能再連');
-  throws(function () { C.leftFate(s, A, d.id, 'b1', 0, { qty: 1, how: 'back', dock: k.id }, T + DAY); }, /一筆只能連一次/);
-  var h = s.holds.find(function (y) { return y.docking === k.id && y.holder === A; }); C.redeem(s, A, h.id, T + DAY + 1);
+  var k = s.dockings[s.dockings.length - 1], h = s.holds.find(function (y) { return y.docking === k.id && y.holder === A; }); assert.ok(k.traded);
+  assert.deepStrictEqual(C.leftBackChoices(s, A, d.id).map(function (x) { return x.id; }), [h.id], '指定的是乙給甲的那一樣');
+  throws(function () { C.leftFate(s, A, d.id, 'b1', 0, { qty: 5, how: 'back', hold: h.id }, T + DAY); }, /只剩 4 公斤/);
+  throws(function () { C.leftFate(s, A, d.id, 'b1', 0, { qty: 4, how: 'back', dock: k.id }, T + DAY); }, /要指定乙在哪一筆交換給你的哪一樣/, '只給一筆交換不夠');
+  var f = C.leftFate(s, A, d.id, 'b1', 0, { qty: 4, how: 'back', hold: h.id }, T + DAY);
+  var x = item(s, d); assert.deepStrictEqual([x.c.toGive, x.c.backWait, x.fates[0].done, C.leftView(s, d.id, A).done], [0, 4, false, false], '先保留：不算交付');
+  assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '指定過的不能再指定');
+  C.redeem(s, A, h.id, T + DAY + 1); x = item(s, d); assert.deepStrictEqual([x.fates[0].done, x.fates[0].back.hOk, x.fates[0].back.pOk], [false, true, false], '柴兌現了，乙還沒按收到木屑：不算');
+  assert.ok(C.leftView(s, d.id, B).todo.some(function (t) { return t.who === B && /等乙按收到/.test(t.text); }));
+  throws(function () { C.leftBackOk(s, A, d.id, f.id, T + DAY + 2); }, /收到剩料是乙按/);
+  throws(function () { C.leftUnfate(s, A, d.id, f.id, T + DAY + 2); }, /已經有一邊交了/, '柴已經交了，甲不能自己撤回再收');
+  C.leftBackOk(s, B, d.id, f.id, T + DAY + 3); var snap = JSON.stringify(s.dockings); C.leftBackOk(s, B, d.id, f.id, T + DAY + 4); assert.strictEqual(JSON.stringify(s.dockings), snap, '重按不重記');
   x = item(s, d); assert.deepStrictEqual([x.c.backOk, x.fates[0].done, C.leftView(s, d.id, A).done], [4, true, true]);
   var save = JSON.parse(JSON.stringify(s)); C.leftView(s, d.id, A); C.leftView(s, d.id, A); assert.deepStrictEqual(JSON.parse(JSON.stringify(s)), save, '看幾次都不改帳');
   assert.strictEqual(C.dockCount(s, A), 2, '換回木屑那一筆照一般交換算一次，不另外加');
+});
+ok('複驗 5：不相干的米換茶連不上；乙沒拿木屑不結清；他給的那一樣到期、木屑還沒交：放開保留的量', function () {
+  var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, B, d.id, 'b1', 0, 3, null, T);
+  var o = C.sendOffer(s, B, { to: A, get: ['tea'], give: ['wood'], at: T + 600e6 }, T); C.acceptOffer(s, A, o.id, T + 1); C.judge(s, T + 600e6 + 1);
+  assert.deepStrictEqual(C.leftBackChoices(s, A, d.id), [], '甲也給了東西的交換（米換茶）不是換回剩料那一筆');
+  var h0 = s.holds.find(function (y) { return y.docking === s.dockings[1].id && y.holder === A; });
+  throws(function () { C.leftFate(s, A, d.id, 'b1', 0, { qty: 3, how: 'back', hold: h0.id }, T + DAY); }, /要指定/);
+  var o2 = C.sendOffer(s, B, { to: A, get: [E], give: ['wood'], at: T + 700e6 }, T + 2); C.acceptOffer(s, A, o2.id, T + 3); C.judge(s, T + 700e6 + 1);
+  var h = s.holds.find(function (y) { return y.docking === s.dockings[2].id && y.holder === A; });
+  C.leftFate(s, A, d.id, 'b1', 0, { qty: 3, how: 'back', hold: h.id }, T + DAY); C.redeem(s, A, h.id, T + DAY + 1);
+  assert.ok(!C.leftView(s, d.id, A).done, '柴兌現了、乙沒按收到木屑：不結清');
+  var s2 = world(), d2 = deal(s2, [chips(2, 4)]); C.leftActual(s2, B, d2.id, 'b1', 0, 3, null, T);
+  var o3 = C.sendOffer(s2, B, { to: A, get: [E], give: ['wood'], at: T + 600e6 }, T); C.acceptOffer(s2, A, o3.id, T + 1); C.judge(s2, T + 600e6 + 1);
+  var h3 = s2.holds.find(function (y) { return y.docking === s2.dockings[1].id && y.holder === A; }); C.leftFate(s2, A, d2.id, 'b1', 0, { qty: 3, how: 'back', hold: h3.id }, T + DAY);
+  assert.strictEqual(item(s2, d2).c.toGive, 0); h3.status = 'expired'; h3.endedAt = T + 9 * DAY;
+  var x = item(s2, d2); assert.deepStrictEqual([x.c.back, x.c.toGive, x.fates[0].back.st], [0, 3, 'void'], '到期：保留的量放開，還是乙要交給甲');
+  throws(function () { C.leftBackOk(s2, B, d2.id, x.fates[0].id, T + 9 * DAY); }, /作廢或到期/);
+  C.leftUnfate(s2, A, d2.id, x.fates[0].id, T + 9 * DAY); assert.strictEqual(item(s2, d2).fates.length, 0, '算了的那一筆可以撤掉');
+});
+ok('複驗 6：甲收了 4 記自用以後，乙把實際 5 改 4、甲補登沒列到的，都要對方同意；同意前照原本的責任', function () {
+  var s = world(), d = deal(s, [chips(2, 4)]); C.leftActual(s, B, d.id, 'b1', 0, 5, null, T); C.leftReceive(s, A, d.id, 'b1', 0, 4, null, T + 1); C.leftFate(s, A, d.id, 'b1', 0, { qty: 4, how: 'self' }, T + 2);
+  var r = C.leftActual(s, B, d.id, 'b1', 0, 4, null, T + 3); assert.strictEqual(r.pend.q, 4);
+  var x = item(s, d), v = C.leftView(s, d.id, A); assert.deepStrictEqual([x.c.actual, x.c.pShare, x.pend.was, x.pend.c.pShare, v.done], [5, 1, 5, 0, false], '照原本：乙還負責 1，旁邊寫待確認的差');
+  assert.ok(v.todo.some(function (t) { return t.who === A && /從 5 公斤 改成 4 公斤，等甲同意/.test(t.text); }));
+  throws(function () { C.leftPendOk(s, B, d.id, 'b1', 0, T + 4); }, /等對方確認/);
+  C.leftPendNo(s, A, d.id, 'b1', 0, T + 5); x = item(s, d); assert.deepStrictEqual([x.c.actual, x.c.pShare, x.pend], [5, 1, null], '甲不同意：照原本');
+  C.leftActual(s, B, d.id, 'b1', 0, 4, null, T + 6); C.leftActual(s, A, d.id, 'b1', 0, 4, null, T + 7); x = item(s, d); assert.deepStrictEqual([x.c.actual, x.c.pShare, x.agreed, C.leftView(s, d.id, A).done], [4, 0, true, true], '甲填一樣的數字＝同意');
+  var log = d.left.batches[0].items[0].log.map(function (l) { return [l.t, l.by === A ? '甲' : '乙', l.q]; }); assert.deepStrictEqual(log.slice(-2), [['ask', '乙', 4], ['ok', '甲', 4]], '紀錄留著誰提、誰同意'); assert.strictEqual(d.left.batches[0].items[0].log[0].q, 5, '原值留著');
+  assert.ok(log.some(function (l) { return l[0] === 'no'; }));
+  var s2 = world(), d2 = deal(s2, [chips(2, 4)]); C.leftActual(s2, B, d2.id, 'b1', 0, 3, null, T); C.leftExtra(s2, A, d2.id, 'b1', { name: '包裝袋', unit: '個', qty: 2 }, T);
+  var v2 = C.leftView(s2, d2.id, A); assert.deepStrictEqual([v2.batches[0].items[1].c.pShare, v2.done, v2.todo.some(function (t) { return t.who === B && /補登了沒列到的「包裝袋」2 個/.test(t.text); })], [0, false, true], '甲補登的，乙確認前不算乙的');
+  C.leftPendNo(s2, B, d2.id, 'b1', 1, T + 1); assert.strictEqual(d2.left.batches[0].items.length, 1, '乙說不是這一次的：拿掉');
+  C.leftExtra(s2, B, d2.id, 'b1', { name: '包裝袋', unit: '個', qty: 2 }, T + 2); assert.strictEqual(item(s2, d2, 'b1', 1).c.pShare, 2, '乙自己補登的直接算');
+});
+ok('複驗 7：換算以後超過上限先擋；去向最多 200 筆；寫得進去的都讀得回來；讀不出來的原始資料留著', function () {
+  var s = world(), d = deal(s, [{ name: '木屑', unit: '公克', min: 1000, max: 3000 }]);
+  throws(function () { C.leftAsk(s, B, d.id, [{ name: '木屑', unit: '公斤', min: 1, max: 1100 }], T); }, /換過來是 1100000 公克，超過上限/);
+  assert.strictEqual(d.left.batches.length, 1, '擋下來就不動');
+  var s2 = world(), d2 = deal(s2, 'none'); C.leftExtra(s2, B, d2.id, 'b1', { name: '包裝袋', unit: '個', qty: 300 }, T);
+  for (var i = 0; i < C.LEFT_FATES; i++) C.leftFate(s2, B, d2.id, 'b1', 0, { qty: 1, how: 'clean' }, T + i);
+  throws(function () { C.leftFate(s2, B, d2.id, 'b1', 0, { qty: 1, how: 'clean' }, T + 999); }, /最多 200 筆/);
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
+  C.leftExtra(s2, B, d2.id, 'b1', { name: '😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀', unit: '個', qty: 1 }, T + 1000);
+  C.leftFate(s2, B, d2.id, 'b1', 1, { qty: 1, how: 'reuse', note: '🌲'.repeat(40) }, T + 1001);
+  assert.ok(C.save(s2), C.io && C.io.saveError); var s3 = C.load(); assert.deepStrictEqual(s3.dockings[0].left, d2.left, '200 筆去向、表情符號名字都讀得回來');
+  var j = JSON.parse(JSON.stringify(s2)); j.dockings[0].left.batches[0].items[0].actual = -3; store = {}; store[C.KEY] = C.encodeSave(JSON.stringify(Object.assign({}, j, { v: 10, model: 5 }))); var s4 = C.load();
+  assert.ok(s4.dockings[0].traded); assert.strictEqual(s4.dockings[0].left, undefined); assert.ok(JSON.parse(s4.dockings[0].leftBad).batches, '原始資料留著');
+  assert.ok(C.leftTodos(s4, A).concat(C.leftTodos(s4, B)).every(function (t) { return t.bad && /讀不出來/.test(t.text); }) && C.leftTodos(s4, A).length === 1, '兩邊都看得到提醒');
+  C.save(s4); var s5 = C.load(); assert.strictEqual(s5.dockings[0].leftBad, s4.dockings[0].leftBad, '再存一次也還在');
+  var s6 = C.load(); s6.dockings[0].left = { batches: 'x' }; assert.ok(!C.save(s6), '讀回來不一樣就不存'); assert.ok(/剩下的東西讀回來不一樣/.test(C.io ? C.io.saveError : ''));
 });
 
 /* ---------- 6. 擋錯的數字、份數、舊存檔、次數 ---------- */
@@ -167,7 +252,7 @@ ok('存檔重開：還沒按好、約好還沒到、成交以後的剩料都在�
   assert.deepStrictEqual(d2.left, d.left, '成交以後的帳');
   assert.deepStrictEqual(s2.offers.find(function (x) { return x.id === o.id; }).left.items, [chips(0, 1)], '還沒按好的那一版');
   var sl = s2.roles[0].slots.concat(s2.roles[1].slots).find(function (x) { return !x.judged && x.pacts && Object.keys(x.pacts).length; }); assert.ok(sl && Object.values(sl.pacts)[0].left.none, '約好還沒到的那一版');
-  var j = JSON.parse(raw); j.dockings[0].left.batches[0].items[0].actual = -3; store = {}; C.save(j); var s3 = C.load(); assert.ok(s3.dockings[0].traded); assert.strictEqual(s3.dockings[0].left, undefined, '壞掉的剩料紀錄丟掉，交換紀錄還在');
+  var j = JSON.parse(raw); j.dockings[0].left.batches[0].items[0].actual = -3; store = {}; assert.ok(!C.save(j), '壞掉的不存進去'); store[C.KEY] = C.encodeSave(JSON.stringify(Object.assign({}, j, { v: 10, model: 5 }))); var s3 = C.load(); assert.ok(s3.dockings[0].traded); assert.strictEqual(s3.dockings[0].left, undefined, '壞掉的剩料紀錄不當成正常的，交換紀錄還在'); assert.ok(s3.dockings[0].leftBad, '原始資料留著');
 });
 ok('一般交換、補缺件、自己換、空換空的次數照舊；有沒有約定剩下的不影響次數', function () {
   var s = world(); deal(s, [chips(2, 4)]); var o = C.sendOffer(s, A, { to: B, get: ['wood'], give: ['tea'], at: T + 600e6 }, T); C.acceptOffer(s, B, o.id, T + 1); C.judge(s, T + 600e6 + 1);
