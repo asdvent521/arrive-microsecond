@@ -315,4 +315,24 @@ ok('缺「油漆」這個物質件，換來同名的行為：公告照找、不�
   var run = function (kind) { var w = given([act('e', '油漆')], 'e', [{ name: '油漆', kind: kind, need: 1, own: 0, post: true }]); return [nums(w.s, '油漆', w.t), w.s.notices.length, C.fitsPart(w.g.parts[0], w.h)]; };
   assert.deepStrictEqual([run('物質件'), run('能量件')], [[[0, 0, 1], 1, false], [[0, 1, 0], 0, true]]);
 });
+/* ---------- 庫存：同一份只算一次 ---------- */
+ok('只有一份白米：需要三份不能算成已有三份；從資源表拿出來的那一份不再可換，改少、刪掉還沒做的目標放回去', function () {
+  var s = world([[A, '甲', [thing('r', '白米', 1)]], [B, '乙', [thing('e', '雞蛋')]]]);
+  throws(function () { C.saveGoal(s, R(A), { name: '飯糰', parts: [{ name: '白米', kind: '物質件', need: 3, own: 3, rid: 'r' }] }, T0); }, /「白米」現在只剩 1 份可以用/);
+  assert.strictEqual(avail(s, A, 'r'), 1, '擋下來就不動');
+  var g = C.saveGoal(s, R(A), { name: '飯糰', parts: [{ name: '白米', kind: '物質件', need: 3, own: 1, rid: 'r' }] }, T0);
+  assert.deepStrictEqual([nums(s, '白米', T0), avail(s, A, 'r')], [[1, 0, 2], 0], '已有 1、還找 2；白米不在可換的裡面');
+  throws(function () { trade(s, B, A, ['r'], ['e'], T0); }, /./, '拿去做飯糰的那一份不能再換給乙');
+  C.saveGoal(s, R(A), { id: g.id, name: '飯糰', parts: [{ id: g.parts[0].id, name: '白米', kind: '物質件', need: 3, own: 0 }] }, T0); assert.strictEqual(avail(s, A, 'r'), 1, '改成沒備妥：放回去');
+  var g2 = C.saveGoal(s, R(A), { name: '粥', parts: [{ name: '白米', kind: '物質件', need: 1, own: 1, rid: 'r' }] }, T0); C.removeGoal(s, R(A), g2.id); assert.strictEqual(avail(s, A, 'r'), 1, '刪掉還沒做的目標：放回去');
+  var g3 = C.saveGoal(s, R(A), { name: '粥', parts: [{ name: '白米', kind: '物質件', need: 1, own: 1, rid: 'r' }] }, T0); C.produceGoal(s, R(A), g3.id, T0); C.removeGoal(s, R(A), g3.id); assert.strictEqual(avail(s, A, 'r'), 0, '做好了才刪：用掉的不會回來');
+});
+ok('同一顆滷蛋不能同時用在兩個便當，用了也不留在可換清單', function () {
+  var s = world([[A, '甲', [thing('egg', '滷蛋', 1)]]]);
+  C.saveGoal(s, R(A), { name: '便當一', parts: [{ name: '滷蛋', kind: '物質件', need: 1, own: 1, rid: 'egg' }] }, T0);
+  throws(function () { C.saveGoal(s, R(A), { name: '便當二', parts: [{ name: '滷蛋', kind: '物質件', need: 1, own: 1, rid: 'egg' }] }, T0); }, /「滷蛋」現在只剩 0 份可以用/);
+  assert.strictEqual(avail(s, A, 'egg'), 0); assert.strictEqual(s.goals.length, 1);
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
+  C.save(s); var s2 = C.load(); assert.deepStrictEqual([s2.goals[0].parts[0].took, avail(s2, A, 'egg')], [1, 0], '重開還記得拿出來了');
+});
 console.log('goals.test.js ' + (nf ? '沒過 ' + nf + ' 項，過 ' : 'ok（') + n + ' 項' + (nf ? '' : '）'));

@@ -151,7 +151,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
    const parts=Array.from($('aParts').children).map(row=>{
      const v=q=>row.querySelector(q).value.trim(),p=row.info;
      if(!v('.pName'))throw Error('每一件都要寫名字，不要的那一件按垃圾桶拿掉');
-     return {id:p.id,name:v('.pName'),to:v('.pTo'),kind:v('.pKind'),need:v('.pNeed')||1,own:v('.pOwn')||0,rid:p.rid,source:p.source,post:row.querySelector('.pPost').checked};
+     return {id:p.id,name:v('.pName'),to:v('.pTo'),kind:v('.pKind'),need:v('.pNeed')||1,own:v('.pOwn')||0,rid:p.rid,source:p.source,post:row.querySelector('.pPost').checked,where:v('.pKind')==='空間件'?'':v('.pWhere')};
    });
    const z=C.saveGoal(S(),rid,{base:$('aRepeat')?.value||null,fromNotice:previous?.id,id:g&&g.id,name:$('aGoal').value.trim(),parts,share:$('aShare').checked},T());
    close();setView('goals',z.id);A.changed();
@@ -171,14 +171,16 @@ function editor(g,initial='',part='',seed=null,previous=null){
     <label>我有幾份<input class="pOwn" type="number" min="0" max="${C.PART_MAX}" inputmode="numeric" value="${p.own||0}"></label></div>
     <div class="a-fields"><label>給誰用（人或工具）<input class="pTo" maxlength="60" list="aNames" value="${E(p.to||'')}" placeholder="不寫就是給目標用"></label>
     <label>作用<select class="pKind">${options(USES,p.kind||'物質件')}</select></label></div>
+    <div class="a-fields pWhereBox"><label>在哪裡做（選填）<select class="pWhere" data-was="${E(p.where?(initialParts.find(x=>x.id===p.where)||{}).name||'':'')}"></select></label></div>
     ${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
    const q=k=>rowOf(row,k);
    if(q('Source'))q('Source').onchange=()=>{
      const x=sources[q('Source').value];row.info.rid=x?.rid;row.info.source=x?.source;
-     if(x){q('Name').value=x.name;if(!(+q('Own').value))q('Own').value=q('Need').value||1}update();
+     if(x){q('Name').value=x.name;if(!(+q('Own').value))q('Own').value=Math.min(+q('Need').value||1,x.source?1:C.stockOf(c,x.rid).avail+(p.rid===x.rid&&p.took||0))}update();   // 先填資源表上真的還有的份數，不照要的份數填
    };
    q('Name').oninput=()=>{row.info.rid=null;row.info.source=null;if(q('Source'))q('Source').value='';update()};
-   ['Need','Own'].forEach(k=>q(k).oninput=update);q('Post').onchange=update;
+   ['Need','Own'].forEach(k=>q(k).oninput=update);q('Post').onchange=update;q('Kind').onchange=update;q('Name').addEventListener('input',update);
+   q('Where').onchange=()=>{q('Where').dataset.was=q('Where').value};
    $('aParts').appendChild(row);update();return row;
  }
  // 每一件缺幾份、還能掛幾條跟著算；掛滿了，其他的勾不下去
@@ -188,6 +190,10 @@ function editor(g,initial='',part='',seed=null,previous=null){
    post.disabled=!!(previous&&!i)||!post.checked&&(!n||left<=0);post.nextElementSibling.textContent=n?left<=0&&!post.checked?'刊登到公告欄（已經掛滿）':'刊登到公告欄':'不缺就不用刊登'});
   $('aRoom').textContent='公告欄還能掛 '+Math.max(0,left)+' 條（一個角色最多 '+C.NEED_MAX+' 條）。沒刊登的只有你自己看得到。';
   $('aNames').innerHTML=rows.map(r=>rowOf(r,'Name').value.trim()).filter(Boolean).map(n=>o(n,n,'')).join('');
+  // 在哪裡做：選這個目標裡的一件空間件（還沒有就加一件空間件，缺的照樣刊登）；空間件自己不用選
+  const spaces=rows.filter(r=>rowOf(r,'Kind').value==='空間件'&&rowOf(r,'Name').value.trim()).map(r=>rowOf(r,'Name').value.trim());
+  rows.forEach(r=>{const w=rowOf(r,'Where'),box=r.querySelector('.pWhereBox'),me=rowOf(r,'Name').value.trim(),list=spaces.filter(x=>x!==me),was=w.dataset.was||'';
+   box.hidden=rowOf(r,'Kind').value==='空間件'||!list.length&&!was;w.innerHTML=o('','不寫',was)+list.concat(was&&list.indexOf(was)<0?[was]:[]).map(x=>o(x,x,was)).join('')});
  }
  function sameItem(){
    const hit=activeItems(c).filter(x=>x.kind!=='info'&&same(x.name,$('aGoal').value));
@@ -557,11 +563,14 @@ function sourcesHtml(n){
   return `<li><span>${E(nameOf(h.issuer))}的${E(h.name)}<small>${st}</small></span><span class="a-btns">${A.roleOf(h.issuer)?btn('other','看他的圖','','thin',h.issuer,'',` data-role="${E(h.issuerRole)}"`):''}${ok?'':btn('assignMore','改用在別的','','thin',h.id)}</span></li>`}).join('');
  return own||got?`<h3>哪裡來的</h3><ul class="a-from">${own}${got}</ul>`:'';
 }
-// 產出端：做這個目標換來的東西，約好會剩下什麼（只有自己看得到）；點開才看數量、誰負責和去向
-function leftHtml(n){
- const L=n.left||[];if(!L.length)return '';
- return `<div class="a-missing"><h3>${mapData.v.done?'成品和剩下的':'會剩下的'}</h3>${L.map(v=>{const names=v.totals.length?v.totals.map(t=>t.name).join('、'):v.batches.some(b=>b.items.length)?v.batches.flatMap(b=>b.items.map(x=>x.name)).filter((x,i,a)=>a.indexOf(x)===i).join('、'):'沒有剩下的';const open=v.totals.filter(t=>t.open);
-  return `<button type="button" data-ga="leftSee" data-id="${E(v.dock)}"><span><b>${E(names)}</b></span><small>${E(v.done?'處理完了':open.length?open.map(t=>t.name+'還有 '+C.fmtQty(t.open,t.unit)+'待處理').join('、'):'還沒填實際剩多少')}${I('next',14)}</small></button>`}).join('')}</div>`;
+// 首頁目標圖（只有自己看得到）：上面用到的組件、中間誰在哪裡做什麼、下面成品和剩下的。還沒做出來寫「預計」，不先變成可以換的東西；
+// 剩下的點開才看數量、誰負責和去向
+function flowHtml(){
+ const v=mapData.v,f=v&&v.g?C.goalFlow(S(),v.g,M().serial,T()):null;if(!f)return '';
+ const parts=`<div class="a-flow"><h4>用到的組件</h4><div class="a-flow-row">${f.parts.map(p=>`<span class="a-flow-chip ${p.status==='已有'?'ok':'miss'}"><b>${E(p.name)}</b><small>${E(p.status)}${p.by.length?'・'+E(p.by.join('、')):''}</small></span>`).join('')}</div></div>`;
+ const mid=f.steps.length||f.places.length?`<div class="a-flow-arrow" aria-hidden="true">↓</div><div class="a-flow"><h4>誰在哪裡做</h4>${f.steps.map(x=>`<div class="a-flow-line">${E(x.text)}${x.have?'':'<small>（預計）</small>'}</div>`).join('')}${f.places.map(p=>`<div class="a-flow-line">場地「${E(p.name)}」${p.status==='已有'?'':'<small>（'+E(p.status)+'）</small>'}：給${E(p.uses.join('、'))}用${p.by.length?'，'+E(p.by.join('、'))+'提供':''}</div>`).join('')}${f.places.length?'<p class="a-note">提供場地的人不因為出借就負責剩下的東西；剩下的照那一筆交換約定的算。</p>':''}</div>`:'';
+ const left=f.left.map(x=>`<button type="button" data-ga="leftSee" data-id="${E(x.dock)}"><span><b>${E(x.name)}</b>${x.batch>1?'<small>第 '+x.batch+' 批</small>':''}</span><small>${E(x.ask?'追加的還在等同意':x.planned?x.text:x.done?x.text+'・處理完了':x.text+(x.open?'・還有 '+C.fmtQty(x.open,x.unit)+'待處理':''))}${I('next',14)}</small></button>`).join('');
+ return `<div class="a-missing a-flowbox">${parts}${mid}<div class="a-flow-arrow" aria-hidden="true">↓</div><div class="a-flow"><h3>${f.done?'成品和剩下的':'預計做出來的和會剩下的'}</h3><div class="a-flow-row"><span class="a-flow-chip ${f.done?'ok':'plan'}"><b>${E(f.name)}</b><small>${f.product}</small></span></div>${left}</div></div>`;
 }
 function detail(){
  const n=focused(),D=mapData,v=D.v,own=self();let body='',history='';
@@ -570,10 +579,10 @@ function detail(){
    body=`<div class="a-progress"><span>組件</span><strong>${v.count} <em>／ ${v.total} 件</em></strong></div><div class="a-track"><div style="width:${100*v.count/v.total}%"></div></div>
    <div class="a-break"><span>已有 ${v.count} 件</span><span>${v.done?'做出來了':left?'還差 '+left+' 件':'組件齊了，等'+(own?'你':'他')+'做出來'}</span></div>`;
    if(left)body+=`<div class="a-missing"><h3>還差</h3>${D.rows.filter(z=>z.status!=='已有').map(z=>`<button type="button" data-ga="select" data-id="${E(z.key)}"><span>${Pic(z.name,z.kind,30)}<b>${E(z.name)}</b></span><small>${E(z.status==='缺件'?'缺 '+z.find+' 份':z.status+(z.find?'・還找 '+z.find+' 份':''))}${I('next',14)}</small></button>`).join('')}</div>`;
-   if(own){const full=v.rows.filter(r=>r.post==='full');body+=`<div class="a-sharing">${I(v.share?'eye':'lock',15)}${v.share?'整張組件圖公開（照角色的展示和家規）':'整張圖只有你看得到；別人只看得到目標名字和刊登的缺件'}</div>`+(full.length?note('公告欄掛滿 '+C.NEED_MAX+' 條了，'+full.map(r=>quote(r.name)).join('、')+'還沒刊登。空出來會自動掛上去。'):'')+leftHtml(n)}
+   if(own){const full=v.rows.filter(r=>r.post==='full');body+=`<div class="a-sharing">${I(v.share?'eye':'lock',15)}${v.share?'整張組件圖公開（照角色的展示和家規）':'整張圖只有你看得到；別人只看得到目標名字和刊登的缺件'}</div>`+(full.length?note('公告欄掛滿 '+C.NEED_MAX+' 條了，'+full.map(r=>quote(r.name)).join('、')+'還沒刊登。空出來會自動掛上去。'):'')+flowHtml()}
  }else if(n.goal)body=note('他刊登了 '+v.rows.length+' 件缺件，點一件看你能不能補。');
  else if(n.part){
-   if(v.full)body=`<div class="a-use"><small>給誰用</small><b>${E(n.to||v.name)}的${E(n.kind)}</b></div><div class="a-count"><span>要 <b>${n.need}</b></span><span>備妥 <b>${n.ready}</b></span><span>路上 <b>${n.way}</b></span><span>還找 <b>${n.find}</b></span></div>`;
+   if(v.full)body=`<div class="a-use"><small>給誰用</small><b>${E(n.to||v.name)}的${E(n.kind)}</b></div>${n.where?`<div class="a-use"><small>在哪裡做</small><b>${E(n.where)}</b></div>`:''}<div class="a-count"><span>要 <b>${n.need}</b></span><span>備妥 <b>${n.ready}</b></span><span>路上 <b>${n.way}</b></span><span>還找 <b>${n.find}</b></span></div>`;
    else body=note('「'+v.name+'」缺這一件，還找 '+n.find+' 份。');
    if(own){if(seeking(n))body+=note(n.post==='on'?'公告欄上找得到這一件。':n.post==='full'?'公告欄掛滿 '+C.NEED_MAX+' 條了，還沒刊登。空出來會自動掛上去。':'還沒刊登，別人看不到你缺這一件。按「改組件」可以刊登。');body+=sourcesHtml(n)}
    if(own&&n.way&&!v.done)body+=note('拿到了，去兌現。用在哪裡，確認已有。');

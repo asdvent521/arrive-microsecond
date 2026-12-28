@@ -263,4 +263,21 @@ ok('跟引路人、自己的角色之間不記剩料', function () {
   var s = world(); throws(function () { C.sendOffer(s, A, { to: C.GUIDE, get: [E], give: [E], at: T0 + 600e6, left: { need: [A] } }, T0); }, /./);
 });
 
+/* ---------- 7. 首頁目標圖：組件、誰在哪裡做、成品和剩下的 ---------- */
+ok('首頁目標圖：加工木材在木工坊做（空間件，選同一件、改名也連得上）；一個地方給兩件用只列一次；還沒做寫預計，做好寫實際和誰負責；只給本人看', function () {
+  var s = world(), g = C.saveGoal(s, R(A), { name: '床', parts: [{ name: '加工木材', kind: '物質件', need: 1 }, { name: '組裝', kind: '能量件', need: 1, own: 1 }, { name: '木工坊', kind: '空間件', need: 1, post: true }].map(function (p, i) { return i < 2 ? Object.assign(p, { where: '木工坊' }) : p; }) }, T0);
+  var ws = g.parts[2].id; assert.deepStrictEqual([g.parts[0].where, g.parts[1].where, g.parts[2].where], [ws, ws, undefined], '存的是那一件空間件的編號');
+  throws(function () { C.saveGoal(s, R(A), { id: g.id, name: '床', parts: [{ id: g.parts[0].id, name: '加工木材', kind: '物質件', need: 1, where: '倉庫' }, { id: g.parts[2].id, name: '木工坊', kind: '空間件', need: 1 }] }, T0); }, /要有一件叫「倉庫」的空間件/);
+  var d = deal(s, [chips(2, 4)]), h = s.holds.find(function (x) { return x.docking === d.id && x.holder === A; }); C.redeem(s, A, h.id, T); C.confirmPart(s, R(A), g.id, g.parts[0].id, { holds: [h.id] }, T);
+  var f = C.goalFlow(s, g, A, T); assert.strictEqual(C.goalFlow(s, g, B, T), null, '別人看不到');
+  assert.deepStrictEqual(f.places.map(function (p) { return [p.name, p.status, p.uses.join('、')]; }), [['木工坊', '缺件', '加工木材、組裝']], '一個地方給兩件用只列一次，還缺照樣刊登');
+  assert.deepStrictEqual(f.steps.map(function (x) { return x.text; }), ['乙在「木工坊」加工木材', '在「木工坊」用「組裝」']);
+  assert.deepStrictEqual([f.product, f.left.map(function (x) { return x.text; })], ['預計', ['預計 2～4 公斤']], '還沒做：預計，不是可以換的東西');
+  assert.ok(!C.goalViews(s, B, R(A), T).some(function (v) { return v.rows && v.rows.some(function (r) { return r.where; }); }), '在哪裡做不給別人看');
+  C.leftActual(s, B, d.id, 'b1', 0, 5, null, T + 1); C.confirmPart(s, R(A), g.id, g.parts[2].id, { own: 1 }, T + 2); C.produceGoal(s, R(A), g.id, T + 3);
+  f = C.goalFlow(s, g, A, T + 3); assert.deepStrictEqual([f.product, f.left[0].text, f.left[0].open], ['已產生', '實際 5 公斤：甲負責 4 公斤、乙負責 1 公斤', 5], '床做好了，同時還有木屑要處理');
+  assert.ok(!f.places[0].by.length || f.places[0].by.indexOf('乙') < 0, '場地是誰的跟剩料誰負責無關');
+  var raw = JSON.parse(JSON.stringify(s)); raw.goals[0].parts[0].where = '<b>'; var back = C.cleanGoals(raw.goals); assert.strictEqual(back[0].parts[0].where, undefined, '讀存檔對不上就當沒填');
+});
+
 console.log(nf ? '\n' + nf + ' 項失敗，' + n + ' 項通過' : '\n全部通過：' + n + ' 項');
