@@ -5258,7 +5258,7 @@ var SHEETS = (function () {
     var out = [], t = now();
     var cps = CORE.codePassesFor(S(), m.serial); if (cps.length) out.push(cps.map(function (p) { return esc(p.name) + (p.via === 'quiz' ? ' 答對問答題，通過了你 ' : ' 用驗證碼通過了你 ') + esc(CORE.abbrevChar(p.of)) + ' 的家規'; }).join('、') + ' ' + btn('codeSeen', '知道了', '', 'o'));
     CORE.gateRequestsFor(S(), m.serial).forEach(function (q) { out.push(esc(q.name) + ' 申請你 ' + esc(CORE.abbrevChar(q.of)) + ' 的家規' + (q.quiz ? '（問答題全對）' : '') + (q.note ? '，他寫：「' + esc(q.note) + '」' : '') + ' ' + btn('gatePass', '通過', ' data-id="' + q.id + '"') + btn('gateNo', '不要', ' data-id="' + q.id + '"', 'o')); });
-    CORE.leftTodos(S(), m.serial).forEach(function (x) { if (x.mine) out.push('跟' + esc(nameOf(x.other)) + ' ' + esc(md(CORE.dayNum(x.atUs))) + ' 那一筆剩下的：' + esc(x.text.replace(new RegExp(nameOf(m.serial), 'g'), '我')) + ' ' + btn('leftSee', '看', ' data-id="' + x.dock + '"', 'o')); });
+    CORE.leftTodos(S(), m.serial).forEach(function (x) { if (x.mine) out.push('跟' + esc(nameOf(x.other)) + ' ' + esc(md(CORE.dayNum(x.atUs))) + ' 那一筆剩下的：' + esc(x.text.split(nameOf(m.serial)).join('我')) + ' ' + btn('leftSee', '看', ' data-id="' + x.dock + '"', 'o')); });
     CORE.favorReminders(S(), m.serial, t).forEach(function (f) { out.push('<span data-fav="' + f.id + '">' + esc(f.text) + '</span> ' + btn('favorYes', '收下', ' data-id="' + f.id + '"') + btn('favorNo', '不用了', ' data-id="' + f.id + '"', 'o') + (f.fail ? '（' + esc(f.fail) + '）' : '')); });
     CORE.offersFor(S(), m.serial).forEach(function (o) { if (o.to !== m.serial) return; var at = CORE.offerAt(S(), o); out.push(esc(nameOf(o.from)) + (o.re ? '想改跟你約好的那一份' : '想跟你換') + '（' + (at ? md(CORE.dayNum(at)) + ' ' + hhmm(at) : '') + '），按好才算 ' + btn('goLog', '去看', ' data-day="' + (at ? CORE.dayNum(at) : today()) + '" data-id="' + o.id + '"', 'o')); });
     CORE.dealAsks(S(), m.serial, t).forEach(function (a) {
@@ -5465,8 +5465,8 @@ var SHEETS = (function () {
     var m = me().serial, v = CORE.leftView(S(), dockId, m); if (!v) { msg('這一筆沒有約定剩下的東西'); return; }
     var iAct = v.mine === 'active', other = iAct ? v.passive : v.active, d = CORE.dockingOf(S(), dockId), backs = iAct ? CORE.leftBackChoices(S(), m, dockId) : [];
     var nm = function (s) { return s === m ? '我' : nameOf(s); }, q = function (n, u) { return CORE.fmtQty(n, u); };
-    var head = '<div class="small"><b>主動方：' + esc(nm(v.active)) + '</b>（' + esc(v.why.replace(nameOf(m), '我')) + '）・被動方：' + esc(nm(v.passive)) + '<br>' + esc(md(CORE.dayNum(v.atUs))) + ' 跟' + esc(nameOf(other)) + '換的那一筆' + (v.text ? '<br>條件：' + esc(v.text) : '') + (v.swap ? '<br>被動方想拿走這批剩料，要另外拿一樣東西來換' : '') + '</div>';
-    var tot = v.totals.length ? '<div class="lftot">' + v.totals.map(function (t) { return '<div>' + esc(t.text.replace(new RegExp(nameOf(m), 'g'), '我')) + (t.open ? '<b class="warn">・還有 ' + esc(q(t.open, t.unit)) + '待處理</b>' : '<b class="ok">・處理完了</b>') + '</div>'; }).join('') + '</div>' : '';
+    var head = '<div class="small"><b>主動方：' + esc(nm(v.active)) + '</b>（' + esc(v.why.split(nameOf(m)).join('我')) + '）・被動方：' + esc(nm(v.passive)) + '<br>' + esc(md(CORE.dayNum(v.atUs))) + ' 跟' + esc(nameOf(other)) + '換的那一筆' + (v.text ? '<br>條件：' + esc(v.text) : '') + (v.swap ? '<br>被動方想拿走這批剩料，要另外拿一樣東西來換' : '') + '</div>';
+    var tot = v.totals.length ? '<div class="lftot">' + v.totals.map(function (t) { return '<div>' + esc(t.text.split(nameOf(m)).join('我')) + (t.open ? '<b class="warn">・還有 ' + esc(q(t.open, t.unit)) + '待處理</b>' : '<b class="ok">・處理完了</b>') + '</div>'; }).join('') + '</div>' : '';
     var batches = v.batches.map(function (b) {
       var title = '<div class="lab">' + (v.batches.length > 1 ? '第 ' + b.n + ' 批' + (b.n > 1 ? '（追加加工）' : '') : '這一批') + (b.status === 'ask' ? '・<span class="warn">' + esc(nm(v.passive)) + '提的，等' + esc(nm(v.active)) + '同意</span>' : '') + '</div>';
       if (b.status === 'ask') return title + b.items.map(function (x) { return '<div class="small">' + esc(x.name + ' ' + x.min + '～' + x.max + ' ' + x.unit) + '</div>'; }).join('') + (iAct ? btn('lfAgree', '同意這批區間', ' data-b="' + b.id + '"', '') + btn('lfDrop', '不同意', ' data-b="' + b.id + '"', 'o') : btn('lfDrop', '收回', ' data-b="' + b.id + '"', 'o'));
@@ -5489,7 +5489,7 @@ var SHEETS = (function () {
       }).join('') + '<div class="lfact lfextra"><span class="small">沒列到的：</span><input type="text" data-xn="' + b.id + '" maxlength="20" placeholder="例如：包裝袋" aria-label="沒列到的東西"><input type="number" data-xq="' + b.id + '" min="0" step="any" placeholder="數量" aria-label="數量"><select data-xu="' + b.id + '" aria-label="單位">' + UNITS.map(function (u) { return opt(u, u, '個'); }).join('') + '</select>' + btn('lfExtra', '補登', ' data-b="' + b.id + '"', 'o') + '</div>';
     }).join('');
     var ask = !iAct && !v.batches.some(function (b) { return b.status === 'ask'; }) ? '<details class="lfbox"><summary>要追加加工？<small>動工前先列這一次會剩下什麼，' + esc(nameOf(other)) + '同意才算；前面的照原約定</small></summary><div class="lfrow" data-lfa><input type="text" data-a="name" maxlength="20" placeholder="例如：木屑" aria-label="剩下什麼"><input type="number" data-a="min" min="0" step="any" placeholder="下限" aria-label="下限">～<input type="number" data-a="max" min="0" step="any" placeholder="上限" aria-label="上限"><select data-a="unit" aria-label="單位">' + UNITS.map(function (u) { return opt(u, u); }).join('') + '</select></div>' + btn('lfAsk', '送給' + nameOf(other) + '同意', '', '') + '</details>' : '';
-    var todo = v.done ? '<div class="small ok">都處理完了。</div>' : '<div class="small"><b>還沒做完的</b>：' + v.todo.map(function (t) { return esc(t.text.replace(new RegExp(nameOf(m), 'g'), '我')); }).join('；') + '</div>';
+    var todo = v.done ? '<div class="small ok">都處理完了。</div>' : '<div class="small"><b>還沒做完的</b>：' + v.todo.map(function (t) { return esc(t.text.split(nameOf(m)).join('我')); }).join('；') + '</div>';
     pop('剩下的東西', { html: head + tot + todo + batches + ask + '<div class="small warn" id="lfErr" hidden></div><div class="small muted">掛上公告、對方說好、成交，都不代表已經收到或清完：收的人按「收到了」、換回去的那一筆兌現了才算。平台裡怎麼分，不取代法律規定的清理責任。</div>' }, [{ label: '關起來' }]);
     var body = $('popBody'), val0 = function (sel) { var el = body.querySelector(sel); return el ? el.value : ''; };
     body.onclick = function (e) {
@@ -5514,7 +5514,7 @@ var SHEETS = (function () {
   function leftCell(dk, m) {
     if (!dk || !dk.left) return ''; var v = CORE.leftView(S(), dk.id, m.serial); if (!v) return '';
     var mine = v.todo.filter(function (x) { return x.who === m.serial || x.who === 'both'; });
-    return btn('leftSee', '剩下的', ' data-id="' + dk.id + '"', v.done ? 'o' : '') + '<small class="' + (v.done ? 'dim' : 'warn') + '">' + esc(v.done ? '處理完了' : (mine[0] || v.todo[0]).text.replace(new RegExp(nameOf(m.serial), 'g'), '我')) + '</small>';
+    return btn('leftSee', '剩下的', ' data-id="' + dk.id + '"', v.done ? 'o' : '') + '<small class="' + (v.done ? 'dim' : 'warn') + '">' + esc(v.done ? '處理完了' : (mine[0] || v.todo[0]).text.split(nameOf(m.serial)).join('我')) + '</small>';
   }
   /* ---------- 資源表 ---------- */
   function boxes(avail, reserved, max) {

@@ -73,8 +73,12 @@ async function run(file, OUT, size, tag) {
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '5_追加加工.png' });
   // 畫面不超出：框裡沒有左右滑
   var over = await H.ev("(function(){var b=document.getElementById('popBody');return b.scrollWidth-b.clientWidth;})()"); assert(over <= 2, tag + '剩下的框不用左右滑（多 ' + over + 'px）');
+  // 打進去的字只當字：剩下的東西名字、條件、去向說明寫成標籤和括號
+  await H.popOk('關起來'); await H.ev("(function(){var S=APP.state(),d=CORE.dockingOf(S,'" + dk + "');CORE.leftExtra(S,'" + J1 + "','" + dk + "','b1',{name:'<img src=x>(',unit:'個',qty:1},APP.now());d.left.text='<b>粗</b>[(';APP.changed();})()");
+  await H.nav('log'); await H.click('#tmain .remind [data-act="leftSee"]').catch(async function () { await H.ev("SHEETS.leftPop('" + dk + "')"); });
+  assert(!(await H.ev("!!document.querySelector('#popBody img,#popBody b b')")) && (await H.popBody()).indexOf('<img src=x') >= 0, tag + '剩下的東西名字、條件寫成標籤也只當普通字');
   // 重新整理以後還在
-  await pg.reload(); await pg.waitForTimeout(500); var still = await H.ev("JSON.stringify(CORE.leftView(APP.state(),'" + dk + "','" + J1 + "').totals.map(function(t){return [t.active,t.passive];}))"); assert(still === '[[6,1]]', tag + '重新打開還是甲 6、乙 1（' + still + '）');
+  await pg.reload(); await pg.waitForTimeout(500); var still = await H.ev("JSON.stringify(CORE.leftView(APP.state(),'" + dk + "','" + J1 + "').totals.map(function(t){return [t.active,t.passive];}))"); assert(still === '[[6,1],[0,1]]', tag + '重新打開還是甲 6、乙 1，沒列的另外算（' + still + '）');
   assert(!H.errs.length, tag + '沒有錯誤、沒連外（' + H.errs.join('；') + '）');
   await H.close();
 }
