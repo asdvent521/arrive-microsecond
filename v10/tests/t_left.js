@@ -16,7 +16,9 @@ async function run(file, OUT, size, tag) {
   var box = await H.ev("document.getElementById('lfIn').textContent");
   assert(/主動方：我/.test(box) && /只有我有需要/.test(box) && /被動方/.test(box), tag + '送出的框：打開會剩下什麼，預設我有需要、我是主動方（' + box.slice(0, 60) + '）');
   assert(await H.ev("!!document.querySelector('#lfIn [data-lf=\"name\"]')===false||document.querySelector('#lfIn [data-lf=\"name\"]').disabled"), tag + '主動方不能替被動方列清單');
-  await H.setIn('lfIn', ''); await H.ev("(function(){var t=document.querySelector('#lfIn [data-lf=\"text\"]');t.value='木屑我自己載走';})()");
+  assert(/不約定/.test(await H.ev("document.getElementById('lfSum').textContent")), tag + '打開不等於要約定：摘要寫不約定');
+  await H.setIn('lfIn', ''); await H.ev("(function(){var t=document.querySelector('#lfIn [data-lf=\"text\"]');t.value='木屑我自己載走';t.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert(await H.ev("document.getElementById('lfOn').checked"), tag + '在框裡寫了條件就當成要約定');
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '1_送出_會剩下什麼.png' });
   await H.popOk('送出'); assert(!(await H.popOpen()), tag + '送出了');
   var oid = await H.ev("CORE.offersOf(APP.state()).slice(-1)[0].id");
@@ -25,7 +27,8 @@ async function run(file, OUT, size, tag) {
   await pg.waitForTimeout(3300); await H.becomeMe(J2); await H.nav('log');
   assert(await H.ev("!!CORE.offersOf(APP.state()).find(function(o){return o.id==='" + oid + "';})"), tag + '示範的乙不會替自己承諾清單、自動按好');
   await H.click('#tmain tr[data-id="' + oid + '"] [data-act="offerOk"]');
-  var t2 = await H.ev("document.getElementById('lfIn').textContent"); assert(/你是被動方，你列/.test(t2) && t2.indexOf('木屑我自己載走') < 0, tag + '乙看到自己是被動方、要列清單');
+  var t2 = await H.ev("document.getElementById('lfIn').textContent"); assert(/你是被動方，你列/.test(t2) && t2.indexOf('木屑我自己載走') >= 0 && !(await H.ev("!!document.querySelector('#lfIn textarea')")), tag + '乙看到自己是被動方、要列清單；甲寫的條件整句看得到、改不了');
+  var tw = await H.ev("(function(){var r=document.querySelector('#lfIn .lfro');return r?Math.round(r.getBoundingClientRect().width):0;})()"); assert(tw > 200, tag + '條件那一行夠寬（' + tw + 'px）');
   await H.ev("(function(){var r=document.querySelector('#lfIn [data-lfrow]');r.querySelector('[data-lf=\"name\"]').value='木屑';r.querySelector('[data-lf=\"min\"]').value='2';r.querySelector('[data-lf=\"max\"]').value='4';})()");
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '2_乙按好_列清單.png' });
   await H.popOk('好'); assert(!(await H.popOpen()) && /剩下的約定改了/.test(await H.msg()), tag + '乙列了清單：送回去等甲按好（' + (await H.msg()) + '）');
@@ -74,7 +77,7 @@ async function run(file, OUT, size, tag) {
   // 畫面不超出：框裡沒有左右滑
   var over = await H.ev("(function(){var b=document.getElementById('popBody');return b.scrollWidth-b.clientWidth;})()"); assert(over <= 2, tag + '剩下的框不用左右滑（多 ' + over + 'px）');
   // 打進去的字只當字：剩下的東西名字、條件、去向說明寫成標籤和括號
-  await H.popOk('關起來'); await H.ev("(function(){var S=APP.state(),d=CORE.dockingOf(S,'" + dk + "');CORE.leftExtra(S,'" + J1 + "','" + dk + "','b1',{name:'<img src=x>(',unit:'個',qty:1},APP.now());d.left.text='<b>粗</b>[(';APP.changed();})()");
+  await H.popOk('關起來'); await H.ev("(function(){var S=APP.state(),d=CORE.dockingOf(S,'" + dk + "');CORE.leftExtra(S,'" + J2 + "','" + dk + "','b1',{name:'<img src=x>(',unit:'個',qty:1},APP.now());d.left.text='<b>粗</b>[(';APP.changed();})()");
   await H.nav('log'); await H.click('#tmain .remind [data-act="leftSee"]').catch(async function () { await H.ev("SHEETS.leftPop('" + dk + "')"); });
   assert(!(await H.ev("!!document.querySelector('#popBody img,#popBody b b')")) && (await H.popBody()).indexOf('<img src=x') >= 0, tag + '剩下的東西名字、條件寫成標籤也只當普通字');
   // 重新整理以後還在
