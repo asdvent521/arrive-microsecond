@@ -263,6 +263,39 @@ ok('跟引路人、自己的角色之間不記剩料', function () {
   var s = world(); throws(function () { C.sendOffer(s, A, { to: C.GUIDE, get: [E], give: [E], at: T0 + 600e6, left: { need: [A] } }, T0); }, /./);
 });
 
+/* ---------- 第二輪：甲收取和乙換回共用同一批實物 ---------- */
+function backDeal(actual, opt) {
+  var s = world(), d = deal(s, [chips(2, 4)]); if (actual != null) C.leftActual(s, B, d.id, 'b1', 0, actual, null, T);
+  var o = C.sendOffer(s, B, { to: A, get: [E], give: ['wood'], at: T + 600e6 }, T); C.acceptOffer(s, A, o.id, T + 1); C.judge(s, T + 600e6 + 1);
+  var h = s.holds.find(function (y) { return y.docking === s.dockings[s.dockings.length - 1].id && y.holder === A; });
+  return { s: s, d: d, h: h, back: function (q, at) { return C.leftFate(s, A, d.id, 'b1', 0, { qty: q, how: 'back', hold: h.id }, at || T + DAY); } };
+}
+ok('第二輪 2-1：實產 0、還沒補：不能先換回 2；補到了才換得回，兩邊都交了才結清', function () {
+  var x = backDeal(0); throws(function () { x.back(2); }, /還沒補到的不能先換回：現在最多還可以交 0 公斤/);
+  assert.strictEqual(item(x.s, x.d).fates.length, 0, '擋下來不留紀錄');
+  C.leftSupply(x.s, B, x.d.id, 'b1', 0, 2, null, T + 1); var f = x.back(2); C.leftBackOk(x.s, B, x.d.id, f.id, T + DAY + 1); C.redeem(x.s, A, x.h.id, T + DAY + 2);
+  var v = C.leftView(x.s, x.d.id, A); assert.deepStrictEqual([v.done, v.batches[0].items[0].c.avail], [true, 0], '實產 0、補 2、換回 2：結清');
+});
+ok('第二輪 2-2：實產 1：換回 1 以後甲不能再收 1；先收 1 也不能再換回 1', function () {
+  var x = backDeal(1); x.back(1); throws(function () { C.leftReceive(x.s, A, x.d.id, 'b1', 0, 1, null, T + DAY + 1); }, /還沒補到的不能先算交了：現在最多還可以交 0 公斤/);
+  var y = backDeal(1); C.leftReceive(y.s, A, y.d.id, 'b1', 0, 1, null, T + 1); throws(function () { y.back(1); }, /還沒補到的不能先換回/);
+  C.leftSupply(y.s, B, y.d.id, 'b1', 0, 1, null, T + 2); y.back(1); assert.strictEqual(item(y.s, y.d).c.avail, 0, '補了 1 才換得回另外 1');
+});
+ok('第二輪 2-3：實產 2 換回 2 完成以後，改成 1 提不出來；先提了、後來換回，同意也擋下來，原本的照舊', function () {
+  var x = backDeal(2), f = x.back(2); C.leftBackOk(x.s, B, x.d.id, f.id, T + DAY + 1); C.redeem(x.s, A, x.h.id, T + DAY + 2);
+  throws(function () { C.leftActual(x.s, B, x.d.id, 'b1', 0, 1, null, T + DAY + 3); }, /改不到 1 公斤：已經交出去 2 公斤/); assert.deepStrictEqual([item(x.s, x.d).c.actual, item(x.s, x.d).pend], [2, null]);
+  var y = backDeal(2); C.leftReceive(y.s, A, y.d.id, 'b1', 0, 1, null, T + 1); C.leftActual(y.s, B, y.d.id, 'b1', 0, 1, null, T + 2); y.back(1);
+  throws(function () { C.leftPendOk(y.s, A, y.d.id, 'b1', 0, T + DAY + 1); }, /原本的照舊/); assert.deepStrictEqual([item(y.s, y.d).c.actual, item(y.s, y.d).pend.q], [2, 1]);
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
+  C.save(y.s); var s2 = C.load(); var c2 = C.leftView(s2, y.d.id, A).batches[0].items[0].c; assert.deepStrictEqual([c2.got, c2.back, c2.pool], [1, 1, 2], '重開一樣');
+});
+ok('第二輪 2-4：正常流程照舊：實產 1 加補 1 換回 2；實產 3 直接換回 3；木屑交了才到期的茶不放回可分配', function () {
+  var x = backDeal(1); C.leftSupply(x.s, B, x.d.id, 'b1', 0, 1, null, T + 1); x.back(2); assert.strictEqual(item(x.s, x.d).c.avail, 0);
+  var y = backDeal(3), f = y.back(3); C.leftBackOk(y.s, B, y.d.id, f.id, T + DAY + 1); y.h.status = 'expired'; y.h.endedAt = T + 5 * DAY;
+  var c = item(y.s, y.d).c; assert.deepStrictEqual([c.back, c.avail, c.toGive, item(y.s, y.d).fates[0].back.st], [3, 0, 0, 'broken'], '乙收了的木屑不回到可分配');
+  var v = C.leftView(y.s, y.d.id, A); assert.ok(v.warn.some(function (t) { return /木屑已交，茶葉到期未兌現|木屑已交，柴到期未兌現/.test(t); }), JSON.stringify(v.warn));
+});
+
 /* ---------- 7. 首頁目標圖：組件、誰在哪裡做、成品和剩下的 ---------- */
 ok('首頁目標圖：加工木材在木工坊做（空間件，選同一件、改名也連得上）；一個地方給兩件用只列一次；還沒做寫預計，做好寫實際和誰負責；只給本人看', function () {
   var s = world(), g = C.saveGoal(s, R(A), { name: '床', parts: [{ name: '加工木材', kind: '物質件', need: 1 }, { name: '組裝', kind: '能量件', need: 1, own: 1 }, { name: '木工坊', kind: '空間件', need: 1, post: true }].map(function (p, i) { return i < 2 ? Object.assign(p, { where: '木工坊' }) : p; }) }, T0);
@@ -275,9 +308,23 @@ ok('首頁目標圖：加工木材在木工坊做（空間件，選同一件、�
   assert.deepStrictEqual([f.product, f.left.map(function (x) { return x.text; })], ['預計', ['預計 2～4 公斤']], '還沒做：預計，不是可以換的東西');
   assert.ok(!C.goalViews(s, B, R(A), T).some(function (v) { return v.rows && v.rows.some(function (r) { return r.where; }); }), '在哪裡做不給別人看');
   C.leftActual(s, B, d.id, 'b1', 0, 5, null, T + 1); C.confirmPart(s, R(A), g.id, g.parts[2].id, { own: 1 }, T + 2); C.produceGoal(s, R(A), g.id, T + 3);
-  f = C.goalFlow(s, g, A, T + 3); assert.deepStrictEqual([f.product, f.left[0].text, f.left[0].open], ['已產生', '實際 5 公斤：甲負責 4 公斤、乙負責 1 公斤', 5], '床做好了，同時還有木屑要處理');
+  f = C.goalFlow(s, g, A, T + 3); assert.deepStrictEqual([f.product, f.left[0].text, f.left[0].open], ['已產生', '實際 5 公斤：甲負責 4 公斤、乙負責 1 公斤', ['待交接 4 公斤', '乙負責的 1 公斤待處理']], '床做好了，同時還有木屑要處理');
   assert.ok(!f.places[0].by.length || f.places[0].by.indexOf('乙') < 0, '場地是誰的跟剩料誰負責無關');
   var raw = JSON.parse(JSON.stringify(s)); raw.goals[0].parts[0].where = '<b>'; var back = C.cleanGoals(raw.goals); assert.strictEqual(back[0].parts[0].where, undefined, '讀存檔對不上就當沒填');
+});
+
+ok('第二輪 3：首頁目標圖分開寫還沒做完的；約定沒有剩料的有補登入口、沒約定的沒有；在哪裡做認編號和暫時 key，同名不亂連', function () {
+  var s = world(), g = C.saveGoal(s, R(A), { name: '床', parts: [{ name: '加工木材', kind: '物質件', need: 1, where: 'new2' }, { key: 'new2', name: '木工坊', kind: '空間件', need: 1 }] }, T0);
+  assert.strictEqual(g.parts[0].where, g.parts[1].id, '新的一列用暫時 key 連上');
+  g = C.saveGoal(s, R(A), { id: g.id, name: '床', parts: [{ id: g.parts[0].id, name: '加工木材', kind: '物質件', need: 1, where: g.parts[1].id }, { id: g.parts[1].id, name: '阿乙工作間', kind: '空間件', need: 1 }, { key: 'new9', name: '阿乙工作間', kind: '空間件', need: 1 }] }, T0);
+  assert.deepStrictEqual([g.parts[0].where, C.goalFlow(s, g, A, T0).steps[0].text], [g.parts[1].id, '在「阿乙工作間」用「加工木材」'], '改名照樣連著原本那一件，不會連到同名的新一件');
+  throws(function () { C.saveGoal(s, R(A), { id: g.id, name: '床', parts: [{ id: g.parts[0].id, name: '加工木材', kind: '物質件', need: 1, where: '阿乙工作間' }, { id: g.parts[1].id, name: '阿乙工作間', kind: '空間件', need: 1 }, { name: '阿乙工作間', kind: '空間件', need: 1 }] }, T0); }, /要有一件叫「阿乙工作間」/, '只給名字又有兩件同名：不猜');
+  var d = deal(s, [chips(2, 4)]), h = s.holds.find(function (x) { return x.docking === d.id && x.holder === A; }); C.redeem(s, A, h.id, T); C.confirmPart(s, R(A), g.id, g.parts[0].id, { holds: [h.id] }, T);
+  C.leftActual(s, B, d.id, 'b1', 0, 5, null, T + 1); C.leftReceive(s, A, d.id, 'b1', 0, 3, null, T + 2); C.leftFate(s, B, d.id, 'b1', 0, { qty: 1, how: 'clean' }, T + 3);
+  var f = C.goalFlow(s, g, A, T + 4); assert.deepStrictEqual(f.left[0].open, ['待交接 1 公斤', '甲已收的 3 公斤待記去向']);
+  assert.ok(C.leftView(s, d.id, A).todo.some(function (t) { return t.who === 'both' && t.text === '「木屑」還有 1 公斤待交接'; }), '不從條件的字猜誰送');
+  var s2 = world(), g2 = C.saveGoal(s2, R(A), { name: '床', parts: [{ name: '加工木材', kind: '物質件', need: 1 }] }, T0), d2 = deal(s2, 'none'), h2 = s2.holds.find(function (x) { return x.docking === d2.id && x.holder === A; }); C.redeem(s2, A, h2.id, T); C.confirmPart(s2, R(A), g2.id, g2.parts[0].id, { holds: [h2.id] }, T);
+  assert.deepStrictEqual(C.goalFlow(s2, g2, A, T + 1).left.map(function (x) { return [!!x.none, x.text]; }), [[true, '當初約定沒有剩料']]);
 });
 
 console.log(nf ? '\n' + nf + ' 項失敗，' + n + ' 項通過' : '\n全部通過：' + n + ' 項');

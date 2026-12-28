@@ -52,7 +52,7 @@ async function run(file, OUT, size, tag) {
   // 6. 甲的資源圖：床做好了，產出端寫木屑還有待處理；點開看數量
   await H.becomeMe(J1); await H.home(); await H.node('床').catch(function () {}); await pg.waitForTimeout(150);
   var det = await H.ev("(document.getElementById('aModal')||document.getElementById('aDetail')||{}).textContent||''");
-  assert(det.indexOf('成品和剩下的') >= 0 && /床已產生/.test(det) && /木屑實際 5 公斤.*還有 5 公斤待處理/.test(det) && det.indexOf('用到的組件') >= 0, tag + '資源圖：上面用到的組件，下面床已產生，同時寫木屑還有 5 公斤待處理（' + det.replace(/\s+/g, ' ').slice(det.indexOf('成品') , det.indexOf('成品') + 50) + '）');
+  assert(det.indexOf('成品和剩下的') >= 0 && /床已產生/.test(det) && /木屑實際 5 公斤.*待交接 4 公斤，阿澄負責的 1 公斤待處理/.test(det) && det.indexOf('用到的組件') >= 0, tag + '資源圖：上面用到的組件，下面床已產生，同時分開寫木屑待交接 4、阿澄負責的 1 待處理（' + det.replace(/\s+/g, ' ').slice(det.indexOf('成品') , det.indexOf('成品') + 50) + '）');
   var nodeTxt = await H.ev("[...document.querySelectorAll('#aPan .a-node')].map(function(b){return b.textContent}).join('|')"); assert(nodeTxt.indexOf('剩料待處理') >= 0, tag + '目標那一格寫剩料待處理');
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '4_資源圖_床和剩料.png' });
   await H.ga('leftSee'); assert((await H.popTitle()) === '剩下的東西' && (await H.popBody()).indexOf('我處理 4 公斤') >= 0, tag + '點開才看到數量和誰負責');

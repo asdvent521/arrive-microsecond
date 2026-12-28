@@ -335,4 +335,26 @@ ok('同一顆滷蛋不能同時用在兩個便當，用了也不留在可換清�
   var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
   C.save(s); var s2 = C.load(); assert.deepStrictEqual([s2.goals[0].parts[0].took, avail(s2, A, 'egg')], [1, 0], '重開還記得拿出來了');
 });
+ok('第二輪 1：做出來還沒登記的滷蛋只能用一次：同一個框選兩次、先用後登記、先登記後用、改少、刪掉還沒做的、刪掉做好的、存檔重開', function () {
+  var s = world([[A, '甲', [thing('r', '白米', 9)]]]), at = T0;
+  var egg = function (name) { var g = C.saveGoal(s, R(A), { name: name || '滷蛋', parts: [{ name: '蛋', kind: '物質件', need: 1, own: 1 }] }, at); C.produceGoal(s, R(A), g.id, at); return g; };
+  var use = function (name, src, extra) { return C.saveGoal(s, R(A), { name: name, parts: [{ name: '滷蛋', kind: '物質件', need: 1, own: 1, source: src.id, rid: src.rid || null }].concat(extra || []) }, at); };
+  var e1 = egg();
+  throws(function () { C.saveGoal(s, R(A), { name: '雙蛋便當', parts: [{ name: '滷蛋', kind: '物質件', need: 1, own: 1, source: e1.id }, { name: '滷蛋', kind: '物質件', need: 1, own: 1, source: e1.id, to: '飯' }] }, at); }, /做出來 1 份，這個目標裡選了不只一次/);
+  var b1 = use('便當一', e1); C.produceGoal(s, R(A), b1.id, at);
+  throws(function () { use('便當二', e1); }, /已經用在「便當一」，不能再用/);
+  throws(function () { C.registerGoal(s, R(A), e1.id, { kind: 'thing' }, at); }, /已經用在「便當一」，不能再加進資源表/, '先用後登記：不會多出一份');
+  C.removeGoal(s, R(A), b1.id); throws(function () { use('便當二', e1); }, /不能再用/, '刪掉做好的圖，用掉的不會回來'); throws(function () { C.registerGoal(s, R(A), e1.id, { kind: 'thing' }, at); }, /已經刪掉的目標/);
+  var e2 = egg(); var b2 = use('便當三', e2); C.saveGoal(s, R(A), { id: b2.id, name: '便當三', parts: [{ id: b2.parts[0].id, name: '滷蛋', kind: '物質件', need: 1, own: 0 }] }, at); var b3 = use('便當四', e2); C.removeGoal(s, R(A), b3.id);
+  var x = C.registerGoal(s, R(A), e2.id, { kind: 'thing' }, at); assert.strictEqual(avail(s, A, x.id), 1, '改少、刪掉還沒做的都放回去，登記進資源表 1 份');
+  throws(function () { use('便當五', { id: e2.id }); }, /已經加進資源表，從資源表那一樣選/, '先登記後用：不能再從成品拿一次');
+  var b5 = use('便當五', e2); assert.strictEqual(avail(s, A, x.id), 0, '從資源表那一樣扣，只扣一次'); throws(function () { use('便當六', e2); }, /只剩 0 份/);
+  var e3 = egg(), e4 = egg(); use('便當七', e3); use('便當八', e4); assert.ok(true, '同名、不同來源的兩顆蛋各用一次');
+  var store = {}; global.localStorage = { getItem: function (k) { return store[k] == null ? null : store[k]; }, setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
+  C.save(s); var s2 = C.load(); var e1b = s2.goals.find(function (g) { return g.id === e1.id; }); assert.strictEqual(e1b.out, 1, '重開還記得用掉了');
+  throws(function () { C.saveGoal(s2, R(A), { name: '便當九', parts: [{ name: '滷蛋', kind: '物質件', need: 1, own: 1, source: e3.id }] }, at); }, /已經用在「便當七」/);
+  var j = JSON.parse(JSON.stringify(s2)), e5 = j.goals.find(function (g) { return g.id === e3.id; }); j.goals.push(Object.assign(JSON.parse(JSON.stringify(j.goals.find(function (g) { return g.name === '便當七'; }))), { id: 'gdup', name: '便當十' })); j.goals[j.goals.length - 1].parts[0].id = 'pdup';
+  store[C.KEY] = C.encodeSave(JSON.stringify(Object.assign({}, j, { v: 10, model: 5 }))); var s3 = C.load(), ov = C.goalOverused(s3, s3.goals.find(function (g) { return g.id === e5.id; }));
+  assert.deepStrictEqual([ov.used, ov.by.sort().join('、'), s3.goals.length], [2, '便當七、便當十', j.goals.length], '以前重複用的：照原樣留著、標出來核對');
+});
 console.log('goals.test.js ' + (nf ? '沒過 ' + nf + ' 項，過 ' : 'ok（') + n + ' 項' + (nf ? '' : '）'));
