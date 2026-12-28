@@ -3277,8 +3277,10 @@ var CORE = (function () {
   function tryClean(r) { try { return { role: cleanRole(r, null) }; } catch (e) { return { error: e.message }; } }
 
   /* ---------- 存檔 ---------- */
-  // 預覽版用另一個存檔位置（build.sh 的 SAVE_KEY），兩邊的存檔互不影響
-  var KEY = (typeof ARRIVE_SAVE_KEY === 'string' && ARRIVE_SAVE_KEY) || 'arrive-v10', OLD_KEY = 'arrive-v8';
+  // 正式版存在 arrive-v10。試用版由 build.sh 把下面這一行的 TRIAL 換成試用的名字，存在 arrive-v10-名字；名字和規則寫在同一段，
+  // 整頁怎麼包、怎麼搬都帶著，不會少了設定就寫進正式版的位置
+  var TRIAL = '';
+  var KEY = TRIAL ? 'arrive-v10-' + TRIAL : 'arrive-v10', OLD_KEY = 'arrive-v8';
   // 一條需要。舊存檔（2026-12-18 以前）：原本的公告變成勾著「做到了就拿掉」的需要，上次確認是掛上去那天；原本的長期需要不勾；可以給、期限丟掉；接在需要下面的線，線上那樣東西原本記在可以給的第一樣
   function cleanNotice(n) {
     obj(n, '需要'); var pinned = !!n.pinned, owner = str(n.owner, 11, '需要'), at = num(n.atUs, '需要');
@@ -4056,7 +4058,7 @@ var CORE = (function () {
         var o = { id: pid, name: pn, kind: p.kind, to: str(p.to || '', 60, '給誰用').trim(), need: need, own: Math.min(own, need), rid: p.rid ? ident(p.rid, '資源') : null, source: p.source ? ident(p.source, '來源') : null, post: p.post === undefined ? !!p.nid : !!p.post, nid: p.nid ? ident(p.nid, '需要') : null };
         if (p.full && o.post && !o.nid) o.full = true;   // 掛滿了在等：提醒過了
         if (p.where != null && typeof p.where === 'string' && /^[\w-]{1,60}$/.test(p.where)) o.where = p.where;
-        if (p.took) o.took = cleanCount(p.took, '「' + pn + '」從資源表拿了幾份', 0);   // 從資源表拿出來給這一件的份數（拿出來就不在可換的裡面）
+        if (p.took) o.took = cleanCount(p.took, '「' + pn + '」從資源表拿了幾份', 0);   // 備妥的裡面，從資源表或還沒登記的成品拿的份數（拿出來就不能再換、再用）
         return o;
       });
       if (!parts.length) bad('至少寫一件組件');
@@ -4128,8 +4130,12 @@ var CORE = (function () {
   // 做出來的成品一次是 1 份。還沒登記進資源表的，從別的目標「自己備妥」選它（source、沒有資源編號）就先保留；
   // 登記以後那一份在資源表上，從資源表那一樣扣（rid），不扣兩次。用掉幾份＝刪掉的做好目標用掉的（out）＋還在的目標保留的
   var GOAL_MAKES = 1;
-  function sourceUsers(state, gid, skip) { return goalsOf(state).filter(function (z) { return z !== skip; }).reduce(function (o, z) { z.parts.forEach(function (p) { if (p.source === gid && !p.rid && p.own) o.push({ g: z, p: p }); }); return o; }, []); }
-  function goalUse(state, src, skip) { return (src.out || 0) + sourceUsers(state, src.id, skip).reduce(function (n, x) { return n + x.p.own; }, 0) + (src.rid ? GOAL_MAKES : 0); }
+  // 自己備妥的 own 份裡，took 份是從資源表（rid）或還沒登記的成品（source）拿的，其他是自己另外準備的。
+  // 沒記 took 的舊紀錄：一件最多從一份成品拿 1 份（成品一次就是 1 份），同一份成品用在好幾件的照樣數得出來
+  function tookFrom(p) { return p.source && !p.rid && p.own ? Math.min(p.own, p.took || GOAL_MAKES) : 0; }
+  function partFrom(p) { var made = tookFrom(p), stock = p.rid ? Math.min(p.own, p.took || 0) : 0; return { made: made, stock: stock, self: p.own - made - stock }; }
+  function sourceUsers(state, gid, skip) { return goalsOf(state).filter(function (z) { return z !== skip; }).reduce(function (o, z) { z.parts.forEach(function (p) { if (p.source === gid && tookFrom(p)) o.push({ g: z, p: p }); }); return o; }, []); }
+  function goalUse(state, src, skip) { return (src.out || 0) + sourceUsers(state, src.id, skip).reduce(function (n, x) { return n + tookFrom(x.p); }, 0) + (src.rid ? GOAL_MAKES : 0); }
   // 圖上要提醒核對的：以前的紀錄裡同一份成品被用超過做出來的份數（不自動刪、不補造庫存）
   function goalOverused(state, g) { if (!g || !g.done) return null; var n = goalUse(state, g); return n > GOAL_MAKES ? { used: n, makes: GOAL_MAKES, by: sourceUsers(state, g.id).map(function (x) { return x.g.name; }), registered: !!g.rid } : null; }
   // 存一個目標（新的、改的）。f：{ id, name, share, base, parts:[{ id, name, kind, to, need, own, rid, source, post }], fromNotice（把公告欄上的一條需要變成第一件） }
@@ -4148,9 +4154,16 @@ var CORE = (function () {
       x.where = w[0].id;
     });
     if (g.base && !all.some(function (x) { return x.id === g.base && sameName(x.name, g.name); })) g.base = null;
+    var kept = {};
     g.parts.forEach(function (p) {
       if (p.source) { var src = goalsOf(state).find(function (x) { return x.id === p.source && x.role === role && x.done; }); if (!src) p.source = null; }
-      if (p.rid) { var r = all.find(function (x) { return x.id === p.rid; }); if (r && r.kind === 'info') bad('「' + r.name + '」是以前寫的訊息，不能當組件'); if (!r || !sameName(r.name, p.name)) p.rid = null; }
+      if (p.rid) { var r = all.find(function (x) { return x.id === p.rid; }); if (r && r.kind === 'info') bad('「' + r.name + '」是以前寫的訊息，不能當組件'); 
+        if (!r || !sameName(r.name, p.name)) {
+          var z = prev && prev.parts.find(function (x) { return x.id === p.id; }), same = z && z.rid === p.rid && sameName(z.name, p.name);
+          if (same && z.took) kept[p.id] = true;   // 資源表那一樣後來改名或下架：拿出來的那幾份還在這一件裡，不放回去，也不再多拿
+          else { p.rid = null; if (same && z.source === p.source) p.source = null; }
+        }
+      }
       if (!p.own) { p.rid = null; p.source = null; }
       var used = allocated(state, p.id, atUs).filter(function (x) { return x.ok; }).length; if (used > p.need) bad('「' + p.name + '」已經確認用了 ' + used + ' 份，要的份數不能比這個少');
       p.own = Math.min(p.own, p.need - used);
@@ -4174,20 +4187,25 @@ var CORE = (function () {
       off = gone.concat(g.parts.filter(function (p) { return p.nid && (!p.post || !partStat(state, g, p, atUs).find && !inActiveCircle(state, p.nid)); })).filter(function (p) { return noticeOf(state, p.nid); }).length, room = needRoom(state, role) + off;
     if (add > room) bad('公告欄還能掛 ' + room + ' 條，這次勾了 ' + add + ' 件要刊登，先勾 ' + room + ' 件');
     // 自己備妥的是資源表上的哪一樣：從可換的份數拿出來給這一件（同一份只算一次，拿出來就不能再換給別人、也不能再給別的目標）；
-    // 份數改少、拿掉這一件，拿出來的放回去。以前存的沒有拿出來過（took 沒記），改多才拿多的那幾份
-    var moves = [], net = {}, mv = function (rid, d, p) { if (!rid || !d) return; moves.push({ rid: rid, d: d }); net[rid] = (net[rid] || 0) + d; };
+    // 份數改多，多的從同一個來源拿；改少，先減自己另外準備的，再把拿出來的放回去；拿掉這一件、換來源，拿出來的全部放回去。
+    // 以前存的沒有拿出來過（took 沒記），改多才拿多的那幾份。還沒登記的成品（source）用同一個算法記 took，只是不動資源表
+    var moves = [], net = {}, srcs = {}, mv = function (rid, d) { if (!rid || !d) return; moves.push({ rid: rid, d: d }); net[rid] = (net[rid] || 0) + d; };
     g.parts.forEach(function (p) {
-      var z = prev && prev.parts.find(function (x) { return x.id === p.id; }), oldRid = z ? z.rid : null, took = z && z.took || 0, nr = p.rid || null, own = nr ? p.own : 0;
-      if (nr === oldRid) { var d = own - (z ? z.own : 0); if (d > 0) { mv(nr, -d); took += d; } else if (d < 0) { var b = Math.min(took, -d); mv(nr, b); took -= b; } }
-      else { mv(oldRid, took); took = 0; if (nr) { mv(nr, -own); took = own; } }
+      var z = prev && prev.parts.find(function (x) { return x.id === p.id; }), oldRid = z ? z.rid : null, nr = p.rid || null, src = nr ? null : p.source || null, oldSrc = z && !z.rid ? z.source : null;
+      var same = z && (nr || src) && nr === (oldRid || null) && src === (oldSrc || null), was = !z ? 0 : z.rid ? z.took || 0 : tookFrom(z), more = same ? p.own - z.own : 0, took;
+      if (!nr && !src) took = 0; else if (!same) took = p.own; else took = more > 0 ? was + (kept[p.id] ? 0 : more) : Math.min(was, p.own);
+      if (same) mv(nr, was - took); else { mv(oldRid, was); mv(nr, -took); }
+      if (src) srcs[src] = (srcs[src] || 0) + took;
       if (took) p.took = took; else delete p.took;
     });
     cut.forEach(function (z) { mv(z.rid, z.took || 0); });
-    var srcs = {}; g.parts.forEach(function (p) { if (p.source && !p.rid && p.own) srcs[p.source] = (srcs[p.source] || 0) + p.own; });
     Object.keys(srcs).forEach(function (sid) {
-      var src = goalsOf(state).find(function (z) { return z.id === sid; }), was = prev ? prev.parts.filter(function (p) { return p.source === sid && !p.rid; }).reduce(function (n, p) { return n + p.own; }, 0) : 0;
+      var src = goalsOf(state).find(function (z) { return z.id === sid; }), was = prev ? prev.parts.filter(function (p) { return p.source === sid; }).reduce(function (n, p) { return n + tookFrom(p); }, 0) : 0;
       if (!src || srcs[sid] <= was) return;   // 沒有多用就不擋（以前的紀錄照舊）
-      if (goalUse(state, src, prev) + srcs[sid] > GOAL_MAKES) { var who = sourceUsers(state, sid, prev).map(function (x) { return '「' + x.g.name + '」'; }); bad('「' + src.name + '」做出來 ' + GOAL_MAKES + ' 份，' + (who.length ? '已經用在' + who.join('、') : src.rid ? '已經加進資源表，從資源表那一樣選' : '這個目標裡選了不只一次') + '，不能再用'); }
+      if (goalUse(state, src, prev) + srcs[sid] <= GOAL_MAKES) return;
+      var who = sourceUsers(state, sid, prev).map(function (x) { return '「' + x.g.name + '」'; }), makes = '「' + src.name + '」做出來 ' + GOAL_MAKES + ' 份，';
+      if (!who.length && !src.rid && !src.out && g.parts.filter(function (p) { return p.source === sid; }).length === 1) bad(makes + '這一件填了從它拿 ' + srcs[sid] + ' 份。先填 ' + GOAL_MAKES + ' 份存好；另外自己準備的，再按「我自己有」加上去');
+      bad(makes + (who.length ? '已經用在' + who.join('、') : src.rid ? '已經加進資源表，從資源表那一樣選' : src.out ? '已經用在刪掉的目標' : '這個目標裡選了不只一次') + '，不能再用');
     });
     Object.keys(net).forEach(function (rid) { var st = stockOf(c, rid); if (st.avail + net[rid] < 0) { var x = all.find(function (y) { return y.id === rid; }); bad('資源表上的「' + (x ? x.name : rid) + '」現在只剩 ' + st.avail + ' 份可以用（已經用在別的目標、或答應給人的不算），「我有幾份」改少一點'); } });
     if (n) n.once = true;
@@ -4205,7 +4223,7 @@ var CORE = (function () {
     g.parts.forEach(function (p) { if (partBusy(state, p)) bad('「' + p.name + '」還有人在換，等換完或取消再刪'); });
     // 做好的：材料已經用掉了，圖刪了也不會變回可以用的；還沒做好的：給這個目標的全部放開
     var c = charOf(state, g.role);   // 做好了才刪：用掉的成品記在來源那裡（out），不會變回可以用
-    g.parts.forEach(function (p) { dropPartNotice(state, p, '目標刪掉了'); if (g.done) { useUp(state, p.id); var src = p.source && !p.rid && p.own && goalsOf(state).find(function (z) { return z.id === p.source; }); if (src) src.out = (src.out || 0) + p.own; } else { freeAlloc(state, p.id); if (c && p.rid && p.took) stockOf(c.char, p.rid).avail += p.took; } });   // 還沒做好：從資源表拿出來的放回去；做好了就是用掉了
+    g.parts.forEach(function (p) { dropPartNotice(state, p, '目標刪掉了'); if (g.done) { useUp(state, p.id); var n = tookFrom(p), src = n && goalsOf(state).find(function (z) { return z.id === p.source; }); if (src) src.out = (src.out || 0) + n; } else { freeAlloc(state, p.id); if (c && p.rid && p.took) stockOf(c.char, p.rid).avail += p.took; } });   // 還沒做好：從資源表拿出來的放回去；做好了就是用掉了
     state.goals = goalsOf(state).filter(function (x) { return x !== g; });
   }
   // 收到的（成交了、同一個角色、不是訊息）還沒確認用在哪裡的：給畫面問「你拿到了雞蛋，要用在哪裡？」和「確認已有」的框
@@ -4230,6 +4248,7 @@ var CORE = (function () {
     if (g.done || s.have) bad('這一件已經齊了'); if (own < 0 || (!own && !ids.length)) bad('選哪幾份用在這裡');
     var free = freeHolds(state, role, atUs), xs = ids.map(function (id) { var x = free.find(function (y) { return y.h.id === id; }); if (!x) bad('這一份已經用在別的地方了'); if (!x.got) bad('「' + x.h.name + '」還沒兌現，拿到了再確認'); return x; });
     if (s.ready + own + xs.length > p.need) bad('只缺 ' + (p.need - s.ready) + ' 份，選了 ' + (own + xs.length) + ' 份');
+    if (tookFrom(p)) p.took = tookFrom(p);   // 再加上去的是自己另外準備的，不算從那份成品拿的
     p.own += own; xs.forEach(function (x) { al[x.h.id] = { p: p.id, ok: true }; });
     syncGoals(state, atUs); return partStat(state, g, p, atUs);
   }
@@ -4273,7 +4292,7 @@ var CORE = (function () {
     abbrev: abbrev, expand: expand, digitsAfter: digitsAfter, Decoder: Decoder, route: route,
     FUNCS: FUNCS, cleanNotice: cleanNotice, SHAPES: SHAPES, LOOKS: LOOKS, look: look, radiusOf: radiusOf, VIS: VIS, allObjects: allObjects, findObject: findObject, cleanWorld: cleanWorld, cleanRole: cleanRole, tryClean: tryClean,
     fmtUs: fmtUs, nowUs: nowUs, untilText: untilText, deleteSlot: deleteSlot, VIS_LEVELS: VIS_LEVELS, PALETTE: PALETTE, BLOCKS: BLOCKS, SIGN_MAX: SIGN_MAX, PLOT_MIN: PLOT_MIN, PLOT_MAX: PLOT_MAX, TEMPLATES: TEMPLATES, CAL_DIRS: CAL_DIRS, CAL_START: CAL_START, CAL_Z: CAL_Z, plotOf: plotOf, plotAt: plotAt, cleanBlocks: cleanBlocks, template: template, calSpot: calSpot, calMonth: calMonth, monthIndex: monthIndex, monthFirstDay: monthFirstDay, nextCalPos: nextCalPos, growCalendars: growCalendars, setCalDir: setCalDir, ackCalRemoved: ackCalRemoved, moveDoor: moveDoor, doorOf: doorOf, doorFront: doorFront, doorCells: doorCells, doorFrontCells: doorFrontCells, calCells: calCells, calFrontCells: calFrontCells, reserved: reserved, codec: codec,
-    cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, setContact: setContact, postNotice: postNotice, removeNotice: removeNotice, canBook: canBook, search: search, KEY: KEY, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY, DAILY_LIMIT: DAILY_LIMIT, parseCount: parseCount, shortTime: shortTime,
+    cleanHouse: cleanHouse, houseOf: houseOf, compress: compress, decompress: decompress, encodeSave: encodeSave, decodeSave: decodeSave, setHouse: setHouse, addBlock: addBlock, removeBlock: removeBlock, rotateBlock: rotateBlock, setBlocks: setBlocks, applyTemplate: applyTemplate, isNeighbor: isNeighbor, entriesOf: entriesOf, setVis: setVis, viewHouse: viewHouse, viewEmptyPlot: viewEmptyPlot, dayDetail: dayDetail, ageOf: ageOf, bornOf: bornOf, buildEntries: buildEntries, io: io, LIMITS: LIMITS, setContact: setContact, postNotice: postNotice, removeNotice: removeNotice, canBook: canBook, search: search, KEY: KEY, TRIAL: TRIAL, OLD_KEY: OLD_KEY, togetherMissing: togetherMissing, togetherStatus: togetherStatus, selectedPairs: selectedPairs, BLANK: BLANK, dayOf: dayOf, dayNum: dayNum, dayLabel: dayLabel, DAY_US: DAY_US, newId: newId, DEFAULT_DAILY: DEFAULT_DAILY, DAILY_LIMIT: DAILY_LIMIT, parseCount: parseCount, shortTime: shortTime,
     version: version, pending: pending, tomorrow: tomorrow, tomorrowOf: tomorrowOf, dropPending: dropPending, resourceOf: resourceOf, resourceName: resourceName, setDailyMax: setDailyMax, setCond: setCond, condOn: condOn, setRules: setRules, setProblem: setProblem, addResource: addResource, setResource: setResource, removeResource: removeResource, cleanRules: cleanRules, cleanRes: cleanRes,
     dailyMax: dailyMax, givenToday: givenToday, remainingToday: remainingToday, stockOf: stockOf, restock: restock, availTotal: availTotal,
     ecoText: ecoText, pactOpen: pactOpen, setShow: setShow, showOn: showOn, gateOn: gateOn, passedGate: passedGate, canSee: canSee, findable: findable, applyGate: applyGate, answerGate: answerGate, codePassesFor: codePassesFor, seeCodePasses: seeCodePasses, setPage: setPage, pageView: pageView, pageOf: pageOf, pageMode: pageMode, cleanPage: cleanPage, DEMO_PAGE: DEMO_PAGE, PAGE_BLOCKS: PAGE_BLOCKS, PAGE_IMGS: PAGE_IMGS, PAGE_TEXT: PAGE_TEXT, PAGE_HEAD: PAGE_HEAD, PAGE_Q: PAGE_Q, PAGE_THEMES: PAGE_THEMES, WRITE_MAX: WRITE_MAX, IMG_MAX: IMG_MAX, setEmode: setEmode, emodeOn: emodeOn, CITIES: CITIES, DIST_MAX: DIST_MAX, cleanArea: cleanArea, areaText: areaText, itemArea: itemArea, setArea: setArea, areaIn: areaIn, GENDERS: GENDERS, setProfile: setProfile, setAvatar: setAvatar, AVATAR_MAX: AVATAR_MAX, cleanImg: cleanImg, deck: deck, cardOf: cardOf, needCardOf: needCardOf, MAKE_MAX: MAKE_MAX, flipCard: flipCard, tearCard: tearCard, dropCard: dropCard, bookOf: bookOf, BOOK_MAX: BOOK_MAX, gateRequestsFor: gateRequestsFor, gateRequested: gateRequested, gateList: gateList, seeState: seeState,
@@ -4282,7 +4301,7 @@ var CORE = (function () {
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, dockCount: dockCount, countsDock: countsDock, gaveNothing: gaveNothing,
     addSlot: addSlot, slotOf: slotOf, participants: participants, slotRoleId: slotRoleId, slotChar: slotChar, book: book, cancelBooking: cancelBooking, setWants: setWants, wantsOf: wantsOf, wantsValid: wantsValid, wantsGone: wantsGone, goneText: goneText, wantCount: wantCount, pairCounts: pairCounts, cancelNotices: cancelNotices, ackCancel: ackCancel, contactVisible: contactVisible,
     DOCK_WINDOW_US: DOCK_WINDOW_US, judge: judge, expire: expire, myBookings: myBookings, settleDirection: settleDirection,
-    LEFT_UNITS: LEFT_UNITS, LEFT_HOW: LEFT_HOW, LEFT_ITEMS: LEFT_ITEMS, LEFT_TEXT: LEFT_TEXT, LEFT_NOTE: LEFT_NOTE, fmtQty: fmtQty, leftSides: leftSides, leftReady: leftReady, leftSame: leftSame, leftOffer: leftOffer, leftView: leftView, leftPendOk: leftPendOk, leftPendNo: leftPendNo, leftBackOk: leftBackOk, leftSig: leftSig, LEFT_QTY: LEFT_QTY, LEFT_FATES: LEFT_FATES, leftActual: leftActual, leftSupply: leftSupply, leftReceive: leftReceive, leftFate: leftFate, leftUnfate: leftUnfate, leftExtra: leftExtra, leftAsk: leftAsk, leftAgree: leftAgree, leftDrop: leftDrop, leftBackChoices: leftBackChoices, leftTodos: leftTodos, leftOfGoal: leftOfGoal, goalFlow: goalFlow, goalOverused: goalOverused, goalUse: goalUse,
+    LEFT_UNITS: LEFT_UNITS, LEFT_HOW: LEFT_HOW, LEFT_ITEMS: LEFT_ITEMS, LEFT_TEXT: LEFT_TEXT, LEFT_NOTE: LEFT_NOTE, fmtQty: fmtQty, leftSides: leftSides, leftReady: leftReady, leftSame: leftSame, leftOffer: leftOffer, leftView: leftView, leftPendOk: leftPendOk, leftPendNo: leftPendNo, leftBackOk: leftBackOk, leftSig: leftSig, LEFT_QTY: LEFT_QTY, LEFT_FATES: LEFT_FATES, leftActual: leftActual, leftSupply: leftSupply, leftReceive: leftReceive, leftFate: leftFate, leftUnfate: leftUnfate, leftExtra: leftExtra, leftAsk: leftAsk, leftAgree: leftAgree, leftDrop: leftDrop, leftBackChoices: leftBackChoices, leftTodos: leftTodos, leftOfGoal: leftOfGoal, goalFlow: goalFlow, goalOverused: goalOverused, partFrom: partFrom, goalUse: goalUse,
     sendOffer: sendOffer, reviseOffer: reviseOffer, withdrawOffer: withdrawOffer, declineOffer: declineOffer, acceptOffer: acceptOffer, expireOffers: expireOffers, offersOf: offersOf, offersFor: offersFor, offerAt: offerAt, offerNotes: offerNotes, ackOfferNote: ackOfferNote, demoAgree: demoAgree, cancelPair: cancelPair, selfTrade: selfTrade, okGreet: okGreet, noGreet: noGreet, agreePair: agreePair, pairHas: pairHas, pairKey: pairKey, circleOfSlot: circleOfSlot, migrateOffers: migrateOffers, checkOffer: checkOffer, tickIds: tickIds, OFFER_MIN_US: OFFER_MIN_US, DEMO_PEOPLE: DEMO_PEOPLE, DEMO_OK_US: DEMO_OK_US,
     itemsText: itemsText, holdStatus: holdStatus, expireHolds: expireHolds, holdsOf: holdsOf, heldCount: heldCount, holdings: holdings, redeem: redeem, setHoldProblem: setHoldProblem, holdProblemFor: holdProblemFor, PROBLEM_NOTE_MAX: PROBLEM_NOTE_MAX,
     VILLAGE_CELL: VILLAGE_CELL, villagesOf: villagesOf, villageOf: villageOf, neighborsOf: neighborsOf, freeSpots: freeSpots, suggestedSpot: suggestedSpot, spotProblem: spotProblem, inviteNeighbor: inviteNeighbor, applyVillage: applyVillage, approveVillage: approveVillage, rejectVillage: rejectVillage, joinVillage: joinVillage, moveHouse: moveHouse, leaveVillage: leaveVillage, askLeave: askLeave, villageInfo: villageInfo, myInvites: myInvites, viewVillage: viewVillage, cleanVillages: cleanVillages, connected: connected,

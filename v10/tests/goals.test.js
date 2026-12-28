@@ -357,4 +357,29 @@ ok('第二輪 1：做出來還沒登記的滷蛋只能用一次：同一個框�
   store[C.KEY] = C.encodeSave(JSON.stringify(Object.assign({}, j, { v: 10, model: 5 }))); var s3 = C.load(), ov = C.goalOverused(s3, s3.goals.find(function (g) { return g.id === e5.id; }));
   assert.deepStrictEqual([ov.used, ov.by.sort().join('、'), s3.goals.length], [2, '便當七、便當十', j.goals.length], '以前重複用的：照原樣留著、標出來核對');
 });
+ok('第三輪：成品拿 1 份、另外自備 1 份，分開算；做好、刪圖、重開都只扣成品 1 份；資源表那一樣也一樣算', function () {
+  var s = world([[A, '甲', [thing('r', '白米', 2)]]]), at = T0;
+  var egg = function () { var g = C.saveGoal(s, R(A), { name: '滷蛋', parts: [{ name: '蛋', kind: '物質件', need: 1, own: 1 }] }, at); C.produceGoal(s, R(A), g.id, at); return g; };
+  var P = function (o) { return Object.assign({ name: '滷蛋', kind: '物質件', need: 2, own: 1 }, o); }, from = function (g) { var f = C.partFrom(g.parts[0]); return [g.parts[0].own, f.made, f.stock, f.self]; };
+  var e = egg(), g = C.saveGoal(s, R(A), { name: '雙蛋便當', parts: [P({ source: e.id })] }, at), pid = g.parts[0].id;
+  C.confirmPart(s, R(A), g.id, pid, { own: 1 }, at); assert.deepStrictEqual([from(g), C.goalUse(s, e)], [[2, 1, 0, 1], 1], '備妥 2 份，成品只出 1 份');
+  g = C.saveGoal(s, R(A), { id: g.id, name: '雙蛋便當', parts: [P({ id: pid, own: 2, source: e.id })] }, at); assert.deepStrictEqual(from(g), [2, 1, 0, 1], '沒改就再存一次，帳不變');
+  g = C.saveGoal(s, R(A), { id: g.id, name: '雙蛋便當', parts: [P({ id: pid, own: 1, source: e.id })] }, at); assert.deepStrictEqual([from(g), C.goalUse(s, e)], [[1, 1, 0, 0], 1], '改少先減自己準備的，成品還保留著');
+  throws(function () { C.saveGoal(s, R(A), { id: g.id, name: '雙蛋便當', parts: [P({ id: pid, own: 2, source: e.id })] }, at); }, /做出來 1 份，這一件填了從它拿 2 份。.*再按「我自己有」/);
+  g = C.saveGoal(s, R(A), { id: g.id, name: '雙蛋便當', parts: [P({ id: pid, own: 0 })] }, at); assert.strictEqual(C.goalUse(s, e), 0, '不用了就放開');
+  g = C.saveGoal(s, R(A), { id: g.id, name: '雙蛋便當', parts: [P({ id: pid, source: e.id })] }, at); C.confirmPart(s, R(A), g.id, pid, { own: 1 }, at); C.produceGoal(s, R(A), g.id, at);
+  var s2 = C.readCopy(C.encodeSave(JSON.stringify(s))), e2 = s2.goals.find(function (x) { return x.id === e.id; }); assert.deepStrictEqual([C.goalUse(s2, e2), C.goalOverused(s2, e2)], [1, null], '重開不誤報重複用');
+  C.removeGoal(s2, R(A), g.id); assert.deepStrictEqual([e2.out, C.goalUse(s2, e2)], [1, 1], '刪圖只結算成品那 1 份'); throws(function () { C.registerGoal(s2, R(A), e.id, { kind: 'thing' }, at); }, /不能再加進資源表/);
+  // 上一版存的：沒記從成品拿幾份，備妥 2 份只算從成品拿 1 份；同一份成品真的用在兩個目標，照樣提醒
+  var j = JSON.parse(JSON.stringify(s)), old = j.goals.find(function (x) { return x.id === g.id; }); delete old.parts[0].took; var s3 = C.readCopy(JSON.stringify(j)), e3 = s3.goals.find(function (x) { return x.id === e.id; }); assert.strictEqual(C.goalOverused(s3, e3), null);
+  var dup = JSON.parse(JSON.stringify(old)); dup.id = 'gdup'; dup.name = '便當二'; dup.parts[0].id = 'pdup'; j.goals.push(dup); s3 = C.readCopy(JSON.stringify(j)); e3 = s3.goals.find(function (x) { return x.id === e.id; }); assert.strictEqual(C.goalOverused(s3, e3).used, 2, '真的重複用的還是提醒');
+  // 資源表那一樣：拿 1 份、自備 1 份
+  var rice = function (o) { return Object.assign({ name: '白米', kind: '物質件', need: 3, own: 1, rid: 'r' }, o); }, h = C.saveGoal(s, R(A), { name: '粥', parts: [rice()] }, at), q = h.parts[0].id, save = function (o) { h = C.saveGoal(s, R(A), { id: h.id, name: '粥', parts: [rice(Object.assign({ id: q }, o))] }, at); return [from(h), avail(s, A, 'r')]; };
+  C.confirmPart(s, R(A), h.id, q, { own: 1 }, at); assert.deepStrictEqual([from(h), avail(s, A, 'r')], [[2, 0, 1, 1], 1], '自備的不扣資源表');
+  assert.deepStrictEqual(save({ own: 2 }), [[2, 0, 1, 1], 1]); assert.deepStrictEqual(save({ own: 1 }), [[1, 0, 1, 0], 1], '先減自備的，不多退'); assert.deepStrictEqual(save({ own: 2 }), [[2, 0, 2, 0], 0]);
+  throws(function () { save({ own: 3 }); }, /只剩 0 份/); C.confirmPart(s, R(A), h.id, q, { own: 1 }, at); C.removeGoal(s, R(A), h.id); assert.strictEqual(avail(s, A, 'r'), 2, '刪掉還沒做的：只退拿出來的 2 份');
+  // 資源表那一樣後來改名：再存目標不會把用掉的放回去
+  h = C.saveGoal(s, R(A), { name: '飯', parts: [rice()] }, at); C.version(s.roles[0].characters ? s.roles[0].characters[0] : C.firstChar(s.roles[0]), at).resources.find(function (x) { return x.id === 'r'; }).name = '糙米';
+  h = C.saveGoal(s, R(A), { id: h.id, name: '飯二', parts: [rice({ id: h.parts[0].id })] }, at); assert.deepStrictEqual([from(h), avail(s, A, 'r')], [[1, 0, 1, 0], 1], '改名以後再存，不多退'); C.removeGoal(s, R(A), h.id); assert.strictEqual(avail(s, A, 'r'), 2);
+});
 console.log('goals.test.js ' + (nf ? '沒過 ' + nf + ' 項，過 ' : 'ok（') + n + ' 項' + (nf ? '' : '）'));

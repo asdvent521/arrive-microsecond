@@ -165,6 +165,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
  let newRows=0;   // 還沒存的列給一個固定的暫時 key，在哪裡做認這個，不認名字
  function append(p){
    const row=document.createElement('div');row.info={...p};row.key=p.id||'new'+(++newRows);row.className='part-row';const st=stat.get(p.id),used=st?st.ready-st.p.own:0,came=st?used+st.way:0;
+   const from=st?C.partFrom(p):{},mix=from.self&&(from.made||from.stock);   // 一部分從成品或資源表拿、一部分自己準備的，寫清楚
    const idx=sources.findIndex(x=>p.source?x.source===p.source:p.rid&&x.rid===p.rid&&!x.source);
    row.innerHTML=`<div class="a-row"><b></b>${sources.length?'<select aria-label="從資源表帶入" class="pSource">'+o('','從資源表帶入','')+sources.map((x,i)=>o(''+i,x.label,''+idx)).join('')+'</select>':''}${btn('delrow','','bin','square','','拿掉這一件')}</div>
     <div class="a-fields three"><label>要什麼<input class="pName" maxlength="60" value="${E(p.name||'')}" placeholder="例如：白米"></label>
@@ -173,7 +174,7 @@ function editor(g,initial='',part='',seed=null,previous=null){
     <div class="a-fields"><label>給誰用（人或工具）<input class="pTo" maxlength="60" list="aNames" value="${E(p.to||'')}" placeholder="不寫就是給目標用"></label>
     <label>作用<select class="pKind">${options(USES,p.kind||'物質件')}</select></label></div>
     <div class="a-fields pWhereBox"><label>在哪裡做（選填）<select class="pWhere" data-was="${E(p.where||'')}"></select></label></div>
-    ${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
+    ${mix?`<p class="a-note">我有的 ${p.own} 份：${from.made?'從做出來的成品拿 '+from.made:'從資源表拿 '+from.stock} 份，自己另外準備 ${from.self} 份。改少先減自己準備的。</p>`:''}${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
    const q=k=>rowOf(row,k);
    if(q('Source'))q('Source').onchange=()=>{
      const x=sources[q('Source').value];row.info.rid=x?.rid;row.info.source=x?.source;
@@ -274,11 +275,12 @@ async function saveFile(name,text){
  try{await saver.save({filename:name,data:text});toast('匯出了')}
  catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='rate_limited')return toast('上一個還沒存完，等一下再按');return copySave(text,'這裡不能存成檔案。')}
 }
+const TRIAL_NOTE='這是試用版，存檔放在自己的位置，不會讀也不會改正式版的存檔。';
 function storage(){
  if(A.mode())throw Error('示範和練習不存檔');
  const key=C.KEY,prev=key+'-previous',before=key+'-before-import';
  const raw=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
- const d=dialog('存檔',note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}${!C.io.saveError&&C.io.loadIssue.detail?`<small>${E('讀到的錯誤：'+C.io.loadIssue.detail)}</small>`:''}</p>`:'')+
+ const d=dialog(C.TRIAL?'存檔（試用版）':'存檔',(C.TRIAL?note(TRIAL_NOTE):'')+note('資料只存在這個瀏覽器。換手機、清掉瀏覽器資料以前，先匯出一份。')+(C.io.saveError||C.io.loadIssue?`<p class="a-note warn">${E(C.io.saveError||C.io.loadIssue.message)}${!C.io.saveError&&C.io.loadIssue.detail?`<small>${E('讀到的錯誤：'+C.io.loadIssue.detail)}</small>`:''}</p>`:'')+
  `<div class="a-suite">${A.isBlank()&&C.io.loadIssue?'':btn('export','匯出現在的資料','save','solid')+btn('copy','複製成文字','copy','line')}<label class="ab line pickfile">${I('file')}匯入存檔（v9、v10）<input type="file" accept=".json,.txt" id="aFile"></label>${btn('paste','貼上存檔文字','edit','line')}${raw(before)?btn('undoImport','拿回匯入以前的那一份','time','line'):''}${raw(prev)?btn('previous','拿回上一次存的','time','line'):''}${raw('arrive-v9')?btn('legacy','重新從舊版（v9）帶過來','back','line'):''}${raw(key)&&C.io.loadIssue?btn('raw','匯出讀不出來的原檔','file','line'):''}</div>`+note('匯入的是存檔，不是網頁檔。匯入以前，現在這一份會先備份起來。舊版的那一份只讀不改。'));
  function ask(data){
    const copy=C.readCopy(data),now=raw(key);
@@ -290,7 +292,7 @@ function storage(){
  }
  $('aFile').onchange=async e=>{try{if(e.target.files[0])ask(await e.target.files[0].text())}catch(x){error(x.message)}};
  d.onAct=a=>{
-  if(a==='export'){saveFile('到達那微秒_v10_'+C.dayLabel(C.dayNum(T()))+'.json',JSON.stringify(S()));return true}
+  if(a==='export'){saveFile('到達那微秒_v10_'+(C.TRIAL?'試用版_':'')+C.dayLabel(C.dayNum(T()))+'.json',JSON.stringify(S()));return true}
   if(a==='raw'){saveFile('到達那微秒_原檔.txt',raw(key));return true}
   if(a==='copy'){copySave(JSON.stringify(S()));return true}
   if(a==='paste'){dialog('貼上存檔文字',note('把以前複製起來的那一段字整段貼進來。換成它以前會先給你看裡面是誰。')+'<textarea id="aPaste" rows="5" aria-label="存檔文字"></textarea>','看看裡面',()=>{const t=$('aPaste').value.trim();if(!t)throw Error('還沒貼上');ask(t)});return true}
@@ -381,7 +383,7 @@ function heading(isShort){
  const utils=`<div class="a-utils">${btn('search','','find','square','','序號或密鑰')}${demo()?'':btn('storage','','save','square','','存檔')}${btn('help','','info','square','','說明')}</div>`;
  const nav=NAV.map(([id,k,ic])=>btn('sheet',k,ic,'nav',id)).join('');
  const needs=btn('sheet','看需要','find','solid needs','cards');
- return `<header class="a-header"><div class="a-nav ${isShort?'short':''}"><button type="button" class="a-logo" data-ga="home" aria-label="我的資源圖"><span>${I('logo',isShort?20:25)}</span>${isShort?'':'到達那微秒'}</button><nav>${nav}</nav>${isShort&&mapData?tabsHtml()+(own?needs:''):''}${utils}</div></header>${bars.join('')}`;
+ return `<header class="a-header"><div class="a-nav ${isShort?'short':''}"><button type="button" class="a-logo" data-ga="home" aria-label="我的資源圖"><span>${I('logo',isShort?20:25)}</span>${isShort?'':'到達那微秒'}</button>${C.TRIAL?'<b class="a-trial">試用版</b>':''}<nav>${nav}</nav>${isShort&&mapData?tabsHtml()+(own?needs:''):''}${utils}</div></header>${bars.join('')}`;
 }
 // 還沒指定用在哪裡的，對得上還缺的那一件才問：到手了、名字對得上；或照那條缺件找來、給的是別的東西（一成交就問，公告照找，免得又換來一份）
 const askKey=x=>x.h.id+(x.got?'':'-way');   // 還沒拿到時說「先不用」的，拿到了再問一次
@@ -542,7 +544,7 @@ function actions(n){
    const used=v.done&&C.goalUse(S(),v.g)>=1;   // 做出來的 1 份用掉了（或已經在資源表上）：不再給登記；在資源表上的從那裡拿
    if(v.done&&!v.g.rid&&!used)x+=btn('register','加入資源表','add','solid');
    if(v.done&&(v.g.rid||!used))x+=btn('reuse','用在新的目標','nodes','line');
-   else x+=btn('edit','改目標','edit','line');
+   if(!v.done)x+=btn('edit','改目標','edit','line');
    x+=btn('delete','','bin','square','','刪掉這個目標');
  }else if(n.need1){
    if(n.need1.once&&!n.need1.parent&&n.name.length<=60)x+=btn('convert','寫成目標的一件','nodes','solid');
@@ -563,7 +565,8 @@ function records(n,all=false){
 }
 // 這一件是哪裡來的：自己備妥幾份、跟誰換來的哪幾份（還沒確認以前都能改給別的目標）
 function sourcesHtml(n){
- const al=S().alloc,own=n.p&&n.p.own?`<li><span>我自己備妥 ${n.p.own} 份</span></li>`:'';
+ const al=S().alloc,from=n.p?C.partFrom(n.p):{made:0,stock:0,self:0},line=t=>`<li><span>${t}</span></li>`,
+  own=(from.made?line('從做出來的'+E(quote(n.p.name))+'拿 '+from.made+' 份'):'')+(from.stock?line('從資源表拿 '+from.stock+' 份'):'')+(from.self?line('我自己備妥 '+from.self+' 份'):'');
  const got=n.holds.map(h=>{const ok=al[h.id]&&al[h.id].ok,st=ok?'用在這裡了':h.status==='redeemed'?'拿到了，還沒確認':'還沒拿到';
   return `<li><span>${E(nameOf(h.issuer))}的${E(h.name)}<small>${st}</small></span><span class="a-btns">${A.roleOf(h.issuer)?btn('other','看他的圖','','thin',h.issuer,'',` data-role="${E(h.issuerRole)}"`):''}${ok?'':btn('assignMore','改用在別的','','thin',h.id)}</span></li>`}).join('');
  return own||got?`<h3>哪裡來的</h3><ul class="a-from">${own}${got}</ul>`:'';
@@ -584,8 +587,9 @@ function detail(){
    body=`<div class="a-progress"><span>組件</span><strong>${v.count} <em>／ ${v.total} 件</em></strong></div><div class="a-track"><div style="width:${100*v.count/v.total}%"></div></div>
    <div class="a-break"><span>已有 ${v.count} 件</span><span>${v.done?'做出來了':left?'還差 '+left+' 件':'組件齊了，等'+(own?'你':'他')+'做出來'}</span></div>`;
    if(left)body+=`<div class="a-missing"><h3>還差</h3>${D.rows.filter(z=>z.status!=='已有').map(z=>`<button type="button" data-ga="select" data-id="${E(z.key)}"><span>${Pic(z.name,z.kind,30)}<b>${E(z.name)}</b></span><small>${E(z.status==='缺件'?'缺 '+z.find+' 份':z.status+(z.find?'・還找 '+z.find+' 份':''))}${I('next',14)}</small></button>`).join('')}</div>`;
-   if(own&&v.done){const ov=C.goalOverused(S(),v.g),by=S().goals.filter(z=>z.parts.some(p=>p.source===v.g.id&&!p.rid&&p.own)).map(z=>quote(z.name));
-    body+=ov?`<p class="a-note warn">以前的紀錄裡，這 ${ov.makes} 份用了 ${ov.used} 次（${ov.by.map(quote).join('、')}${ov.registered?'、資源表':''}）。請核對；這裡不會自動刪掉，也不會補庫存。</p>`:!v.g.rid&&by.length?note('這一份已經用在'+by.join('、')+'。'):!v.g.rid&&C.goalUse(S(),v.g)>=1?note('這一份已經用在刪掉的目標了。'):''}
+   if(own&&v.done){const ov=C.goalOverused(S(),v.g),to=S().goals.filter(z=>z.parts.some(p=>p.source===v.g.id&&C.partFrom(p).made)),by=to.map(z=>quote(z.name));
+    body+=ov?`<p class="a-note warn">以前的紀錄裡，這 ${ov.makes} 份用了 ${ov.used} 次（${ov.by.map(quote).join('、')}${ov.registered?'、資源表':''}）。請核對；這裡不會自動刪掉，也不會補庫存。</p>`:!v.g.rid&&by.length?note('這一份已經用在'+by.join('、')+'。'):!v.g.rid&&C.goalUse(S(),v.g)>=1?note('這一份已經用在刪掉的目標了。'):'';
+    if(to.length)body+=`<div class="a-suite">${to.map(z=>btn('goal','看'+E(quote(z.name)),'nodes','line',z.id)).join('')}</div>`}
    if(own){const full=v.rows.filter(r=>r.post==='full');body+=`<div class="a-sharing">${I(v.share?'eye':'lock',15)}${v.share?'整張組件圖公開（照角色的展示和家規）':'整張圖只有你看得到；別人只看得到目標名字和刊登的缺件'}</div>`+(full.length?note('公告欄掛滿 '+C.NEED_MAX+' 條了，'+full.map(r=>quote(r.name)).join('、')+'還沒刊登。空出來會自動掛上去。'):'')+flowHtml()}
  }else if(n.goal)body=note('他刊登了 '+v.rows.length+' 件缺件，點一件看你能不能補。');
  else if(n.part){
@@ -611,7 +615,7 @@ function render(reset=false){
  if(A.view().name!=='house')return;
  if(!A.roleOf(serial)||!getRole()){serial=M().serial;roleId=mine()?.id;}
  const isShort=short();root.classList.toggle('short',isShort);document.body.classList.toggle('wideMap',full);
- if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒</h2>${C.io.loadIssue?note('原本的資料先匯出來留著，再決定要匯入備份，還是重新開始。'):''}${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
+ if(A.isBlank()){mapData=null;root.innerHTML=heading(isShort)+`<div class="a-private">${I('logo',45)}<h2>到達那微秒${C.TRIAL?'（試用版）':''}</h2>${C.TRIAL?note(TRIAL_NOTE):''}${C.io.loadIssue?note('原本的資料先匯出來留著，再決定要匯入備份，還是重新開始。'):''}${btn('storage','存檔','save','solid')+btn('start','建立新的角色','add','line')}</div>`;return}
  if(!viewable()){
   mapData=null;const p=A.roleOf(serial);root.innerHTML=heading(isShort)+`<div class="a-private">${I('lock',36)}<h2>看不到${E(p.name)}的圖</h2>${note(C.houseClosed(S(),p,M().serial)?'他的資源圖只給鄰居看。':'照他的展示和家規開放。')}${btn('visit','看他的家規','arrow','solid',serial)}</div>`;return;
  }
@@ -619,7 +623,7 @@ function render(reset=false){
  if(reset)transform={x:0,y:0,s:1};
  const net=mode==='network';
  root.innerHTML=heading(isShort)+`<div class="a-main ${net?'net':''}">${isShort?'':topHtml()}${net?`<section class="a-net page grow" id="aNet">${SHEETS.netHtml()}</section>`:`<div class="a-layout">${surface(isShort)}<aside id="aDetail" class="a-detail">${detail()}</aside></div>`}
- <footer><span>到達那微秒 v10・單機版</span><span>${btn('info','次數怎麼算','info','textonly')}</span></footer></div>`;
+ <footer><span>到達那微秒 v10・${C.TRIAL?'試用版（存檔跟正式版分開）':'單機版'}</span><span>${btn('info','次數怎麼算','info','textonly')}</span></footer></div>`;
  if(net)SHEETS.layoutMap();else{draw();panEvents()}
  if($('graphRole'))$('graphRole').onchange=e=>{if(self())A.useChar(e.target.value);openMap(serial,e.target.value,mode)};
  if($('graphGoal'))$('graphGoal').onchange=e=>setView('goals',e.target.value);
