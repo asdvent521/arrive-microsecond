@@ -156,13 +156,14 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
      if(!v('.pName'))throw Error('每一件都要寫名字，不要的那一件按垃圾桶拿掉');
      return {id:p.id,key:row.key,name:v('.pName'),to:v('.pTo'),kind:v('.pKind'),need:v('.pNeed')||1,own:v('.pOwn')||0,rid:p.rid,source:p.source,item:p.item,step:p.step,qty:row.querySelector('.pQtyBox').hidden?'':v('.pQty'),unit:v('.pUnit'),post:row.querySelector('.pPost').checked,where:v('.pKind')==='空間件'?'':v('.pWhere')};
    });
-   const z=C.saveGoal(S(),rid,{base:$('aRepeat')?.value||null,fromNotice:previous?.id,id:g&&g.id,name:$('aGoal').value.trim(),act:$('aAct').value.trim(),parts,share:$('aShare').checked},T());
+   const z=C.saveGoal(S(),rid,{base:$('aRepeat')?.value||null,fromNotice:previous?.id,id:g&&g.id,name:$('aGoal').value.trim(),act:$('aAct').value.trim(),parts,share:$('aShare').checked,unused:[...unused]},T());
    if(parent)C.linkStep(S(),rid,parent.g,parent.p,z.id);   // 從另一個目標的缺件開出來的：那一件等這一個做好
    close();setView('goals',z.id);A.changed();
    const n=z.parts.filter(p=>p.nid).length,seen=C.showOn(S(),c,T())||C.gateOn(S(),c,T());
    if(!C.io.saveError)toast('存好了'+(n?'，刊登 '+n+' 件'+(seen?'':'；這個角色目前不展示，別人看不到'):''));
  });
  const rowOf=(row,k)=>row.querySelector('.p'+k);
+ const unused=new Set();   // 拿掉的那幾件，勾過「還沒用過」的是收到的哪幾份
  function gap(row){const st=stat.get(row.info.id);return (+rowOf(row,'Need').value||1)-(+rowOf(row,'Own').value||0)-(st?st.ready-st.p.own+st.way:0)}
  const lacking=row=>Math.max(0,gap(row));
  const spare=row=>{const st=stat.get(row.info.id);return st?Math.min(st.way,Math.max(0,-gap(row))):0};   // 份數改少，還沒確認的多出幾份：存好就放開
@@ -170,7 +171,7 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
  function append(p){
    const row=document.createElement('div');row.info={...p};row.key=p.id||'new'+(++newRows);row.className='part-row';const st=stat.get(p.id),used=st?st.ready-st.p.own:0,came=st?used+st.way:0;
    const from=st?C.partFrom(p):{},mix=from.self&&(from.made||from.stock);   // 一部分從成品或資源表拿、一部分自己準備的，寫清楚
-   const mine=st&&g?C.gotShares(S(),p).filter(x=>x.all!=null):[],ate=mine.filter(x=>x.here),blank=mine.filter(x=>!x.noted).length;   // 換來有計量的：拿掉這一件會怎樣，先寫清楚
+   const mine=st&&g?C.gotShares(S(),p):[],ate=mine.filter(x=>x.here),blank=mine.filter(x=>!x.noted).length;   // 換來的：拿掉這一件會怎樣，先寫清楚
    const idx=sources.findIndex(x=>p.source?x.source===p.source&&(x.item||'')===(p.item||''):p.rid?x.rid===p.rid&&!x.source:p.step&&x.step===p.step);
    row.innerHTML=`<div class="a-row"><b></b>${sources.length?'<select aria-label="從資源表帶入" class="pSource">'+o('','從資源表帶入','')+sources.map((x,i)=>o(''+i,x.label,''+idx)).join('')+'</select>':''}${btn('delrow','','bin','square','','拿掉這一件')}</div>
     <div class="a-fields three"><label>要什麼<input class="pName" maxlength="60" value="${E(p.name||'')}" placeholder="例如：白米"></label>
@@ -180,7 +181,7 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
     <label>作用<select class="pKind">${options(USES,p.kind||'物質件')}</select></label></div>
     <div class="a-fields pWhereBox"><label>在哪裡做（選填）<select class="pWhere" data-was="${E(p.where||'')}"></select></label></div>
     <div class="pQtyBox" hidden><div class="a-fields"><label>要用多少（選填）<input class="pQty" type="number" min="0" step="any" inputmode="decimal" value="${p.lot&&p.lot.cut?C.baseIn(p.lot.plan,p.lot.unit):p.qty||''}"></label><label>單位<select class="pUnit">${options(UNITS,p.lot?p.lot.unit:p.unit||'公斤')}</select></label></div><p class="a-note pQtyNote"></p></div>
-    ${mix?`<p class="a-note">我有的 ${p.own} 份：${from.made?'從做出來的成品拿 '+from.made:'從資源表拿 '+from.stock} 份，自己另外準備 ${from.self} 份。改少先減自己準備的。</p>`:''}${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。${ate.length?'用掉的 '+E(ate.map(x=>C.fmtBase(x.here,x.unit)).join('、'))+'會留在這個目標的紀錄，剩下的放開。':''}${blank?(blank<mine.length?'有 '+blank+' 份':'')+'沒記用了多少，拿掉就當成還沒用過；用過了先按「記用了多少」。':''}</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
+    ${mix?`<p class="a-note">我有的 ${p.own} 份：${from.made?'從做出來的成品拿 '+from.made:'從資源表拿 '+from.stock} 份，自己另外準備 ${from.self} 份。改少先減自己準備的。</p>`:''}${came?`<p class="a-note">${used?'換來的已經用了 '+used+' 份':'換來的有 '+came+' 份要給這一件'}。要換別的材料，拿掉這一件再加新的。${ate.length?'用掉的 '+E(ate.map(x=>C.fmtBase(x.here,x.unit)).join('、'))+'會留在這個目標的紀錄，剩下的放開。':''}${blank?(blank<mine.length?'有 '+blank+' 份':'')+'沒記用了多少，要先確認還沒用過才能拿掉。':''}</p>`:''}<label class="a-ch"><input type="checkbox" class="pPost" ${p.post?'checked':''}><span>刊登到公告欄</span></label>`;
    const q=k=>rowOf(row,k);
    // 選的來源有記數量，才問要用多少；空著＝整份
    const showQty=x=>{const box=row.querySelector('.pQtyBox');box.hidden=!(x&&x.unit);if(!box.hidden){if(x&&(!p.lot||x!==sources[idx])&&!(p.qty&&x===sources[idx]))q('Unit').value=x.unit;row.querySelector('.pQtyNote').textContent=(p.lot&&x===sources[idx]?'現在保留 '+C.fmtBase(p.lot.plan,p.lot.unit)+(p.lot.use!=null?'，已經用了 '+C.fmtBase(p.lot.use,p.lot.unit):'')+'。空著就照舊。':'空著就保留'+(x.source?'全部 ':'整份 ')+x.whole+'。')+(x.rest?'自己留的還有 '+C.fmtBase(x.rest,x.unit)+'，寫了量會先從這裡拿。':'')+'沒用完的會放回來源。'}};
@@ -215,9 +216,14 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
  $('aGoal').oninput=sameItem;sameItem();
  initialParts.forEach(append);
  if(previous){const row=$('aParts').firstElementChild;rowOf(row,'Post').checked=true;['Name','Source'].forEach(k=>{if(rowOf(row,k))rowOf(row,k).disabled=true});row.querySelector('[data-ga="delrow"]').disabled=true;update()}
- d.onAct=(a,b)=>{if(a==='append'){const r=append({});rowOf(r,'Name').focus();return true}if(a==='delrow'){const row=b.closest('.part-row'),users=Array.from($('aParts').children).filter(r=>r!==row&&rowOf(r,'Where').value===row.key);
+ d.onAct=(a,b)=>{if(a==='append'){const r=append({});rowOf(r,'Name').focus();return true}if(a==='delrow'){const row=b.closest('.part-row'),blank=g&&row.info.id?C.gotShares(S(),row.info).filter(x=>!x.noted):[],ask=rowOf(row,'Unused'),users=Array.from($('aParts').children).filter(r=>r!==row&&rowOf(r,'Where').value===row.key);
+   $('aError').hidden=true;
+   if(blank.length&&!ask){   // 確認過、沒記用量的：跟「解除已有」問一樣的，勾了再按一次才拿掉
+     b.classList.add('warn');b.closest('.a-row').insertAdjacentHTML('afterend',`<div role="status"><p class="a-note">換來的${E(quote(blank[0].h.name))}沒記用了多少。還沒用過就勾起來，再按一次垃圾桶。${blank.some(x=>x.all!=null)?'用過了先取消，按「記用了多少」。':'沒寫每份多少，用過了就不能拆開，這一件要留著。'}</p><label class="a-ch"><input type="checkbox" class="pUnused"><span>${blank.length>1?'這 '+blank.length+' 份都還沒用過':'這一份還沒用過'}</span></label></div>`);
+     row.scrollIntoView({block:'nearest'});return true}
+   if(blank.length&&!ask.checked)throw Error('還沒用過才能拿掉，請先勾選');
    if(users.length&&!b.dataset.sure){b.dataset.sure='1';b.classList.add('warn');let t=row.querySelector('.pDelAsk');if(!t){t=document.createElement('p');t.className='a-note pDelAsk';t.setAttribute('role','status');row.appendChild(t)}t.textContent=users.map(r=>'「'+rowOf(r,'Name').value.trim()+'」').join('、')+'在這裡做。真的要拿掉，再按一次垃圾桶；它們會變成沒寫在哪裡做。';t.scrollIntoView({block:'nearest'});return true}   // 別的件在這裡做：再按一次才拿掉
-   row.remove();update();return true}};
+   blank.forEach(x=>unused.add(x.h.id));row.remove();update();return true}};
 }
 
 /* ---------- 加一樣資源、把做出來的登記進資源表 ---------- */

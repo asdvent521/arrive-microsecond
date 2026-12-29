@@ -4401,7 +4401,7 @@ var CORE = (function () {
   function holdLeft(h) { return h.usedQ ? '剩 ' + fmtBase(holdRest(h), h.unit) : ''; }   // 用過一些的才寫
   // 圖上要提醒核對的：以前的紀錄裡同一份成品被用超過做出來的份數（不自動刪、不補造庫存）
   function goalOverused(state, g) { if (!g || !g.done) return null; var n = goalUse(state, g); return n > GOAL_MAKES ? { used: n, makes: GOAL_MAKES, by: sourceUsers(state, g.id).map(function (x) { return x.g.name; }), registered: !!g.rid } : null; }
-  // 存一個目標（新的、改的）。f：{ id, name, share, base, parts:[{ id, name, kind, to, need, own, rid, source, post }], fromNotice（把公告欄上的一條需要變成第一件） }
+  // 存一個目標（新的、改的）。f：{ id, name, share, base, parts:[{ id, name, kind, to, need, own, rid, source, post }], fromNotice（把公告欄上的一條需要變成第一件）, unused（拿掉的那幾件，本人確認還沒用過的是收到的哪幾份） }
   function saveGoal(state, role, f, atUs) {
     atUs = atUs || nowUs(); var c = roleChar(state, role), prev = f.id ? goalOf(state, role, f.id) : null; if (prev && prev.archived) bad('請先還原封存的目標'); if (prev && prev.done) bad('已經做出來的目標不能改，可以用在新的目標');
     var all = version(c, atUs).resources.concat((pending(c, atUs) || { resources: [] }).resources).filter(function (x) { return !isEmptyItem(x); });
@@ -4453,6 +4453,7 @@ var CORE = (function () {
       if (!p) cut.push(z);
       if (z.nid && (!p || renamed)) { gone.push(z); if (p) p.nid = null; }
     });
+    cut.forEach(function (z) { var x = unsureShares(gotShares(state, z), f.unused)[0]; if (x) bad('換來的「' + x.h.name + '」沒有記用了多少，先確認還沒用過才能拿掉「' + z.name + '」這一件'); });
     var ate = cut.reduce(function (out, z) { return out.concat(spentFrom(z)); }, g.spent || []); if (ate.length > LIMITS.rows) bad('用掉的紀錄已滿，請先匯出備份'); if (ate.length) g.spent = ate;
     // 刊登：這次要新掛的不能超過還有的空位（掛滿了在等的那幾件不算，空出來會自動掛上去）
     var add = g.parts.filter(function (p) { return p.post && !p.nid && !p.full && partStat(state, g, p, atUs).find > 0; }).length,
@@ -4594,13 +4595,15 @@ var CORE = (function () {
       return { h: h, unit: L ? L.unit : h.unit, all: qBase(h.per, h.unit), used: (h.usedQ || 0) + here, here: here, rest: (L ? L.plan : holdRest(h)) - here, noted: !!L && L.use != null };
     });
   }
-  // f.unused：本人確認這一份還沒用過（沒記用量的才要）。該擋的先擋完才動手
+  // 確認過、沒記用量的，本人說還沒用過才放得開，解除已有和改目標拿掉那一件都照這個。sure：true（問的就是這一份）或說過還沒用過的那幾份的編號。回還沒確認的
+  function unsureShares(shares, sure) { return shares.filter(function (x) { return !x.noted && sure !== true && !(Array.isArray(sure) && sure.indexOf(x.h.id) >= 0); }); }
+  // f.unused：本人確認這一份還沒用過。該擋的先擋完才動手
   function releaseGot(state, role, gid, pid, hid, f, atUs) {
     atUs = atUs || nowUs(); var g = goalOf(state, role, gid), p = partIn(g, pid);
     if (g.done) bad('已經做出來的目標不能解除已有'); if (g.archived) bad('請先還原封存的目標');
     var x = gotShares(state, p).find(function (y) { return y.h.id === hid; }); if (!x) bad('這一份沒有確認用在這裡，或已經解除了');
     if (x.rest === 0) bad('這一份「' + x.h.name + '」已經用完了，不能解除');
-    if (!x.noted && !(f && f.unused)) bad('這一份「' + x.h.name + '」沒有記用了多少，先確認還沒用過才能解除');
+    if (unsureShares([x], f && f.unused).length) bad('這一份「' + x.h.name + '」沒有記用了多少，先確認還沒用過才能解除');
     var full = !partStat(state, g, p, atUs).find;
     if (x.here) { (p.past = p.past || {})[hid] = usedLot(p.past[hid], p.got[hid]); x.h.usedQ = x.used; g.started = true; }
     if (p.got) { delete p.got[hid]; if (!Object.keys(p.got).length) delete p.got; }

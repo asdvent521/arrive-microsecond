@@ -219,9 +219,9 @@ ok('改目標被擋下來：公告編號、確認用過的、「做到了就拿�
   same(function () { C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1], Object.assign({}, g.parts[0], { name: '牛肉' })] }, t + 3); }, /名字不能直接改/);
   for (var i = 0; i < 8; i++) C.postNotice(s, A, { need: '需要' + i, once: false }, t + 3); assert.strictEqual(C.needRoom(s, R(A)), 0);
   var add = ['木板', '釘子'].map(function (x) { return { name: x, kind: '物質件', need: 1, own: 0, post: true }; });
-  same(function () { C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1]].concat(add) }, t + 4); }, /還能掛 1 條，這次勾了 2 件/);
+  same(function () { C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1]].concat(add), unused: true }, t + 4); }, /還能掛 1 條，這次勾了 2 件/); same(function () { C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1], add[0]] }, t + 5); }, /先確認還沒用過才能拿掉「雞蛋」/);
   var nt = s.notices.find(function (n) { return n.need === '需要0'; }); same(function () { C.saveGoal(s, R(A), { name: '新目標', fromNotice: nt.id, parts: [{ name: '需要0', kind: '物質件', need: 1, own: 0, post: true }].concat(add) }, t + 4); }, /還能掛 0 條，這次勾了 2 件/); assert.strictEqual(nt.once, false);
-  C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1], add[0]] }, t + 5); assert.deepStrictEqual([s.goals[0].parts.map(function (p) { return p.name; }), C.freeHolds(s, R(A), t).length, C.needRoom(s, R(A))], [['鹽', '木板'], 1, 0], '該過的照樣過：拿掉的那一件放開，空出來的位子給新的');
+  C.saveGoal(s, R(A), { id: g.id, name: g.name, parts: [g.parts[1], add[0]], unused: true }, t + 5); assert.deepStrictEqual([s.goals[0].parts.map(function (p) { return p.name; }), C.freeHolds(s, R(A), t).length, C.needRoom(s, R(A))], [['鹽', '木板'], 1, 0], '該過的照樣過：拿掉的那一件放開，空出來的位子給新的');
 });
 ok('從缺雞蛋的卡片換來雞蛋糕：不自動算，公告照找，本人指定了才算；名字一樣但是行為的也先問；同名的照樣直接算給那一張', function () {
   var w = given([thing('c', '雞蛋糕')], 'c'), s = w.s, nid = w.g.parts[0].nid; assert.deepStrictEqual([nums(s, '雞蛋', w.t), !!C.noticeOf(s, nid), w.h.origin, s.alloc], [[0, 0, 1], true, nid, {}]);
@@ -247,7 +247,8 @@ ok('換來的已經給這一件了，不能把名字改成別的材料；份數�
   [use(given([thing('e', '雞蛋')], 'e')), given([thing('e', '雞蛋')], 'e')].forEach(function (w, i) {
     throws(function () { save(w, { name: '牛肉' }); }, /「雞蛋」這一件已經用到換來的「雞蛋」，名字不能直接改成「牛肉」/); assert.strictEqual(w.s.goals[0].parts[0].name, '雞蛋');
     save(w, { need: 3, to: '平底鍋', kind: '能量件' }); assert.deepStrictEqual(nums(w.s, '雞蛋', w.t + 6), i ? [0, 1, 2] : [1, 0, 2], '改這些，換來的還在');
-    var g = C.saveGoal(w.s, R(A), { id: w.g.id, name: '便當', parts: [{ name: '牛肉', kind: '物質件', need: 1, own: 0 }] }, w.t + 7); assert.deepStrictEqual([nums(w.s, '牛肉', w.t + 8), C.freeHolds(w.s, R(A), w.t + 8).map(function (x) { return x.part; })], [[0, 0, 1], [null]]); throws(function () { C.produceGoal(w.s, R(A), g.id, w.t + 9); }, /還差 1 件/);
+    var swap = { id: w.g.id, name: '便當', parts: [{ name: '牛肉', kind: '物質件', need: 1, own: 0 }] }; if (!i) { throws(function () { C.saveGoal(w.s, R(A), swap, w.t + 7); }, /先確認還沒用過/); swap.unused = [w.h.id]; }   // 還沒確認用在這裡的不用問
+    var g = C.saveGoal(w.s, R(A), swap, w.t + 7); assert.deepStrictEqual([nums(w.s, '牛肉', w.t + 8), C.freeHolds(w.s, R(A), w.t + 8).map(function (x) { return x.part; })], [[0, 0, 1], [null]]); throws(function () { C.produceGoal(w.s, R(A), g.id, w.t + 9); }, /還差 1 件/);
   });
   var w = given([thing('c', '雞蛋糕')], 'c'); C.assignHold(w.s, R(A), w.h.id, w.g.parts[0].id, w.t); save(w, { name: '雞蛋糕' }); assert.deepStrictEqual(nums(w.s, '雞蛋糕', w.t + 6), [0, 1, 0], '改成跟換來的同名：可以');
 });
@@ -257,7 +258,7 @@ ok('做好的目標只能封存：用掉的還是用掉了，重開、匯入都�
   var s2 = world([[A, '甲', [thing('r', '白米', 9)]], [B, '乙', [thing('e', '雞蛋', 9)]]]), g2 = C.saveGoal(s2, R(A), { name: '便當', parts: [{ name: '雞蛋', kind: '物質件', need: 2, own: 0 }] }, T0); trade(s2, A, B, ['e', 'e', 'e'], ['r', 'r', 'r'], T0); var hs = holdsOf(s2, A); hs.forEach(function (h) { C.redeem(s2, A, h.id, T0 + 200e6); });
   C.confirmPart(s2, R(A), g2.id, g2.parts[0].id, { holds: [hs[0].id, hs[1].id] }, T0 + 201e6); C.produceGoal(s2, R(A), g2.id, T0 + 202e6); C.removeGoal(s2, R(A), g2.id); assert.deepStrictEqual([free(s2), free(copyOf(s2))], [1, 1], '換 3 份用 2 份：剩 1 份');
   var w3 = use(given([thing('e', '雞蛋')], 'e')); assert.strictEqual(C.canDeleteDraft(w3.s, w3.g, w3.t + 3), false, '確認過換來的：不是沒動過的草稿'); C.removeGoal(w3.s, R(A), w3.g.id); assert.deepStrictEqual([free(w3.s), free(copyOf(w3.s))], [0, 0], '封存了還是保留著');
-  C.restoreGoal(w3.s, R(A), w3.g.id); C.saveGoal(w3.s, R(A), { id: w3.g.id, name: w3.g.name, parts: [{ name: '鹽', kind: '物質件', need: 1, own: 0 }] }, w3.t + 4); assert.deepStrictEqual([free(w3.s), free(copyOf(w3.s))], [1, 1], '還原、拿掉那一件：放開'); C.deleteDraft(w3.s, R(A), w3.g.id, w3.t + 5); assert.deepStrictEqual([w3.s.goals.length, free(w3.s)], [0, 1], '沒動過的草稿：刪得掉');
+  C.restoreGoal(w3.s, R(A), w3.g.id); C.saveGoal(w3.s, R(A), { id: w3.g.id, name: w3.g.name, parts: [{ name: '鹽', kind: '物質件', need: 1, own: 0 }], unused: [w3.h.id] }, w3.t + 4); assert.deepStrictEqual([free(w3.s), free(copyOf(w3.s))], [1, 1], '還原、拿掉那一件：放開'); C.deleteDraft(w3.s, R(A), w3.g.id, w3.t + 5); assert.deepStrictEqual([w3.s.goals.length, free(w3.s)], [0, 1], '沒動過的草稿：刪得掉');
   var w4 = use(given([thing('e', '雞蛋')], 'e')), old = asOld(w4.s, 10); old.claimed = {}; old.claimed[w4.h.id] = w4.g.parts[0].id; old.goals = []; assert.strictEqual(free(C.readCopy(JSON.stringify(old))), 0, 'v10.0 刪掉做好的目標：記著用掉的還是用掉了');
 });
 ok('成交後才改成別的東西：到期的那一份不混進新的，問主人要不要加回去；沒改的照樣自動回到可換', function () {

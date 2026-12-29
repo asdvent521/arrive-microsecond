@@ -50,7 +50,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   // 5. 改到一半被擋下來：什麼都沒動
   await setup([['雞蛋', 2], ['鹽', 1]], 'egg'); await redeem(); await confirmGot('雞蛋');
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['r1b'],give:['salt'],at:t+900e6,origin:S.goals[0].parts[1].nid},t);APP.changed();})()"); await H.home({ graphMode: 'goals' }); before = await snap();
-  await H.ga('edit'); await H.finger("function(){ return document.querySelector('#aParts [data-ga=\"delrow\"]'); }", '拿掉第一件'); await name(0, '糖'); await submit(); assert((await H.aErr()).indexOf('「鹽」還有人在換') >= 0, '拿掉雞蛋、鹽改成糖：鹽有人在換，擋下來'); await closeBox();
+  await H.ga('edit'); var bin = "function(){ return document.querySelector('#aParts [data-ga=\"delrow\"]'); }"; await H.finger(bin, '拿掉第一件'); await H.finger("function(){ return document.querySelector('#aParts .pUnused'); }", '還沒用過'); await H.finger(bin, '確認過，拿掉第一件'); await name(0, '糖'); await submit(); assert((await H.aErr()).indexOf('「鹽」還有人在換') >= 0, '拿掉雞蛋、鹽改成糖：鹽有人在換，擋下來'); await closeBox();
   await H.ev('APP.changed()'); e = await g('雞蛋'); assert((await snap()) === before && e.n.indexOf('1／2') >= 0, '關掉：公告編號、確認過的雞蛋都沒動（' + e.n + '）'); await pg.reload(); await pg.waitForTimeout(400); assert((await snap()) === before, '重開：也一樣');
   // 6. 真的掛滿了：才說掛滿；在等的那一件不擋著改別的
   await setup([['雞蛋', 1], ['餐盒', 1, 1]], 'egg', 1); await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=0;i<10;i++)CORE.postNotice(S,'" + J1 + "',{need:'需要'+i},t);CORE.assignHold(S,CORE.curChar(APP.me()).id,window.__h,null,t);APP.changed();})()"); await H.home({ graphMode: 'goals' });
