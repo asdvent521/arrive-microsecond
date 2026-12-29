@@ -567,16 +567,20 @@ var SHEETS = (function () {
     var b = nd.map(function (x) {
       var n = x.notice, when = '<small' + (x.stale ? ' class="warn"' : '') + '>' + (x.stale ? '可能過時・' : '') + '確認 ' + md(n.confirmedDay) + '</small>';
       var linked=CORE.partForNotice(S(),n.id), once=linked?'<small>目標的缺件，補齊就收起來</small>':own ? '<label class="arr"><input type="checkbox" data-ed="needOnce" data-id="' + n.id + '"' + (n.once ? ' checked' : '') + '>做到了就拿掉</label>' : (n.once ? '' : '<small>一直需要</small>');
-      return '<span class="nd' + (x.stale ? ' stale' : '') + '" data-ndid="' + n.id + '">' + esc(n.need) + (n.make ? '<small class="mk">給了我就能做出：' + esc(n.make) + '</small>' : own ? '<small class="dim">給了我就能做出：（按「改」寫）</small>' : '') + when + once + (own ? btn('needOk', '還需要', ' data-id="' + n.id + '"', 'o') + btn('needEdit', linked ? '改目標' : '改', ' data-id="' + n.id + '"', 'o') + (linked?'':btn('unpost', '刪', ' data-id="' + n.id + '"', 'o')) : btn('link', '接上去', ' data-id="' + n.id + '"', 'o')) + '</span>';
+      return '<span class="nd' + (x.stale ? ' stale' : '') + '" data-ndid="' + n.id + '">' + esc(n.need) + remainderHtml(n) + (n.make ? '<small class="mk">給了我就能做出：' + esc(n.make) + '</small>' : own ? '<small class="dim">給了我就能做出：（按「改」寫）</small>' : '') + when + once + (own ? btn('needOk', '還需要', ' data-id="' + n.id + '"', 'o') + btn('needEdit', linked ? '改目標' : '改', ' data-id="' + n.id + '"', 'o') + (linked?'':btn('unpost', '刪', ' data-id="' + n.id + '"', 'o')) : btn('link', '接上去', ' data-id="' + n.id + '"', 'o')) + '</span>';
     }).join('');
     var add = !own ? '' : nd.length < CORE.NEED_MAX ? '<span class="nd add"><input type="text" id="ndNew" maxlength="200" placeholder="寫一條需要" aria-label="寫一條需要">' + btn('needAdd', '加', '', 'o') + '</span>' : '<small class="warn">這個角色已經寫了 ' + nd.length + ' 條（最多 ' + CORE.NEED_MAX + ' 條），先刪一條</small>';
     return '<div class="needs" id="needsBlock"><b>需要</b>' + (b || (own ? '' : '<span class="dim">沒有</span>')) + add + '</div>';
   }
   // 改一條需要：那一句話（改了就更新上次確認）、類別、標籤、接成一圈最多幾人、做到了就拿掉；馬上算
+  function remainderHtml(n) {
+    var txt=CORE.remainderLabel(S(),n,me().serial);
+    return txt ? '<small class="mk" style="display:block">'+esc(txt)+'</small>' : '';
+  }
   function needPop(id) {
     var n = CORE.noticeOf(S(), id); if (!n || n.owner !== me().serial) return;
     var html = '<div class="small">需要 <input type="text" id="neNeed" class="w" maxlength="200" value="' + esc(n.need) + '" aria-label="需要" style="width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"></div><div class="small">給了我就能做出 <input type="text" id="neMake" maxlength="' + CORE.MAKE_MAX + '" value="' + esc(n.make || '') + '" placeholder="選填，例如：每週六騎車幫你送菜" aria-label="給了我就能做出" style="width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"><small class="muted">只是說明，不算承諾，不會自己放進資源表</small></div><div class="small">類別 ' + catSel(' id="neCat" aria-label="類別"', n.cat) + '　標籤 <input type="text" id="neTags" value="' + esc((n.tags || []).join(' ')) + '" placeholder="最多 3 個" maxlength="64" aria-label="標籤" style="width:8em"></div><div class="small">接成一圈最多 <input type="number" id="neCap" value="' + n.cap + '" min="2" aria-label="一圈最多幾人" style="width:4em"> 人　<label class="arr"><input type="checkbox" id="neOnce"' + (n.once ? ' checked' : '') + '>做到了就拿掉</label></div><div class="small muted">改了那一句話，上次確認就更新成今天；馬上算，不用等隔天。一直都需要的，把「做到了就拿掉」的勾拿掉。</div>';
-    pop('改需要', { html: html }, [{ label: '不改了' }, { label: '改好了', pri: true, fn: function () {
+    pop('改需要', { html: remainderHtml(n) + html }, [{ label: '不改了' }, { label: '改好了', pri: true, fn: function () {
       var f = { tags: val('neTags'), cap: val('neCap'), once: !!($('neOnce') && $('neOnce').checked), make: val('neMake') }; if (val('neNeed').trim() !== n.need) f.need = val('neNeed'); if (val('neCat') !== (n.cat || '')) f.cat = val('neCat');
       var r = run(function () { CORE.setNotice(S(), me().serial, id, f, now()); }, '改好了'); if (!r.ok) pop('改不了', r.msg);
     } }]);
@@ -634,6 +638,16 @@ var SHEETS = (function () {
     var unbound = ed.resources.filter(function (x) { return x.needsEnergy; });
     var remind = tkg ? (t0k.self ? '' : '跟' + esc(nameOf(t0k.to)) + '換：他的 ' + t0k.get.length + ' 樣，你也勾 ' + t0k.get.length + ' 樣' + (multi() ? '（用現在用的角色；上面點一個角色就換）' : '')) : off ? '條件不通：' + esc(elig.reason) + '，勾不到' : own ? [emEd && !bgEd ? '寫一下這個角色的能量源（最多 6 個字）：上面「能量源」那一格' : '', !ed.area ? '選一下這個角色在哪個縣市：上面「地區」那一格' : '', unbound.length ? '「' + esc(unbound.map(function (x) { return x.name; }).join('」「')) + '」還沒寫能量：補好以前別人選不到' : ''].filter(Boolean).join('；') : '';
     var body = tabs + (remind ? '<div class="remind">' + remind + '</div>' : '') + '<div class="motto" id="motto">一樣換一樣；換得滿意，可以再送他一樣。</div>' + nblk + '<table>' + cols(side ? [11, 14, 13, 15, 23, 8, 16] : [4, 15, 15, 17, 25, 8, 16]) + th([side ? ['勾', '點一下勾 1 份'] : ['#'], ['東西'], ['種類', '行為／物質'], ['類別', '照名字自動選・標籤'], ['怎樣算給到了', '寫到對方確定收到沒' + ((own ? emEd : emNow) ? '・能量' : '')], ['保留幾天', '沒寫就一直留'], ['有幾份', '有人選走就劃掉一格']]) + '<tbody>' + trs + '</tbody></table>';
+    if (own && !side && !tkg) {
+      var retired=CORE.retiredPools(S(),c.id,now());
+      if (retired.length) body += '<div class="remind"><b>下架後的紀錄（只有自己看得到）</b>' + retired.map(function (z) {
+        var q=z.pool, desc=[];
+        if(q.loose)desc.push('自己留 '+CORE.fmtBase(q.loose,q.unit));
+        if(q.unknown)desc.push('用量未填 '+CORE.fmtBase(q.unknown,q.unit));
+        if(q.way)desc.push('已約定或待交付 '+CORE.fmtBase(q.way,q.unit));
+        return '<div>'+esc(z.row.name+'・'+desc.join('、'))+' '+(q.loose?btn('per','重新分份',' data-id="'+esc(z.row.id)+'"','o'):'')+'</div>';
+      }).join('')+'</div>';
+    }
     if (side) body += tickBar(side, c);
     if (!mine()) body += theirSlots(r, m, t, c);
     var foot = own ? '<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。' + (emEd ? '<b>能量</b>：每樣東西都要寫用上它要多花多少大卡＝用上（食物抓熱量的 1 成）＋拿過來（走路每公里約 30），按' + btn('kcalHelp', '怎麼算', '', 'o') + '看表，差三成內都算合理。' : '<b>能量模式</b>：想寫生產背景（能量源・工具）和每樣東西的大卡，按上面的「打開」；不打開也能換。') + '<b>地區</b>：角色一個預設地區，每樣東西可以另外選，線上就能做的行為可以不限地區；別人篩地區照東西的地區。<b>一樣換一樣</b>：資源表不寫價錢，兩邊勾的樣數要一樣多。<b>空的</b>：第一行固定，什麼都不給；想只給不收就勾對方的「空的」，樣數不夠也用它補。<b>有幾份</b>：成交了替對方留著的劃掉一格；按「補」多一格。<b>每天最多給幾樣、條件</b>：在「更多」。' : '<b>勾</b>：先勾他的（同一樣可以勾好幾份，不超過可換的份數），按「下一步：勾我的」勾一樣多，再選時間送出；他按「好」才算約好。勾了不留貨，到那一微秒成交才留。<b>只給不收</b>：勾他的「空的」；不夠的也勾「空的」補。<b>看他的規則</b>：出問題怎麼辦、家規和家規頁；換成了就照他按好那一刻那一版。';
@@ -683,7 +697,7 @@ var SHEETS = (function () {
     var when = n.pinned ? '<span class="dim">教學用</span>' : md(n.confirmedDay) + (x.stale ? '<small class="warn">可能過時</small>' : '') + (n.once ? '' : '<small>一直需要</small>');
     var acts = own ? btn('needOk', '還需要', ' data-id="' + n.id + '"', 'o') + btn('needEdit', '改', ' data-id="' + n.id + '"', 'o') + btn('unpost', '刪', ' data-id="' + n.id + '"', 'o') + (n.parent && !n.noReport && !CORE.linksUnder(S(), n.id).some(function (k) { return k.parent.side === 'need'; }) ? btn('gift', '不用回報', ' data-id="' + n.id + '"', 'o') : '') : (APP.isBlank() ? '' : (x.see === false ? btn('visit', '看他的家規', ' data-id="' + n.owner + '" data-role="' + esc(n.role || '') + '"') : btn('tickGo', '跟他換', ' data-origin="'+n.id+'" data-id="' + n.owner + '" data-role="' + esc(n.role || '') + '"')) + btn('link', '接上去', ' data-id="' + n.id + '"', 'o') + eligTag(x.elig) + ' ');
     if (n.parent || CORE.linksUnder(S(), n.id).length) acts += btn('chain', '整條鏈', ' data-id="' + n.id + '"', 'o');
-    return '<tr data-row data-id="' + n.id + '" class="' + (own ? 'mine' : '') + (depth ? ' link' : '') + (x.stale ? ' stale' : '') + '"' + rowH(9) + '><td>' + ind + lk(n.owner, n.role) + '<small>' + esc(CORE.abbrevChar(n.role) || '') + '</small></td><td>' + (own ? '我' : esc(nameW(n.owner, n.role))) + '</td><td>' + esc(n.need) + (CORE.needFind(S(), n, t) > 1 ? '<small>還差 ' + CORE.needFind(S(), n, t) + ' 份</small>' : '') + (n.make ? '<small class="mk">給了我就能做出：' + esc(n.make) + '</small>' : '') + (small ? '<small>' + small + '</small>' : '') + '</td><td>' + when + '</td><td>' + acts + '</td></tr>';
+    return '<tr data-row data-id="' + n.id + '" class="' + (own ? 'mine' : '') + (depth ? ' link' : '') + (x.stale ? ' stale' : '') + '"' + rowH(9) + '><td>' + ind + lk(n.owner, n.role) + '<small>' + esc(CORE.abbrevChar(n.role) || '') + '</small></td><td>' + (own ? '我' : esc(nameW(n.owner, n.role))) + '</td><td>' + esc(n.need) + remainderHtml(n) + (CORE.needFind(S(), n, t) > 1 ? '<small>還差 ' + CORE.needFind(S(), n, t) + ' 份</small>' : '') + (n.make ? '<small class="mk">給了我就能做出：' + esc(n.make) + '</small>' : '') + (small ? '<small>' + small + '</small>' : '') + '</td><td>' + when + '</td><td>' + acts + '</td></tr>';
   }
   // 公告欄：找的框、「我在找」／「我能給」、12 個大類的鈕（點了展開小類）；列表不限幾條幾人，紙往下長
   function findPage() {
@@ -731,7 +745,7 @@ var SHEETS = (function () {
   function linkPop(noticeId) {
     var n = CORE.noticeOf(S(), noticeId), m = me(); if (!n) return; var o = roleOf(n.owner), t = now(), vm = cver(m), pm = cpend(m), gives = CORE.giveChoices(S(), n, t,myChar());
     var mineItems = vm.resources.concat(pm ? pm.resources.filter(function (y) { return !CORE.resourceOf(vm, y.id); }) : []).filter(function (y) { return !CORE.isEmptyItem(y) && !y.needsEnergy && y.kind !== 'info'; });
-    var html = '<div class="small"><label class="arr"><input type="radio" name="lside" value="need" checked>我給他需要的「' + esc(n.need) + '」，拿我的：' + (mineItems.length ? '<select id="lGive" aria-label="拿我的哪一樣">' + mineItems.map(function (y) { return opt(y.id, y.name, null); }).join('') + '</select>' : '<span class="warn">你的資源表還沒有東西，先去加一樣</span>') + '</label></div>' + (gives.length ? '<div class="small"><label class="arr"><input type="radio" name="lside" value="give">我想要他資源表上的：<select id="lItem" aria-label="他的哪一樣">' + gives.map(function (g) { return opt(g.id, g.name, null); }).join('') + '</select></label></div>' : '') +
+    var html = '<div class="small"><label class="arr"><input type="radio" name="lside" value="need" checked>我給他需要的「' + esc(n.need) + '」' + remainderHtml(n) + '，拿我的：' + (mineItems.length ? '<select id="lGive" aria-label="拿我的哪一樣">' + mineItems.map(function (y) { return opt(y.id, y.name, null); }).join('') + '</select>' : '<span class="warn">你的資源表還沒有東西，先去加一樣</span>') + '</label></div>' + (gives.length ? '<div class="small"><label class="arr"><input type="radio" name="lside" value="give">我想要他資源表上的：<select id="lItem" aria-label="他的哪一樣">' + gives.map(function (g) { return opt(g.id, g.name, null); }).join('') + '</select></label></div>' : '') +
       (multi() ? '<div class="small">' + useLine('接') + '</div>' : '') + '<div class="small">我的需要：<input type="text" id="lNeed" placeholder="一句話" maxlength="200"></div><div class="small">類別 ' + catSel(' id="lCat"', 'auto', '自動（照需要的字選）') + ' 標籤 <input type="text" id="lTags" placeholder="最多 3 個" maxlength="64" style="width:8em"></div><div class="small muted">他這一條接成一圈最多 ' + n.cap + ' 人。接上去只是排隊，不留貨、不算樣數；你寫的需要也算這個角色的一條（最多 ' + CORE.NEED_MAX + ' 條）。線接回起點就是一圈。</div>';
     pop('接到 ' + (o ? o.name : '？') + ' 的需要下面', { html: html }, [{ label: '不要' }, { label: '接上去', pri: true, fn: function () {
       var side = ($('popBody').querySelector('input[name=lside]:checked') || {}).value || 'need';
@@ -837,7 +851,7 @@ var SHEETS = (function () {
       if (c && nd.owner === c.leader && !leaderDone[c.id]) { leaderDone[c.id] = true; if (c.status === 'open' && c.mine) btns += btn('circleOpen', '開時段', ' data-id="' + c.id + '"'); else if (c.status === 'open') btns += '<span class="dim">圈主・等他開時段</span>'; }
       if (c && own && !meDone[c.id]) { meDone[c.id] = true; if (c.status === 'slotted' && c.slot && !c.slot.booked && !c.slot.judged) btns += btn('circleBook', '好', ' data-id="' + c.id + '"'); else if (c.status === 'slotted' && c.slot && c.slot.booked) btns += btn('goLog', '去事件簿', ' data-day="' + CORE.dayNum(c.slot.atUs) + '" data-id="' + c.slot.id + '"', 'o'); if (c.status === 'queued' && c.chooser) btns += btn('circleChoose', '選這一條', ' data-id="' + c.id + '"'); }
       return '<div class="tcard' + (c ? ' lit' : '') + (own ? ' mine' : '') + '" data-act="tcard" data-id="' + nd.owner + '" data-node="' + nd.id + '" role="button" tabindex="0"><div class="th"><b>' + (own ? '你' : esc(nd.name)) + '</b>' + (nd.statusText ? '<span class="tst ' + nd.status + '">' + esc(nd.statusText) + '</span>' : '') + '</div>' +
-        '<div class="tl">' + (nd.edge ? esc(nd.edge.text) : '<span class="dim">起頭・可以給什麼看他的資源表</span>') + '</div><div class="tl">需要：' + esc(nd.need) + (nd.noReport ? '<span class="dim">（不用回報）</span>' : '') + '</div>' +
+        '<div class="tl">' + (nd.edge ? esc(nd.edge.text) : '<span class="dim">起頭・可以給什麼看他的資源表</span>') + '</div><div class="tl">需要：' + esc(nd.need) + remainderHtml(CORE.noticeOf(S(),nd.id)) + (nd.noReport ? '<span class="dim">（不用回報）</span>' : '') + '</div>' +
         '<div class="tl dim">確認 ' + md(nd.confirmedDay) + (nd.once ? '' : '・一直需要') + '</div>' + (btns ? '<div class="tbt">' + btns + '</div>' : '') + '</div>';
     }
     function node(nd) {
@@ -1063,7 +1077,7 @@ var SHEETS = (function () {
   /* ---------- 看需要：公告欄的主要看法，一張卡片＝一條別人缺的東西；往左滑翻頁、往右滑撕下來存進交友簿；不通知、不配對 ---------- */
   // 同一個目標刊登的缺件是同一張：寫想做什麼、還缺哪幾件；沒公開整張圖的，也只寫得出這兩樣
   function needCardHtml(cd, big) {
-    var many = cd.goal && cd.parts.length, need = function (x) { return esc(x.need) + (x.find > 1 ? ' <small class="fnd">還差 ' + x.find + ' 份</small>' : ''); }, hits = cd.parts.filter(function (x) { return x.match; });
+    var many = cd.goal && cd.parts.length, need = function (x) { return esc(x.need) + remainderHtml(CORE.noticeOf(S(),x.id)) + (x.find > 1 ? ' <small class="fnd">還差 ' + x.find + ' 份</small>' : ''); }, hits = cd.parts.filter(function (x) { return x.match; });
     return '<div class="card need' + (big ? ' big' : '') + (cd.stale ? ' stale' : '') + '"' + (big ? ' id="swCard" data-of="' + cd.id + '" data-kind="' + cd.kind + '" data-ser="' + cd.serial + '" data-role="' + cd.of + '"' : '') + '><div class="cb">' + (many ? '<small class="cgoal">想做' + esc(cd.goal) + '，還缺</small><div class="cneed">' + cd.parts.map(need).join('、') + '</div>' : '<div class="cneed">' + need(cd) + '</div>') + (cd.cat ? '<small class="ccat">' + esc(cd.cat) + '</small>' : '') + (cd.make && !many ? '<div class="cmake">給了我就能做出：' + esc(cd.make) + '</div>' : '') + '<div class="cnm">' + esc(cd.name) + '</div><div class="car">' + esc(cd.area || '（沒寫地區）') + '・確認 ' + md(cd.confirmedDay) + (cd.stale ? '<span class="tagp off">可能過時</span>' : '') + (cd.areaHit ? '<span class="tagp">地區對上</span>' : '') + '</div>' + hits.map(function (x) { return '<div class="cmine' + (x.match.level === 'kind' ? ' kind' : '') + '">' + (cd.parts.length > 1 ? esc(x.need) + '：' : '') + esc(CORE.matchText3(x.match)) + '</div>'; }).join('') + (cd.kind === 'gate' ? '<small class="dim">只設家規：點進去是他的家規頁</small>' : '') + '</div></div>';
   }
   // 交友簿裡舊存檔留下來的「人」卡（看需要以前撕的是人不是需要）：照舊的樣子

@@ -36,7 +36,7 @@ var stock = function (s) { var q = pool(s); return { 庫存: kg(q.total), 可用
 function cutting(s, f) { var g = C.saveGoal(s, RA, { name: '木板', act: '切割', parts: [{ name: '木材', kind: '物質件', need: 1, own: 1, rid: 'wood' }] }, T); if (f !== false) C.produceGoal(s, RA, g.id, T, Object.assign({ uses: [{ part: g.parts[0].id, qty: 28 }], made: { qty: 25, unit: '公斤' }, left: { items: [{ name: '木屑', qty: 3, unit: '公斤' }] } }, f || {})); return g.id; }
 
 /* ---------- 驗收單 01～10 ---------- */
-ok('01 木床兩步：原木用 28、進床 23、木屑共 5、未用 2；上層不重扣，刪圖不恢復', function () {
+ok('01 木床兩步：原木用 28、進床 23、木屑共 5、未用 2；上層不重扣，封存不恢復', function () {
   var s = world(), g1 = cutting(s, false); same(stock(s), { 庫存: 30, 可用: 0, 保留: 30, 留用: 0 }, '保留以後不能再拿去換或給別的目標');
   same(C.stockOf(C.charOf(s, RA).char, 'wood').avail, 0); throws(function () { C.saveGoal(s, RA, { name: '椅子', parts: [{ name: '木材', kind: '物質件', need: 1, own: 1, rid: 'wood' }] }, T); }, /只剩 0 份/, '保留的不能再給別的目標');
   say('保留期間乙來換：' + throws(function () { C.sendOffer(s, B, { to: A, get: ['wood'], give: ['egg'], at: T + 600e6 }, T); }, /可換 0 份/, '保留期間不能拿去換'));
@@ -50,12 +50,12 @@ ok('01 木床兩步：原木用 28、進床 23、木屑共 5、未用 2；上層
   var v1 = C.stepView(s, goal(s, g1)), v2 = C.stepView(s, goal(s, g2.id)); say('切割｜木材｜' + v1.lots[0].text + '｜做出木板 ' + v1.made.text + '（' + v1.madeTo.map(function (x) { return x.text; }).join('、') + '）｜木屑 ' + v1.left.items[0].text); say('組裝｜木板｜' + v2.lots[0].text + '｜做出木床 ' + v2.made.text);
   assert.strictEqual(v1.lots[0].text, '原先保留 30 公斤，實用 28 公斤，未用 2 公斤');
   same(stock(s), { 庫存: 2, 可用: 2, 保留: 0, 留用: 2 }, '組裝沒有再扣一次原木'); assert.ok(!/28.*25.*53/.test(w.text)); same(C.prodFree(s, goal(s, g1)), 0, '木板用完了');
-  C.removeGoal(s, RA, g2.id); same([stock(s).庫存, C.prodFree(s, goal(s, g1))], [2, 0], '刪掉做好的床，木板不會變回來'); C.removeGoal(s, RA, g1); same(stock(s), { 庫存: 2, 可用: 2, 保留: 0, 留用: 2 }, '刪掉切割，用掉的 28 公斤也不會變回來'); s = reopen(s); same(stock(s).庫存, 2); say('兩張圖都刪掉、重開以後 木材 ' + JSON.stringify(stock(s)));
+  C.removeGoal(s, RA, g2.id); same([stock(s).庫存, C.prodFree(s, goal(s, g1))], [2, 0], '封存做好的床，木板不會變回來'); C.removeGoal(s, RA, g1); same(stock(s), { 庫存: 2, 可用: 2, 保留: 0, 留用: 2 }, '封存切割，用掉的 28 公斤也不會變回來'); s = reopen(s); same(stock(s).庫存, 2); say('兩張圖都封存、重開以後 木材 ' + JSON.stringify(stock(s)));
 });
 ok('01 補：沒填產出重量也能完成，沒交代的只寫去向未記錄，不當垃圾、不猜成品重量', function () {
   var s = world(), g = cutting(s, { made: null, left: null }), z = goal(s, g), m = C.goalMatter(s, z)[0]; assert.ok(z.done && !z.made && !z.left); same([kg(m.unknown), m.into, m.scraps], [28, null, []]); assert.ok(/去向未記錄 28 公斤/.test(m.text), m.text); say(m.text);
   s = world(); g = cutting(s, { uses: [], made: null, left: null }); same([!!goal(s, g).done, stock(s), kg(pool(s).unknown)], [true, { 庫存: 0, 可用: 0, 保留: 0, 留用: 0 }, 30], '沒填用量也完成；不猜用了多少，也不自己放回去'); say(C.goalMatter(s, goal(s, g))[0].text);
-  var p = part(s, g, '木材').id; C.bookUse(s, RA, g, p, { qty: 28 }, T); same(stock(s).庫存, 2, '之後補記 28，放回 2'); throws(function () { C.bookUse(s, RA, g, p, { qty: 20 }, T); }, /不能再改/); C.bookUse(s, RA, g, p, { qty: 28 }, T); same(stock(s).庫存, 2, '重按不會再放一次');
+  var p = part(s, g, '木材').id; C.bookUse(s, RA, g, p, { qty: 28 }, T); same(stock(s).庫存, 2, '之後補記 28，放回 2'); C.bookUse(s, RA, g, p, { qty: 28 }, T); same([stock(s).庫存, goal(s, g).corrections || null], [2, null], '重按不會再放一次，也不算更正'); C.bookUse(s, RA, g, p, { qty: 20 }, T); same([stock(s).庫存, goal(s, g).corrections.length], [10, 1], '寫錯更正成 20：只補差額 8，留一筆紀錄');
   s = world(); g = cutting(s, { uses: [{ part: null, qty: 0 }].slice(1), made: null }); C.bookUse(s, RA, g, part(s, g, '木材').id, { qty: 0 }, T); same(stock(s), { 庫存: 30, 可用: 30, 保留: 0, 留用: 30 }, '填 0＝確定沒用，全部放回');
 });
 function two() { var s = world([{ id: 'wood', name: '木材', kind: 'thing', avail: 1, per: 2, unit: '公斤', def: '乾的' }, { id: 'tea', name: '熱茶', kind: 'thing', avail: 9 }]); return s; }
@@ -81,7 +81,7 @@ ok('04 保留 30，累計 10 改 12 只多算 2；做完放開 18，庫存和可
   use(10); same(stock(s), { 庫存: 20, 可用: 0, 保留: 20, 留用: 0 }, '用掉才扣庫存，可用不再扣第二次'); say('用了 10：' + JSON.stringify(stock(s))); use(12); same(stock(s), { 庫存: 18, 可用: 0, 保留: 18, 留用: 0 }); say('改成 12：' + JSON.stringify(stock(s)));
   use(12); same(stock(s).庫存, 18, '重按不重扣'); var why = throws(function () { use(31); }, /最多能用 30 公斤/); same(stock(s).庫存, 18); say('寫 31：' + why); s = reopen(s); same(stock(s).庫存, 18, '重開不重扣');
   C.produceGoal(s, RA, g, T); same(stock(s), { 庫存: 18, 可用: 18, 保留: 0, 留用: 18 }); say('做完：' + JSON.stringify(stock(s))); assert.throws(function () { C.produceGoal(s, RA, g, T); }, /已經做出來了/); s = reopen(s); same(stock(s), { 庫存: 18, 可用: 18, 保留: 0, 留用: 18 });
-  var t = world(), h = cutting(t, false); C.bookUse(t, RA, h, part(t, h, '木材').id, { qty: 12 }, T); C.removeGoal(t, RA, h); same(stock(t), { 庫存: 18, 可用: 18, 保留: 0, 留用: 18 }, '做到一半刪掉：只放回還沒用的 18');
+  var t = world(), h = cutting(t, false); C.bookUse(t, RA, h, part(t, h, '木材').id, { qty: 12 }, T); C.removeGoal(t, RA, h); same([stock(t), !!goal(t, h).archived], [{ 庫存: 18, 可用: 0, 保留: 18, 留用: 0 }, true], '動工過的刪不掉，只收進封存區：還沒用的 18 照樣保留'); C.restoreGoal(t, RA, h); C.saveGoal(t, RA, { id: h, name: '木板', parts: [{ name: '砂紙', kind: '物質件', need: 1, own: 1 }] }, T); same(stock(t), { 庫存: 18, 可用: 18, 保留: 0, 留用: 18 }, '還原、拿掉木材那一件：放回還沒用的 18'); throws(function () { C.deleteDraft(t, RA, h, T); }, /保留紀錄/, '用過料的就算拿掉那一件也不是草稿');
   t = world(); h = cutting(t, false); C.removeGoal(t, RA, h); same([stock(t).庫存, C.stockOf(C.charOf(t, RA).char, 'wood').avail], [30, 1], '沒動過的整份放回可換');
 });
 ok('05 公斤、公克換來換去不會多或少；不相容、負的、小數件、太細的都擋，原本的值不動', function () {
@@ -138,7 +138,7 @@ ok('09 便當不填剩料也能完成；之後補記蛋殼 2：用 1、放 1 進
   throws(function () { C.ownLeftTable(s, RA, g.id, x.id, { n: 1 }, T); }, /還沒分的只有 0 個/); throws(function () { C.saveGoal(s, RA, { name: '盆栽', parts: [{ name: '蛋殼', kind: '物質件', need: 1, own: 1, source: g.id, item: x.id }] }, T); }, /分完了/); same([s.dockings.length, s.holds.length, C.dockCount(s, A)], [0, 0, 0], '沒有假交易'); throws(function () { C.ownLeftSet(s, RA, g.id, { items: [{ id: x.id, qty: 1 }] }, T); }, /已經分出去 2 個/); throws(function () { C.ownLeftSet(s, RA, g.id, { none: true }, T); }, /不能再選「沒有」/);
   var none = C.saveGoal(s, RA, { name: '飯糰', parts: [{ name: '白飯', kind: '物質件', need: 1, own: 1 }] }, T); C.produceGoal(s, RA, none.id, T, { left: { none: true } }); same(C.ownLeftView(s, goal(s, none.id)).state, 'none', '選了沒有才是沒有'); same(C.goalViews(s, B, RA, T).some(function (z) { return JSON.stringify(z).indexOf('蛋殼') >= 0; }), false, '別人看不到');
   // 直接拿去做下一個目標
-  C.ownLeftSet(s, RA, g.id, { items: [{ name: '果皮', qty: 300, unit: '公克' }] }, T); var y = v().items[1], pot = C.saveGoal(s, RA, { name: '堆肥', parts: [{ name: '果皮', kind: '物質件', need: 1, own: 1, source: g.id, item: y.id, qty: 200, unit: '公克' }] }, T); same(v().items[1].free, 100000); C.produceGoal(s, RA, pot.id, T, { uses: [{ part: pot.parts[0].id, qty: 150 }] }); same(v().items[1].free, 150000, '用 150，沒用到的 50 回來'); C.removeGoal(s, RA, pot.id); same(v().items[1].free, 150000, '刪掉堆肥，用掉的不會回來');
+  C.ownLeftSet(s, RA, g.id, { items: [{ name: '果皮', qty: 300, unit: '公克' }] }, T); var y = v().items[1], pot = C.saveGoal(s, RA, { name: '堆肥', parts: [{ name: '果皮', kind: '物質件', need: 1, own: 1, source: g.id, item: y.id, qty: 200, unit: '公克' }] }, T); same(v().items[1].free, 100000); C.produceGoal(s, RA, pot.id, T, { uses: [{ part: pot.parts[0].id, qty: 150 }] }); same(v().items[1].free, 150000, '用 150，沒用到的 50 回來'); C.removeGoal(s, RA, pot.id); same(v().items[1].free, 150000, '封存堆肥，用掉的不會回來');
   // 約好的剩料：不能在自己的目標裡再記一份
   s = world(); var d = trade(s, ['cut'], ['tea'], saw(2, 4)), h = got(s, d), w = C.saveGoal(s, RA, { name: '木板', parts: [{ name: '切割', kind: '能量件', need: 1, own: 0 }] }, T + DAY); C.confirmPart(s, RA, w.id, w.parts[0].id, { holds: h }, T + DAY); say(throws(function () { C.ownLeftSet(s, RA, w.id, { items: [{ name: '木屑', qty: 3, unit: '公斤' }] }, T); }, /跟乙約好的剩料/)); throws(function () { C.produceGoal(s, RA, w.id, T, { left: { items: [{ name: '木屑', qty: 3, unit: '公克' }] } }); }, /約好的剩料/); assert.ok(!goal(s, w.id).done, '寫錯就整個不算'); C.produceGoal(s, RA, w.id, T, { left: { items: [{ name: '鐵釘', qty: 3, unit: '個' }] } }); assert.ok(goal(s, w.id).done);
 });
@@ -181,21 +181,21 @@ ok('到期沒兌現：500 公克那一份回到可換一次；那一行已經拿
     if (drop) C.removeResource(s, RA, rid, T + 602e6); C.expireHolds(s, T + 4 * DAY); C.expireHolds(s, T + 4 * DAY); var q = C.poolOf(s, RA, 'wood', T + 4 * DAY); same([kg(q.total), kg(q.free)], [2, 2]);
   });
 });
-ok('刪掉做到一半的目標：換來的那一份用掉的不會回來，剩下的還能用；對照同一份原料全程不會變多', function () {
+ok('做到一半的目標拿掉那一件：換來的那一份用掉的不會回來，剩下的還能用；對照同一份原料全程不會變多', function () {
   var s = world(), d = trade(s, ['log'], ['tea']), h = got(s, d)[0], mk = function () { var g = C.saveGoal(s, RA, { name: '箱子', parts: [{ name: '木材', kind: '物質件', need: 1, own: 0 }] }, T + DAY); C.confirmPart(s, RA, g.id, g.parts[0].id, { holds: [h] }, T + DAY); return goal(s, g.id); }, g = mk();
-  C.bookUse(s, RA, g.id, g.parts[0].id, { hold: h, qty: 4 }, T + DAY); C.removeGoal(s, RA, g.id); g = mk(); same(kg(C.lotsOf(s, g, g.parts[0])[0].lot.plan), 6); throws(function () { C.bookUse(s, RA, g.id, g.parts[0].id, { hold: h, qty: 7 }, T + DAY); }, /最多能用 6 公斤/); s = reopen(s); same(kg(C.lotsOf(s, goal(s, g.id), goal(s, g.id).parts[0])[0].lot.plan), 6);
+  C.bookUse(s, RA, g.id, g.parts[0].id, { hold: h, qty: 4 }, T + DAY); C.saveGoal(s, RA, { id: g.id, name: '箱子', parts: [{ name: '鐵釘', kind: '物質件', need: 1, own: 0 }] }, T + DAY); g = mk(); same(kg(C.lotsOf(s, g, g.parts[0])[0].lot.plan), 6); throws(function () { C.bookUse(s, RA, g.id, g.parts[0].id, { hold: h, qty: 7 }, T + DAY); }, /最多能用 6 公斤/); s = reopen(s); same(kg(C.lotsOf(s, goal(s, g.id), goal(s, g.id).parts[0])[0].lot.plan), 6);
 });
 ok('亂數走 400 步：原料＝庫存＋用掉的，從頭到尾對得起來', function () {
   var seed = 7, rnd = function (k) { seed = (seed * 48271) % 2147483647; return Math.floor(seed / 2147483647 * k); }, s = world(), used = 0, hits = {};
   var total = function () { return C.poolOf(s, RA, 'wood', T).total; }, spent = function () { return 30 * KG - total(); };
   for (var i = 0; i < 400; i++) {
-    var act = rnd(6), open = s.goals.filter(function (g) { return !g.done; }), b4 = JSON.stringify(s), t0 = total(), did = null;
+    var act = rnd(6), open = s.goals.filter(function (g) { return !g.done && !g.archived; }), b4 = JSON.stringify(s), t0 = total(), did = null;
     try {
       if (act === 0) { did = '分份'; C.repack(s, RA, 'wood', { qty: [250, 500, 1000, 3000][rnd(4)], unit: '公克', n: rnd(8) }, T); assert.strictEqual(total(), t0, '分份不改總量'); }
       else if (act === 1) { did = '保留'; var rows = C.poolOf(s, RA, 'wood', T).rows; C.saveGoal(s, RA, { name: '物' + i, parts: [Object.assign({ name: '木材', kind: '物質件', need: 1, own: 1, rid: rows[rnd(rows.length)].id }, rnd(2) ? { qty: 1 + rnd(3000), unit: '公克' } : {})] }, T); assert.strictEqual(total(), t0, '保留不改總量'); }
       else if (open.length && act === 2) { did = '記用量'; var g = open[rnd(open.length)], L = C.lotsOf(s, g, g.parts[0])[0], was = L.lot.use || 0, q = rnd(4000); C.bookUse(s, RA, g.id, g.parts[0].id, { qty: q, unit: '公克' }, T); assert.strictEqual(t0 - total(), q * 1000 - was, '只算差額'); }
       else if (open.length && act === 3) { did = '做完'; var z = open[rnd(open.length)], unk = z.parts[0].lot.use == null; C.produceGoal(s, RA, z.id, T); if (!unk) assert.strictEqual(total(), t0, '做完放回沒用的，總量不變'); }
-      else if (s.goals.length && act === 4) { did = '刪掉'; C.removeGoal(s, RA, s.goals[rnd(s.goals.length)].id); assert.ok(total() === t0, '刪掉不會多也不會少'); }
+      else if (s.goals.length && act === 4) { did = '刪掉或封存'; var k0 = s.goals.length, y = s.goals[rnd(k0)], can = C.canDeleteDraft(s, y, T); C.removeGoal(s, RA, y.id); assert.ok(total() === t0 && s.goals.length === k0 - (can ? 1 : 0), '刪掉、封存都不會多也不會少'); }
       else if (act === 5) { did = '重開'; s = reopen(s); assert.strictEqual(total(), t0); }
     } catch (e) { if (e.code === 'ERR_ASSERTION') throw e; assert.strictEqual(JSON.stringify(s), b4, did + ' 被擋下來卻改到東西：' + e.message); hits[did + '擋'] = (hits[did + '擋'] || 0) + 1; }
     if (did) hits[did] = (hits[did] || 0) + 1; assert.ok(total() >= 0 && spent() >= used, '用掉的不會變回來 ' + did); 
