@@ -1,5 +1,5 @@
 // 改組件和換來的東西：從缺件卡片換到別的東西先問用在哪裡、不先勾；用過的那一件不能改成別的材料；存的時候被擋下來，原來的公告和用過的都沒動；
-// 還有空位不說掛滿、真的掛滿才說；刪掉做好的目標，用掉的還是用掉了；成交後改名，到期的那一份問主人；200 件的目標打得開、存得進去。
+// 還有空位不說掛滿、真的掛滿才說；封存目標，用掉的還是用掉了，還原也一樣；成交後改名，到期的那一份問主人；200 件的目標打得開、存得進去。
 // 有人給了一部分、還差幾份的，別人照樣能從圖上補；同名的行為不先勾成物質件，標出來；要的份數改少，多的放開；舊存檔裡多算的，一打開就整理好、存起來。
 // node v10/tests/t_parts.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
@@ -42,14 +42,15 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var before = await snap(); await H.ga('edit'); assert((await modal()).indexOf('換來的已經用了 1 份。要換別的材料，拿掉這一件再加新的') >= 0, '改目標：那一件下面寫換來的用了 1 份、要換材料怎麼做');
   await name(0, '牛肉'); await submit(); assert((await H.aErr()).indexOf('名字不能直接改成「牛肉」') >= 0, '改成牛肉：擋下來，說原因（' + await H.aErr() + '）'); if (OUT) await pg.screenshot({ path: OUT + '/v10_parts_rename.png' });
   await closeBox(); assert((await snap()) === before && (await g('雞蛋')).state === '已有', '關掉：還是雞蛋、還是已有');
-  // 4. 刪掉做好的目標：說清楚用掉了；重開也不會變回可以用的
-  await H.node('便當'); await H.ga('delete'); assert(/收到的東西可以用在別的目標/.test(await modal()), '還沒做好的：刪掉會放開'); await closeBox();
-  await H.node('便當'); await H.ga('produce'); await submit(); await closeBox(); await H.node('便當'); await H.ga('delete'); assert(/用掉的東西算用掉了/.test(await modal()) && !/可以用在別的目標/.test(await modal()), '做好的：說用掉的算用掉了'); await submit();
-  var left = "CORE.freeHolds(APP.state(),CORE.curChar(APP.me()).id,APP.now()).length", l1 = await H.ev(left); await pg.reload(); await pg.waitForTimeout(400); assert(l1 === 0 && (await H.ev(left)) === 0 && (await H.ev("APP.state().goals.filter(function(x){return x.role.indexOf('" + J1 + "')===0;}).length")) === 0, '刪掉以後和重開以後：都沒有變回可以用的');
+  // 4. 確認過換來的、做好的目標：沒有「刪除草稿」，只能封存；重開、還原都不會變回可以用的
+  var noDel = "!document.querySelector('[data-ga=\"delete\"]')"; await H.node('便當'); assert(await H.ev(noDel), '用了換來的雞蛋：沒有「刪除草稿」'); await H.ga('archive'); assert(/還沒用的材料會繼續保留/.test(await modal()), '還沒做好的：封存說材料繼續保留'); await closeBox();
+  await H.node('便當'); await H.ga('produce'); await submit(); await closeBox(); await H.node('便當'); assert(await H.ev(noDel), '做好的：沒有「刪除草稿」'); await H.ga('archive'); assert(/保留來源、成品和剩料/.test(await modal()), '做好的：說來源、成品和剩料都留著'); await submit();
+  var left = "CORE.freeHolds(APP.state(),CORE.curChar(APP.me()).id,APP.now()).length", l1 = await H.ev(left); await pg.reload(); await pg.waitForTimeout(400); assert(l1 === 0 && (await H.ev(left)) === 0 && (await H.ev("APP.state().goals.filter(function(x){return x.role.indexOf('" + J1 + "')===0;}).map(function(x){return !!x.archived;}).join()")) === 'true', '封存以後和重開以後：都沒有變回可以用的');
+  await H.ga('archives'); await H.ga('restore'); await pg.waitForTimeout(150); assert((await H.ev(left)) === 0 && (await g('便當') || {}).name === '便當', '從封存區還原：圖回來了，雞蛋還是用掉了');
   // 5. 改到一半被擋下來：什麼都沒動
   await setup([['雞蛋', 2], ['鹽', 1]], 'egg'); await redeem(); await confirmGot('雞蛋');
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.sendOffer(S,'" + J2 + "',{to:'" + J1 + "',get:['r1b'],give:['salt'],at:t+900e6,origin:S.goals[0].parts[1].nid},t);APP.changed();})()"); await H.home({ graphMode: 'goals' }); before = await snap();
-  await H.ga('edit'); await H.finger("function(){ return document.querySelector('#aParts [data-ga=\"delrow\"]'); }", '拿掉第一件'); await name(0, '糖'); await submit(); assert((await H.aErr()).indexOf('「鹽」還有人在換') >= 0, '拿掉雞蛋、鹽改成糖：鹽有人在換，擋下來'); await closeBox();
+  await H.ga('edit'); var bin = "function(){ return document.querySelector('#aParts [data-ga=\"delrow\"]'); }"; await H.finger(bin, '拿掉第一件'); await H.finger("function(){ return document.querySelector('#aParts .pUnused'); }", '還沒用過'); await H.finger(bin, '確認過，拿掉第一件'); await name(0, '糖'); await submit(); assert((await H.aErr()).indexOf('「鹽」還有人在換') >= 0, '拿掉雞蛋、鹽改成糖：鹽有人在換，擋下來'); await closeBox();
   await H.ev('APP.changed()'); e = await g('雞蛋'); assert((await snap()) === before && e.n.indexOf('1／2') >= 0, '關掉：公告編號、確認過的雞蛋都沒動（' + e.n + '）'); await pg.reload(); await pg.waitForTimeout(400); assert((await snap()) === before, '重開：也一樣');
   // 6. 真的掛滿了：才說掛滿；在等的那一件不擋著改別的
   await setup([['雞蛋', 1], ['餐盒', 1, 1]], 'egg', 1); await H.ev("(function(){var S=APP.state(),t=APP.now();for(var i=0;i<10;i++)CORE.postNotice(S,'" + J1 + "',{need:'需要'+i},t);CORE.assignHold(S,CORE.curChar(APP.me()).id,window.__h,null,t);APP.changed();})()"); await H.home({ graphMode: 'goals' });
