@@ -14,6 +14,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.ev("(function(){var S=APP.state(),c=CORE.firstChar(APP.roleOf('" + J2 + "')),v=CORE.version(c,APP.now());v.resources.push({id:'egg',name:'雞蛋',kind:'thing',def:'一顆',tags:[]});CORE.restock(S,'" + J2 + "','egg',6,APP.now());APP.changed();})()");
   // 1. 寫目標：三件，雞蛋要 3 份、刊登；餐盒自己有；場地給木匠用、不刊登
   await H.home(); await H.ga('new');
+  assert((await modal()).split('要跟別人換的，寫看得出有沒有給到的').length === 2, '編輯框寫一次缺件要寫什麼');
   await H.ga('submit'); assert((await H.aErr()).length > 0, '沒寫名字擋下來：' + await H.aErr());
   await H.setIn('aGoal', '野餐便當'); await row(0, { Name: '雞蛋', Need: 3 });
   await H.finger("function(){ return [...document.querySelectorAll('#aModal [data-ga=\"append\"]')].pop(); }", '再加一件'); await row(1, { Name: '餐盒', Need: 1, Own: 1 });

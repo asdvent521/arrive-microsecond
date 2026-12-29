@@ -7960,6 +7960,7 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
  const d=dialog(g?'編輯目標':'新增目標',
  (previous?note('原本那條需要會變成第一件，沿用同一張公告。'):'')+field('想做出什麼？','aGoal','例如：野餐便當',g?g.name:initial,C.GOAL_NAME)+'<div id="aSame" hidden></div>'+`<details class="a-more" ${g&&g.act?'open':''}><summary>選填：這一步叫什麼</summary>${field('做法的名字','aAct','例如：切割（做出來的是木板）',g&&g.act||'',C.ACT_NAME)}</details>`+
  `<div class="a-row"><b>組件</b>${btn('append','加一件','add','thin')}</div>
+ ${note('要跟別人換的，寫看得出有沒有給到的：一根轉軸、借場地 2 小時。缺靈感，可以寫「陪我聊創作 1 小時」。錢不行。')}
  <div id="aParts"></div><datalist id="aNames"></datalist>
  ${btn('append','再加一件','add','dashed')}
  <p class="a-note" id="aRoom" role="status"></p>

@@ -317,6 +317,10 @@ ok('缺「油漆」這個物質件，換來同名的行為：公告照找、不�
   var run = function (kind) { var w = given([act('e', '油漆')], 'e', [{ name: '油漆', kind: kind, need: 1, own: 0, post: true }]); return [nums(w.s, '油漆', w.t), w.s.notices.length, C.fitsPart(w.g.parts[0], w.h)]; };
   assert.deepStrictEqual([run('物質件'), run('能量件')], [[[0, 0, 1], 1, false], [[0, 1, 0], 0, true]]);
 });
+ok('缺件寫了說不清有沒有給到的（靈感、信任）：只在編輯框提醒，照樣存得進去、刊登得出去，不用寫大卡', function () {
+  var s = world([[A, '甲', []]]), g = C.saveGoal(s, R(A), { name: '畫一幅畫', parts: [{ name: '靈感', kind: '物質件', need: 1, own: 0, post: true }, { name: '信任', kind: '能量件', need: 1, own: 0, post: false }] }, T0);
+  assert.deepStrictEqual([g.parts.map(function (p) { return p.name; }), board(s)], [['靈感', '信任'], ['靈感']]);
+});
 /* ---------- 庫存：同一份只算一次 ---------- */
 ok('只有一份白米：需要三份不能算成已有三份；從資源表拿出來的那一份不再可換，改少、刪掉還沒做的目標放回去', function () {
   var s = world([[A, '甲', [thing('r', '白米', 1)]], [B, '乙', [thing('e', '雞蛋')]]]);
