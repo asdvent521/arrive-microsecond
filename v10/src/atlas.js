@@ -290,7 +290,7 @@ function lotFields(g,ls,into){return ls.map((z,i)=>`<div class="a-lot"><b>${E(z.
 const lotRead=ls=>ls.map((z,i)=>({part:z.part,hold:z.key,qty:$('u'+i).value,unit:$('u'+i+'U').value,into:$('n'+i)?$('n'+i).value:''})).filter(x=>x.qty.trim()||x.into.trim());
 // 同一次補記或更正，一次核對並提交所有來源。
 function usePop(g,p,correct=false){
- const ls=C.stepView(S(),g).lots.filter(z=>(!p||z.part===p.id)&&(!g.done||(correct?z.use!=null:z.use==null)));
+ const ls=C.stepView(S(),g).lots.filter(z=>!z.past&&(!p||z.part===p.id)&&(!g.done||(correct?z.use!=null:z.use==null)));
  if(!ls.length)throw Error('沒有要記的用量');
  const text=correct?'只改用量的差額。已經分給別人的部分不能收回，更正會留下紀錄。':g.done?'沒用到的會放回原本的來源。之後仍能更正尚未分出去的量。':'請填到現在一共用了多少，寫錯可以再改。';
  const d=dialog(correct?'更正實際用量':p?quote(p.name)+'用了多少':'補記用了多少',note(text)+lotFields(g,ls,correct),correct?'確認更正':'記下來',()=>{
@@ -308,7 +308,7 @@ const leftRow=(x={})=>`<div class="a-leftrow"><input class="lName" maxlength="20
 const leftRead=box=>Array.from(box.querySelectorAll('.a-leftrow')).map(r=>({name:r.querySelector('.lName').value.trim(),qty:r.querySelector('.lQty').value,unit:r.querySelector('.lUnit').value})).filter(x=>x.name||x.qty.trim());
 // 確認已產生：平常按一下就好；有記數量的才展開用量，剩下的隨時可以補
 function donePop(g){
- const ls=C.stepView(S(),g).lots,had=g.left;
+ const ls=C.stepView(S(),g).lots.filter(z=>!z.past),had=g.left;
  const runs=C.dealsOfGoal(S(),g).flatMap(d=>C.leftView(S(),d.id,M().serial).batches.filter(b=>b.run).map(b=>{
    const raw=d.left.batches.find(y=>y.id===b.id),qty=b.items.filter(x=>x.run).map(x=>x.name+' '+C.fmtQty(x.run.q,x.unit)).join('、');
    return note('第 '+b.n+' 批已累計 '+qty+'。'+(C.autoFinishBatch(S(),g,d,raw)?'這一步做完就依約結算。':'整批繼續累計，全部做完再到交換紀錄按「這一批做完了」。'));
@@ -328,7 +328,7 @@ function donePop(g){
 }
 // 一步的明細：原先保留、實用、未用；做出什麼、去了哪裡；剩下什麼
 function stepPop(gid){
- const g=S().goals.find(z=>z.id===gid);if(!self()||!g||C.serialOfChar(g.role)!==M().serial)throw Error('只能查看自己的步驟明細');const v=C.stepView(S(),g,M().serial),open=g.role===roleId,canFix=v.done&&v.lots.some(z=>z.use!=null),locked=canFix&&C.useLock(S(),g),blank=v.done&&v.lots.some(z=>z.use==null),li=(b,t)=>fact(b,t);
+ const g=S().goals.find(z=>z.id===gid);if(!self()||!g||C.serialOfChar(g.role)!==M().serial)throw Error('只能查看自己的步驟明細');const v=C.stepView(S(),g,M().serial),open=g.role===roleId,canFix=v.done&&v.lots.some(z=>z.use!=null&&!z.past),locked=canFix&&C.useLock(S(),g),blank=v.done&&v.lots.some(z=>z.use==null),li=(b,t)=>fact(b,t);
  const left=v.left.items.map(x=>[x.name+' '+x.text,x.fates.map(f=>f.text).concat(x.free?['還沒分 '+x.freeText]:[]).join('、')]).concat(v.deals.map(x=>[x.name,x.text+'・跟別人約好的'])),raw=v.left.raw.map(x=>[x.name+' '+x.text,(x.from?x.from+'換來的，':'')+'沒用到'+(x.free<x.q?'，還沒分 '+x.freeText:'')]);
  const d=dialog((g.archived?'已封存・':'')+v.title+(v.title!==v.name?'：做'+quote(v.name):''),`<h3>用了什麼</h3>${v.lots.length?`<ul class="a-from">${v.lots.map(z=>li(z.name,z.text+'・'+z.from)).join('')}</ul>`:note('沒有記數量，照份數算。')}
  <h3>${v.done?'做出來的':'還沒做好'}</h3><ul class="a-from">${li(v.name+(v.made?' '+v.made.text:v.done?' 1 份':''),v.madeTo.map(x=>x.text).join('、')||(v.done?v.made?'':'沒記做出多少':'預計'))}</ul>
@@ -403,7 +403,7 @@ function archivePop(g){
  const live=g.parts.some(p=>p.nid), waiting=C.waitingForStep(S(),g);
  dialog('封存'+quote(g.name)+'？',note('收起這張圖，保留來源、成品和剩料。可以從「封存區」還原。')+
  (waiting.length?note(waiting.map(z=>quote(z.name)).join('、')+'正在等這一步。封存後仍會連著，隨時可以還原。'):'')+
- (!g.done?note(C.canDeleteDraft(S(),g,T())?'封存會保留材料。若要釋出，請取消並選「刪除草稿」。':'還沒用的材料會繼續保留。若要釋出，請先改組件。'):'')+
+ (!g.done?note(C.canDeleteDraft(S(),g,T())?'封存會保留材料。若要釋出，請取消並選「刪除草稿」。':'還沒用的材料會繼續保留。要放開換來的那一份，先點那一件按「解除已有」；自己備妥的，改組件。'):'')+
  (live?note('未接洽的缺件公告會撤下，還原時不會自動重刊。'):'')+
  (C.ownLeftView(S(),g).items.concat(C.ownLeftView(S(),g).raw).some(x=>x.posted)?note('已刊登的剩料處理需要會繼續保留。'):''),
  '確認封存',()=>{C.archiveGoal(S(),roleId,g.id,T());goalId='';selected='main';page=0;A.changed();render(true);toast(C.io.saveError||'已收進封存區')});
@@ -419,11 +419,31 @@ function confirmHave(v,row,own){
  const lack=lackOf(row),list=gotList(row);let left=lack-(own||0);
  const pre=new Set();list.forEach(x=>{if(left>0&&(x.here||x.hit&&!x.part)){pre.add(x.h.id);left--}});
  dialog('確認已有'+quote(row.name),note('要 '+row.need+' 份，已經備妥 '+row.ready+' 份，還差 '+lack+' 份。')+
-  (list.length?`<h3>收到的，用在這裡</h3><div class="a-picks" id="aGot">${list.map(x=>`<label class="a-ch"><input type="checkbox" value="${E(x.h.id)}" ${pre.has(x.h.id)?'checked':''}><span>${E(x.h.name)+actTag(x.h)}・${E(nameOf(x.h.issuer))} ${E(fmt(x.h.atUs))}${x.part&&!x.here?'<small>原本要給'+quote(E(partName(x.part)))+'</small>':''}</span></label>`).join('')}</div>`:'')+
+  (list.length?`<h3>收到的，用在這裡</h3><div class="a-picks" id="aGot">${list.map(x=>`<label class="a-ch"><input type="checkbox" value="${E(x.h.id)}" ${pre.has(x.h.id)?'checked':''}><span>${E(x.h.name)+actTag(x.h)}・${E(nameOf(x.h.issuer))} ${E(fmt(x.h.atUs))}${x.h.usedQ?'<small>'+E(C.holdLeft(x.h))+'</small>':''}${x.part&&!x.here?'<small>原本要給'+quote(E(partName(x.part)))+'</small>':''}</span></label>`).join('')}</div>`:'')+
   `<label>我自己備妥幾份<input id="aOwn" type="number" min="0" max="${lack}" inputmode="numeric" value="${own||0}"></label>`+note('核對過實際拿到的東西再按。多的不用理，之後還選得到。'),'確認已有',()=>{
    const holds=Array.from(document.querySelectorAll('#aGot input:checked')).map(x=>x.value);
    commit(()=>C.confirmPart(S(),roleId,v.id,row.id,{own:+$('aOwn').value||0,holds},T()),'確認了'+quote(row.name));
   });
+}
+// 解除已有：換來的、確認用在這裡的挑一份放開，目標和組件都留著。用掉的不會回來；沒記用量的不猜，要自己勾「還沒用過」
+function releasePop(v,row){
+ const all=C.gotShares(S(),row.p),can=all.filter(x=>x.rest!==0);if(!can.length)throw Error('換來的都用完了，不能解除');
+ const q=(x,b)=>C.fmtBase(b,x.unit),rest=x=>x.rest==null?'1 份':q(x,x.rest),lack=row.need-row.ready+1;
+ const d=dialog('解除'+row.name+'的已有狀態？',(all.length>1?`<h3>選要解除哪一份</h3><div class="a-picks" id="aShares">${all.map(x=>`<label class="a-ch"><input type="radio" name="aShare" value="${E(x.h.id)}" ${x.rest===0?'disabled':can.length===1?'checked':''}><span>${E(x.h.name)+actTag(x.h)}・${E(nameOf(x.h.issuer))} ${E(fmt(x.h.atUs))}<small>${x.rest===0?'用完了，不能解除':E('可以重新分配 '+rest(x))}</small></span></label>`).join('')}</div>`:'')+
+  '<div id="aShareInfo"></div>'+note('解除後，'+v.name+'仍然需要'+row.name+(row.need>1?'，還差 '+lack+' 份':'')+'。'),'確認解除',()=>{
+   const x=now();if(!x)throw Error('先選要解除哪一份');
+   if(!x.noted&&!$('aUnused').checked)throw Error(x.rest==null?'還沒用過才能解除，請先勾選':'還沒用過請先勾選；用過了，先按取消再按「記用了多少」');
+   later.delete(x.h.id);commit(()=>C.releaseGot(S(),roleId,v.id,row.id,x.h.id,{unused:!x.noted},T()),'解除了，'+rest(x)+'可以重新分配');
+  });
+ const now=()=>{if(all.length<2)return all[0];const el=d.querySelector('[name="aShare"]:checked');return el&&all.find(x=>x.h.id===el.value)};
+ const usedText=x=>x.used>(x.here||0)?q(x,x.used)+'（這裡'+(x.noted?'用了 '+q(x,x.here):'沒有記錄')+'）':x.noted?q(x,x.used):'沒有記錄';
+ const show=()=>{
+  const x=now();if(!x)return;
+  const lines=[['原本收到',x.all==null?'1 份':q(x,x.all)],['已經使用',usedText(x)],['可以重新分配',rest(x)]];
+  $('aShareInfo').innerHTML=`<div class="a-use">${lines.map(r=>`<div class="a-row"><small>${r[0]}</small><b>${E(r[1])}</b></div>`).join('')}</div>`+
+   (x.noted?x.here?note('用掉的 '+q(x,x.here)+'會留在'+v.name+'的紀錄，解除以後不能再改。'):'':check('aUnused',false,'這一份還沒用過')+note(x.rest==null?'這一份沒寫每份多少，用過一部分就不能拆開。':'用過一些的話，先按「記用了多少」，再來解除。'));
+ };
+ d.onchange=e=>{$('aError').hidden=true;if(e.target.name==='aShare')show()};show();
 }
 function partName(pid){for(const g of S().goals){const p=g.parts.find(x=>x.id===pid);if(p)return g.name+'的'+p.name}return ''}
 // 這一份要用在哪一件：列出這個角色還缺的（名字和作用都合的排最前面，再來是照那條缺件找來的）
@@ -569,7 +589,7 @@ function heading(isShort){
  if(demo())bar(`<span><b>示範</b>阿禾的圖，隨便點都不會存檔。</span><span class="a-btns">${btn('practice','新手教學','','textonly')}${btn('start','開始使用','arrow','textonly')}</span>`);
  if(!own){const v=mapData&&mapData.v;bar(`<span>${v&&mode==='goals'?v.full?E(p.name)+'公開了這張圖，所以你看得到':E(p.name)+'只刊登了缺件，沒有公開整張圖':E(p.name)+'的圖'}</span><span class="a-btns">${btn('visit','他的資源表','res','textonly',serial)}${btn('ocal','他的日曆','cal','textonly',serial)}${btn('home','回到我的資源圖','back','textonly')}</span>`)}
  if(C.io.blocked||C.io.saveError||C.io.loadIssue)bar(`<span>${E(C.io.unavailable?'這個瀏覽器不能存檔，離開以前記得匯出。':C.io.saveError||C.io.loadIssue&&C.io.loadIssue.message||'還沒存進去，先匯出一份。')}</span>`+btn('storage','存檔','save','textonly'),'warn');
- if(own&&mapData)holdAsks().forEach(x=>bar(`<span>${x.got?'你拿到了':'換到了、還沒拿到的'}${E(quote(x.h.name))+actTag(x.h)}，要用在哪裡？</span><span class="a-btns">${x.list.slice(0,3).map(z=>btn('assign',E(z.hit?z.g.name:z.g.name+'的'+z.p.name),'','solid mini',x.h.id,'',` data-part="${E(z.p.id)}" data-goal="${E(z.g.id)}"`)).join('')}${btn('assignMore','別的','','textonly',x.h.id)}${btn('later','先不用','','textonly',askKey(x))}</span>`,'ask'));
+ if(own&&mapData)holdAsks().forEach(x=>bar(`<span>${x.got?'你拿到了':'換到了、還沒拿到的'}${E(quote(x.h.name))+actTag(x.h)+(x.h.usedQ?'（'+E(C.holdLeft(x.h))+'）':'')}，要用在哪裡？</span><span class="a-btns">${x.list.slice(0,3).map(z=>btn('assign',E(z.hit?z.g.name:z.g.name+'的'+z.p.name),'','solid mini',x.h.id,'',` data-part="${E(z.p.id)}" data-goal="${E(z.g.id)}"`)).join('')}${btn('assignMore','別的','','textonly',x.h.id)}${btn('later','先不用','','textonly',askKey(x))}</span>`,'ask'));
  const utils=`<div class="a-utils">${btn('search','','find','square','','序號或密鑰')}${demo()?'':btn('storage','','save','square','','存檔')}${btn('help','','info','square','','說明')}</div>`;
  const nav=NAV.map(([id,k,ic])=>btn('sheet',k,ic,'nav',id)).join('');
  const needs=btn('sheet','看需要','find','solid needs','cards');
@@ -730,6 +750,7 @@ function actions(n){
     if(n.find>0)x+=btn('look','找這一件','find',ready||n.way?'line':'solid');
     x+=btn('own','我自己有','check','line');
    }
+   if(!v.done&&n.p&&C.gotShares(S(),n.p).some(z=>z.rest!==0))x+=btn('release','解除已有','back','line');
    if(!v.done)x+=btn('edit','改組件','edit','line');
  }else if(n.goal){
    if(!v.done&&v.count===v.total)x+=btn('produce','確認已產生','check','solid');
@@ -761,7 +782,7 @@ function records(n,all=false){
 function sourcesHtml(n){
  const al=S().alloc,from=n.p?C.partFrom(n.p):{made:0,stock:0,self:0},line=t=>`<li><span>${t}</span></li>`,
   own=(from.made?line(n.p.item?'從別的目標剩下的'+E(quote(n.p.name))+'拿來的':'從做出來的'+E(quote(n.p.name))+'拿 '+from.made+' 份'):'')+(from.stock?line('從資源表拿 '+from.stock+' 份'):'')+(from.self?line('我自己備妥 '+from.self+' 份'):'');
- const got=n.holds.map(h=>{const ok=al[h.id]&&al[h.id].ok,st=ok?'用在這裡了':h.status==='redeemed'?'拿到了，還沒確認':'還沒拿到';
+ const got=n.holds.map(h=>{const ok=al[h.id]&&al[h.id].ok,st=ok?(C.gotShares(S(),n.p).some(z=>z.h===h&&z.rest===0)?'用在這裡，用完了':'用在這裡了'):h.status==='redeemed'?'拿到了，還沒確認':'還沒拿到';
   return `<li><span>${E(nameOf(h.issuer))}的${E(h.name)}<small>${st}</small></span><span class="a-btns">${A.roleOf(h.issuer)?btn('other','看他的圖','','thin',h.issuer,'',` data-role="${E(h.issuerRole)}"`):''}${ok?'':btn('assignMore','改用在別的','','thin',h.id)}</span></li>`}).join('');
  return own||got?`<h3>哪裡來的</h3><ul class="a-from">${own}${got}</ul>`:'';
 }
@@ -773,7 +794,7 @@ function flowHtml(){
  const mid=f.steps.length||f.places.length?`<div class="a-flow-arrow" aria-hidden="true">↓</div><div class="a-flow"><h4>誰在哪裡做</h4>${f.steps.map(x=>`<div class="a-flow-line">${E(x.text)}${x.have?'':'<small>（預計）</small>'}</div>`).join('')}${f.places.map(p=>`<div class="a-flow-line">場地「${E(p.name)}」${p.status==='已有'?'':'<small>（'+E(p.status)+'）</small>'}：給${E(p.uses.join('、'))}用${p.by.length?'，'+E(p.by.join('、'))+'提供':''}</div>`).join('')}${f.places.length?'<p class="a-note">提供場地的人不因為出借就負責剩下的東西；剩下的照那一筆交換約定的算。</p>':''}</div>`:'';
  const left=f.left.map(x=>x.none?`<button type="button" data-ga="leftSee" data-id="${E(x.dock)}"><span><b>當初約定沒有剩料，補登</b></span><small>多出來的剩料從這裡列${I('next',14)}</small></button>`:`<button type="button" data-ga="leftSee" data-id="${E(x.dock)}"><span><b>${E(x.name)}</b>${x.batch>1?'<small>第 '+x.batch+' 批</small>':''}</span><small>${E(x.ask?'追加的還在等同意':x.planned?x.text:x.open&&x.open.length?x.text+'・'+x.open.join('，'):x.done?x.text+'・處理完了':x.text)}${I('next',14)}</small></button>`).join('');
  // 拆出去的步驟、這一步的用量：平常一行，點開才看每一樣用了多少、做出什麼、剩下什麼
- const lots=v.g.parts.some(p=>C.lotsOf(S(),v.g,p).length),row=(id,b,t,ga='step')=>`<button type="button" data-ga="${ga}" data-id="${E(id)}"><span><b>${E(b)}</b></span><small>${E(t)}${I('next',14)}</small></button>`;
+ const lots=C.stepView(S(),v.g).lots.length,row=(id,b,t,ga='step')=>`<button type="button" data-ga="${ga}" data-id="${E(id)}"><span><b>${E(b)}</b></span><small>${E(t)}${I('next',14)}</small></button>`;
  const subs=f.subs.length||lots||f.made?`<div class="a-flow-arrow" aria-hidden="true">↓</div><div class="a-flow"><h4>一步一步</h4>${f.subs.map(z=>row(z.goal,z.title+(z.archived?'（已封存）':''),z.done?'做好了'+(z.title!==z.name||z.made?'：'+z.name+(z.made?' '+z.made:''):''):'還沒做好')).join('')}${row(v.id,C.stepTitle(v.g)+'（這一步）',(f.done?'做好了':'還在做')+(f.made?'：'+f.name+' '+f.made:''))}</div>`:'';
  const mine=f.own,ownRow=f.done||mine.state!=='unset'||mine.raw.length||lots||v.g.deal||!f.left.length&&C.dealChoices(S(),M().serial).length?row(v.id,'剩下的東西（自己的）',(v.g.deal?'跟別人約好的記在那一筆・':'')+(mine.state==='none'?'沒有剩下的':mine.items.concat(mine.raw).map(x=>x.name+' '+x.text+(x.raw?'（沒用到）':'')+(x.free?x.free<x.q?'・還沒分 '+x.freeText:'':'・分完了')).join('、')||'沒記（選填）'),'ownLeft'):'';
  const sum=f.sum.length?`<div class="a-flow a-sum"><h4>整體算起來</h4>${f.sum.map(t=>`<div class="a-flow-line">${E(t)}</div>`).join('')}</div>`:'';
@@ -902,6 +923,7 @@ function act(a,b){
  case 'search':findPerson();break;
  case 'own':if(lackOf(n)===1)commit(()=>C.confirmPart(S(),roleId,v.id,n.id,{own:1},T()),quote(n.name)+'已有');else confirmHave(v,n,lackOf(n));break;
  case 'finish':confirmHave(v,n,0);break;
+ case 'release':releasePop(v,n);break;
  case 'assign':assign(id,b.dataset.part,b.dataset.goal);break;
  case 'assignMore':assignPop(id);break;
  case 'later':later.add(id);render();break;
