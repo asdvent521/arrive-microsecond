@@ -107,8 +107,44 @@ ok('做完的時候，解除前用掉的也算進這一步的用量；更正只�
   var x = g.left.items[0]; C.ownLeftFate(s, RA, g.id, x.id, { how: 'done', qty: 15 }, clock); blocked(s, function () { C.ownLeftFate(s, RA, g.id, x.id, { how: 'done', qty: 1 }, clock); }, /實際用量是 15 公斤/, '10＋5'); blocked(s, function () { use(s, g, a, 0); }, /沒有記每份多少|用量/, '解除過的那一份不能再改');
   same(C.goalMatter(s, g).map(function (m) { return [m.used / 1e6, m.unused / 1e6]; }), [[15, 25]]); same(s.holds.find(function (h) { return h.id === a.id; }).usedQ, 10e6);
 });
+
+/* ---------- 拿掉用過的那一件（12-29 複驗：明細和約定跟著不見，整批提早結算）---------- */
+// 白米換來 500，約好米糠 10～50 公克、乙先記累計；飯糰有白米、海苔，用了 200。way：keep 解除、留著白米那一列；drop 解除再拿掉；direct 沒解除直接拿掉
+function meal(way, run, used) {
+  var s = world(), h = got(s, 'rice', [{ name: '米糠', unit: '公克', min: 10, max: 50 }]), d = s.dockings.find(function (x) { return x.id === h.docking; }), g = save(s, '飯糰', [P('白米'), P('海苔', { own: 1 })]); C.leftProgress(s, B, d.id, 'b1', 0, run || 20, '公克', clock);
+  have(s, g, h); if (used !== null) use(s, g, h, used || 200); if (way !== 'direct' && way !== 'hold') release(s, g, h, UNUSED); if (way === 'drop' || way === 'direct') save(s, '飯糰', [goal(s, g).parts[1]], { id: g.id }); return { s: reopen(s), g: g, h: h, d: d.id };
+}
+var cook = function (m) { var z = save(m.s, '煮粥', [P('白米')]); have(m.s, z, m.h); C.produceGoal(m.s, RA, z.id, clock); return goal(m.s, z); }, bran = function (m) { var x = m.s.dockings.find(function (y) { return y.id === m.d; }).left.batches[0].items[0]; return [x.actual == null ? null : x.actual, x.pend ? x.pend.q : null]; };
+var trace = function (m) { var g = goal(m.s, m.g); return [C.stepView(m.s, g, A).lots.filter(function (x) { return x.key === m.h.id; }).map(function (x) { return [x.name, x.use / G, x.from]; }), C.goalMatter(m.s, g, A).map(function (x) { return x.used / G; }), C.leftOfGoal(m.s, g, A).map(function (x) { return x.dock === m.d; }), C.dealsOfGoal(m.s, g).length]; };
+ok('拿掉用過的那一件：用了多少、跟誰換的、剩料約定都留在原目標，跟留著那一列一樣；重開、封存還原都在', function () {
+  ['keep', 'drop', 'direct'].forEach(function (way) {
+    var m = meal(way), want = [[['白米', 200, '乙換來的']], [200], [true], 1]; same(trace(m), want, way); C.archiveGoal(m.s, RA, m.g.id, clock); m.s = reopen(m.s); C.restoreGoal(m.s, RA, m.g.id); same(trace(m), want, way + ' 封存還原'); same([rest(m.s, m.h), free(m.s)], [300, [m.h.id]], way + ' 只剩 300、只有一份');
+  });
+  var m = meal('drop'), g = goal(m.s, m.g), row = C.goalStats(m.s, g, clock); same([g.parts.map(function (p) { return p.name; }), row.count, row.left, m.s.notices.filter(function (n) { return n.role === RA; }).length], [['海苔'], 1, 0, 0], '只是紀錄：不算組件、不算缺件、沒有公告'); assert.ok(!C.canDeleteDraft(m.s, g, clock)); assert.ok(!/spent|用掉/.test(JSON.stringify(C.goalViews(m.s, B, RA, clock))), '別人看不到');
+});
+ok('拿掉以後，剩下的用在別的目標做完：整批照樣累計，不直接結算、不提早送待確認；按「這一批做完了」才結算一次', function () {
+  ['keep', 'drop', 'direct'].forEach(function (way) { [20, 5].forEach(function (run) { var m = meal(way, run); cook(m); same(bran(m), [null, null], way + ' 累計 ' + run); if (way !== 'keep') { C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [null, null], way + ' 飯糰也做完，還是等本人說'); } m.s = reopen(m.s); if (way !== 'keep') { var q = meal(way, run); C.produceGoal(q.s, RA, q.g.id, clock); same(bran(q), [null, null], way + ' 飯糰先做完，還有 300 沒用'); cook(q); same(bran(q), [null, null], way + ' 再做粥'); } if (run === 20) { C.leftFinish(m.s, A, m.d, 'b1', clock); same(bran(m), [20, null]); } }); });
+});
+ok('留著和拿掉的結算結果一樣：500 全用在飯糰，飯糰做完就結算；整份沒用過就放開的，由真的用它的目標結算', function () {
+  ['hold', 'direct'].forEach(function (way) { var m = meal(way, 20, 500); same(free(m.s), [], '用完的不會再放出來'); C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [20, null], way); });
+  ['keep', 'drop'].forEach(function (way) { var m = meal(way, 20, null); same(trace(m)[0], []); cook(m); same(bran(m), [20, null], way + ' 沒用過'); });
+});
+ok('舊的紀錄沒留下是哪個目標用的：不猜，也不自己結算', function () {
+  var m = meal('drop'); delete goal(m.s, m.g).spent; m.s = reopen(m.s); same(trace(m)[0], [], '不憑名字補'); cook(m); same(bran(m), [null, null]);
+});
+ok('同名的新組件不接舊紀錄；拿掉好幾次，用掉的都在、只算一次；改組件被擋下來，一樣都不動', function () {
+  var m = meal('drop'), s = m.s, g = goal(s, m.g); save(s, '飯糰', [g.parts[0], P('白米')], { id: g.id }); same([goal(s, g).parts[1].past == null, stat(s, g, 1)], [true, ['缺件', 0, 1]]); have(s, g, m.h, 1); same(C.lotsOf(s, goal(s, g), goal(s, g).parts[1])[0].lot.plan, 300 * G); use(s, g, m.h, 100, 1);
+  blocked(s, function () { save(s, '飯糰', [Object.assign({}, goal(s, g).parts[0], { own: 0, post: true })].concat(Array(11).fill(0).map(function (_, i) { return P('料' + i, { post: true }); })), { id: g.id }); }, /公告欄還能掛/, '沒存成就不能先記用量');
+  save(s, '飯糰', [goal(s, g).parts[0]], { id: g.id }); m.s = reopen(s); same([trace(m)[0], trace(m)[1], rest(m.s, m.h), goal(m.s, g).spent.length], [[['白米', 200, '乙換來的'], ['白米', 100, '乙換來的']], [300], 200, 2]);
+  var bad = JSON.parse(JSON.stringify(m.s)); bad.goals.forEach(function (x) { if (x.spent) x.spent[0].lot.use = 1; }); assert.throws(function () { C.readCopy(JSON.stringify(Object.assign(bad, { v: 10, model: 5 }))); }, /讀不出來|對不起來|存檔/);
+});
+ok('拿掉以前用掉的、填過進成品多少的，都算進這一步的材料和整體', function () {
+  var s = world(), g = save(s, '木板', [P('木材'), P('木材')]), a = got(s, 'wood'), b = got(s, 'wood'); have(s, g, a); have(s, g, b, 1); C.bookUse(s, RA, g.id, g.parts[0].id, { hold: a.id, qty: 10, into: 8 }, clock); save(s, '木板', [goal(s, g).parts[1]], { id: g.id });
+  C.produceGoal(s, RA, g.id, clock, { uses: [{ part: g.parts[1].id, hold: b.id, qty: 5, into: 4 }], left: { items: [{ name: '木屑', qty: 20, unit: '公斤' }] } }); s = reopen(s); g = goal(s, g); same(C.goalMatter(s, g).map(function (m) { return [m.used / 1e6, m.into / 1e6, m.unused / 1e6]; }), [[15, 12, 25]]);
+  C.ownLeftFate(s, RA, g.id, g.left.items[0].id, { how: 'done', qty: 15 }, clock); blocked(s, function () { C.ownLeftFate(s, RA, g.id, g.left.items[0].id, { how: 'done', qty: 1 }, clock); }, /實際用量是 15 公斤/); blocked(s, function () { use(s, g, a, 3); }, /./, '拿掉的不能再改');
+});
 ok('亂走 20 趟：指定、用、解除、封存、還原、改組件、存讀混著來，每一份都對得起來', function () {
-  for (var seed = 1; seed <= 20; seed++) {
+  var cuts = 0; for (var seed = 1; seed <= 20; seed++) {
     var r = seed * 7919, rnd = function (k) { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 65536) % k; }, s = world(), gs = ['飯糰', '煮粥', '米糕'].map(function (x, i) { return save(s, x, [P('白米', { need: i + 1 })]); }), hs = [0, 1, 2, 3].map(function () { return got(s, 'rice'); });
     var spent = {}, now = {}, docks = JSON.stringify([s.dockings, s.redeems]); hs.forEach(function (h) { spent[h.id] = 0; });
     for (var k = 0; k < 120; k++) {
@@ -116,15 +152,17 @@ ok('亂走 20 趟：指定、用、解除、封存、還原、改組件、存讀
       try {
         if (op < 2) { have(s, g, h); now[h.id] = 0; } else if (op < 4) { var q = rnd(501); use(s, g, h, q); now[h.id] = q; } else if (op < 6) { release(s, g, h, UNUSED); spent[h.id] += now[h.id]; now[h.id] = 0; }
         else if (op === 6) { if (goal(s, g).archived) C.restoreGoal(s, RA, g.id); else C.archiveGoal(s, RA, g.id, clock); }
-        else if (rnd(2)) save(s, g.name, goal(s, g).parts.map(function (p) { return Object.assign({}, p, { need: 1 + rnd(3) }); }), { id: g.id }); else s = reopen(s);
+        else if (rnd(3)) save(s, g.name, goal(s, g).parts.map(function (p) { return Object.assign({}, p, { need: 1 + rnd(3) }); }), { id: g.id });
+        else if (rnd(2)) { var cut = C.gotShares(s, goal(s, g).parts[0]).map(function (x) { return x.h.id; }); save(s, g.name, [P('白米', { need: 1 + rnd(3) })], { id: g.id }); cut.forEach(function (id) { spent[id] += now[id]; now[id] = 0; }); cuts += cut.length; } else s = reopen(s);
       } catch (e) { assert.strictEqual(JSON.stringify(s), was, '第 ' + seed + ' 趟第 ' + k + ' 步被擋下來，資料要一樣：' + e.message); }
       hs.forEach(function (h) {
-        var x = s.holds.find(function (y) { return y.id === h.id; }), sh = [], past = 0; s.goals.forEach(function (z) { z.parts.forEach(function (p) { sh = sh.concat(C.gotShares(s, p).filter(function (y) { return y.h === x; })); if (p.past && p.past[h.id]) past += p.past[h.id].use; }); });
+        var x = s.holds.find(function (y) { return y.id === h.id; }), sh = [], past = 0; s.goals.forEach(function (z) { z.parts.forEach(function (p) { sh = sh.concat(C.gotShares(s, p).filter(function (y) { return y.h === x; })); if (p.past && p.past[h.id]) past += p.past[h.id].use; }); (z.spent || []).forEach(function (y) { if (y.hold === h.id) past += y.lot.use; }); });
         assert.ok(sh.length < 2, '一份只在一個地方'); same([(x.usedQ || 0) / G, past / G], [spent[h.id], spent[h.id]], '第 ' + seed + ' 趟第 ' + k + ' 步：用掉的'); same((sh.length ? sh[0].rest + sh[0].used : C.holdRest(x) + (x.usedQ || 0)) / G, 500, '總量');
       });
       s.goals.forEach(function (z) { assert.ok(C.partStat(s, z, z.parts[0], clock).ready <= z.parts[0].need); });
     }
     assert.strictEqual(JSON.stringify([s.dockings, s.redeems]), docks, '交換和兌現沒動');
   }
+  assert.ok(cuts > 20, '拿掉過好幾件：' + cuts);
 });
 console.log('\n' + (nf ? nf + ' 組沒過，' : '全部通過：') + n + ' 組' + (file ? '（' + path.basename(file) + '）' : ''));
