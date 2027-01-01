@@ -126,5 +126,32 @@ ok('21 合起來超過今天還能給的樣數：按的時候就擋下', functio
 ok('22 示範的人開的：幾秒內自動把同意的算進去；有人走了他會再算一次', function () {
   var s = world(), sl = C.addSlot(s, B, AT, 5, T - DAY, true, null, true).id, snd = function (w, give, t) { return C.sendOffer(s, w, { to: B, get: ['motor'], give: [give], slot: sl }, t); }; snd(A, 'tea', T); snd(F, 'junk', T + 1); same(C.demoAgree(s, A, T + 1e6), 0); C.demoAgree(s, A, T + 9e6); same([C.offersOf(s).length, slotOf(s, sl).set.pairs.length], [0, 2]); go(s); same(s.dockings.map(function (d) { return d.traded; }), [true, true]);
 });
+ok('23 亂走 150 趟：送邀請、改、按好、取消、份數增減、同一刻又另外約、按哪幾筆都亂來。按的那一組要嘛全部成、要嘛一筆都沒成；沒算進去的整筆拿掉再判也一樣；份數對得起來', function () {
+  var seed = 5, r = function (k) { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * k); }, one = function (a) { return a[r(a.length)]; }, HAS = {}, all = 0, none = 0, pair = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; };
+  HAS[A] = ['board', 'tea']; HAS[B] = ['motor']; HAS[D] = ['shaft']; HAS[E] = ['shaft2']; HAS[F] = ['junk'];
+  var sum = function (s) { return JSON.stringify(s.roles.map(function (x) { var k = C.firstChar(x).stock; return Object.keys(k).sort().map(function (id) { return id + (k[id].avail + k[id].reserved); }); })); }, won = function (s, sl) { return s.dockings.filter(function (d) { return d.slot === sl && d.traded; }).map(function (d) { return pair(d.a, d.b); }).sort(); };
+  for (var i = 0; i < 150; i++) {
+    var s = world({ board: { avail: 1 + r(5) }, motor: { avail: 1 + r(3) }, shaft: { avail: 1 + r(3) } }), sl = open(s, 1 + r(5)), t = T;
+    for (var k = 4 + r(16); k > 0; k--) {
+      t += (1 + r(40)) * 1e6; var w = one([B, D, E, F]), what = r(11), o = C.offersOf(s).length ? one(C.offersOf(s)) : null, booked = slotOf(s, sl).bookings, rows = keys(s, sl);
+      try {
+        if (what < 4) send(s, w, sl, r(7) ? HAS[w] : [X], r(7) ? one(HAS[A]) : X, t);
+        else if (what === 4 && o) C.reviseOffer(s, o.to, o.id, { get: [one(HAS[o.from])], give: [one(HAS[o.to])], slot: sl }, t);
+        else if (what === 5 && o && o.to !== A) C.acceptOffer(s, o.to, o.id, t);
+        else if (what === 6 && booked.length) { w = one(booked); if (r(2)) C.cancelPair(s, w, sl, A, t); else C.cancelPair(s, A, sl, w, t); }
+        else if (what === 7) { w = r(2) ? A : w; C.restock(s, w, one(HAS[w]), r(5) < 3 ? -1 : 1); }
+        else if (what === 8) { o = C.sendOffer(s, w, { to: A, get: [one(HAS[A])], give: HAS[w], at: AT - r(3) * 10e6 }, t); C.acceptOffer(s, A, o.id, t + 1); }
+        else if (what > 8 && rows.length) C.setGather(s, A, sl, rows.filter(function () { return r(4); }).concat(rows[0]).filter(function (x, j, a) { return a.indexOf(x) === j; }), t, r(2) ? true : undefined);
+      } catch (e) { assert.ok(!/^(Type|Reference|Range|Syntax)Error$/.test(e.name), e.stack); }
+      if (!r(8)) s = reopen(s);
+    }
+    var x = slotOf(s, sl), set = (x.set ? x.set.pairs : []).map(function (q) { return pair(q.a, q.b); }).sort(), gaps = C.gatherGaps(s, x).length, was = sum(s), y = reopen(s), got;
+    C.judge(s, AT + 1); got = won(s, sl); if (got.length) all++; else if (set.length) none++;
+    if (got.length) same([got, gaps], [set, 0], i + '：成了就是按的那一組全部'); same(sum(s), was, i + '：可換＋已保留不變');
+    C.offersOf(y).filter(function (q) { return q.slot === sl; }).forEach(function (q) { C.declineOffer(y, q.to, q.id, t + 1); }); slotOf(y, sl).bookings.slice().forEach(function (b) { if (set.indexOf(pair(A, b)) < 0) C.cancelPair(y, A, sl, b, t + 2); });
+    C.judge(y, AT + 1); same(won(y, sl), got, i + '：沒算進去的拿掉，結果一樣');
+  }
+  assert.ok(all >= 40 && none >= 15, '成和不成都要走到：' + [all, none]);
+});
 
 console.log('\n' + (nf ? nf + ' 項沒過，' : '全部通過：') + n + ' 項');
