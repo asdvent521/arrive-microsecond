@@ -253,16 +253,17 @@ ok('6a. 保留：記給的人、東西、哪次對接、保留到哪天（沒有
   throws(function () { C.redeem(s, J3, h.id, T0 + 130e6); }, /不是你的/);
   assert.strictEqual(C.heldCount(s, J2, J1, T0 + 130e6), 0);
 });
-ok('6b. 保留到期沒換：作廢、貨回到可換、留紀錄；沒寫保留天數就不會到期', function () {
+ok('6b. 保留到期沒按收到：貨留著不自動加回、問給的人、留紀錄，收到了照樣可以按；沒寫保留天數就不會到期', function () {
   var s = base(), slot = meet(s, J1, [J2]); C.setWants(s, slot.id, J2, J1, ['x', 'y']); C.setWants(s, slot.id, J1, J2, [E, E]);   // x 保留 2 天，y 一直
   C.judge(s, T0 + 60e6);
   var hx = s.holds.find(function (h) { return h.resource === 'x'; }), hy = s.holds.find(function (h) { return h.resource === 'y'; });
   assert.strictEqual(C.expire(s, T0 + 2 * DAY), 0, '第二天還在');
   assert.strictEqual(C.expire(s, T0 + 3 * DAY), 1, '第三天到期');
   assert.strictEqual(hx.status, 'expired'); assert.strictEqual(hy.status, 'held');
-  assert.deepStrictEqual(C.stockOf(s.roles[0], 'x'), { avail: 1, reserved: 0 });
-  assert.ok(s.records.some(function (r) { return r.kind === 'expire' && /到期沒兌現，作廢，東西回到可換/.test(r.text) && !/點/.test(r.text); }));
-  throws(function () { C.redeem(s, J2, hx.id, T0 + 3 * DAY); }, /到期作廢/);
+  assert.deepStrictEqual(C.stockOf(s.roles[0], 'x'), { avail: 0, reserved: 1 }, '沒人說東西還在，就不放回可換');
+  assert.ok(s.records.some(function (r) { return r.kind === 'expire' && /保留期限過了，還沒按收到/.test(r.text) && !/點/.test(r.text); }));
+  assert.deepStrictEqual(C.holdAsks(s, J1, T0 + 3 * DAY).map(function (q) { return [q.h.id, q.kind]; }), [[hx.id, 'ask']], '問給的人還在不在手上');
+  assert.strictEqual(C.redeem(s, J2, hx.id, T0 + 3 * DAY).ok, true, '收到了，晚按也算'); assert.deepStrictEqual(C.stockOf(s.roles[0], 'x'), { avail: 0, reserved: 0 });
   assert.strictEqual(C.expire(s, T0 + 400 * DAY), 0); assert.strictEqual(C.holdStatus(hy, T0 + 400 * DAY), 'held', '一直保留');
   assert.strictEqual(C.redeem(s, J2, hy.id, T0 + 400 * DAY).ok, true);
 });
@@ -700,14 +701,14 @@ ok('每一筆：約好的時候就有（未來的預約），取消預約就沒�
   assert.strictEqual(x2.other.name, '乙'); assert.strictEqual(x2.other.gone, true); assert.strictEqual(x2.gave[0].name, '一杯茶');
   assert.ok(!s.entries.some(function (e) { return e.status === 'booked' && (e.a === J2 || e.b === J2); }), '不玩了的人未來的預約拿掉');
 });
-ok('每一筆：兌現和到期作廢寫進原本那一筆的狀態，不另外算一筆', function () {
+ok('每一筆：兌現和期限過了寫進原本那一筆的狀態，不另外算一筆', function () {
   var s = houseBase(), a = C.addSlot(s, J1, T0 + 60e6, 5, T0); C.book(s, J2, a.id, T0); C.setWants(s, a.id, J2, J1, ['x', 'y']); C.setWants(s, a.id, J1, J2, [E, E]); C.judge(s, T0 + 60e6);
   var n = s.entries.length, h = s.holds.find(function (x) { return x.resource === 'y'; }); C.redeem(s, J2, h.id, T0 + DAY);
   C.expire(s, T0 + 4 * DAY);
   assert.strictEqual(s.entries.length, n, '兌現、到期不另外算一筆');
   var det = C.dayDetail(s, J1, J1, C.dayNum(T0)), e = det.entries[0];
   var st = {}; e.gave.forEach(function (it) { st[it.name] = it.state; });
-  assert.ok(/^換了 \d\d-\d\d$/.test(st['一杯茶']), '換了 月-日：' + st['一杯茶']); assert.ok(/^到期作廢/.test(st['畫一張圖']), '畫保留 2 天，到期作廢：' + st['畫一張圖']);
+  assert.ok(/^換了 \d\d-\d\d$/.test(st['一杯茶']), '換了 月-日：' + st['一杯茶']); assert.ok(/^期限過了，還沒按收到/.test(st['畫一張圖']), '畫保留 2 天，期限過了：' + st['畫一張圖']);
   assert.strictEqual(e.got[0].state, undefined, '我拿到的「空的」不進背包、沒有狀態'); assert.strictEqual(e.got.length, 2);
 });
 ok('藏：每一筆兩邊各有設定，約的人在約的那一刻、主人在被約的那一刻照自己的「新的一筆預設」；之後在那一筆上隨時改，各管各的能量之家', function () {

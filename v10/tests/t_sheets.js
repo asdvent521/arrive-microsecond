@@ -59,6 +59,7 @@ var ASPECT = "(function(){var p=document.querySelector('#tmain section.page');if
   await H.clickText('‹ 前一個月', '#tmain'); var prevYM = JSON.parse(await calYM()); var tY = JSON.parse(ymT);
   assert(prevYM.m === (tY.m + 11) % 12 && (await H.ev("document.querySelectorAll('#tmain table.calp td.day').length")) >= 28, '前一個月：' + (prevYM.m + 1) + ' 月');
   await H.clickText('後一個月 ›', '#tmain'); assert((await calYM()) === ymT, '後一個月回來');
+  if ((await H.ev("JSON.stringify(KIT.ymOf(" + today + "))")) !== ymT) await H.clickText('後一個月 ›', '#tmain');   // 每月 1 日跑：昨天在上個月，翻到今天那個月
   assert((await H.ev("document.querySelector('#tmain table.calp td.today').dataset.day")) === String(today) && (await H.ev("document.querySelectorAll('#tmain table.calp td.none').length")) >= 0, '今天那格紅框');
   await H.finger("function(){ return document.querySelector('#tmain table.calp td[data-act=\"calDay\"][data-day=\"" + (today + 1) + "\"]'); }", '明天那一格');
   assert((await H.sheetName()) === 'log' && (await dayOf()) === today + 1 && (await H.ev("!!document.getElementById('addSlotTime')")), '點還沒到的那一格：翻到那天的事件簿，可以開時段');
