@@ -472,11 +472,11 @@ ok('一起成交：判定照那一微秒還沒寫帳時的事實，寫帳不再�
   circle(s2, true); C.judge(s2, T0 + 60e6);
   assert.ok(s2.dockings.length === 3 && s2.dockings.every(function (d) { return d.traded; }), s2.dockings.map(function (d) { return d.reason; }).join(' | '));
   assert.strictEqual(s2.holds.length, 4); [J1, J2, J3].forEach(function (x) { assert.strictEqual(C.dockCount(s2, x), 2); });
-  // 還沒有人約好／還差誰／樣數不一樣／都約好了
+  // 還沒有人約好／還差誰／樣數不一樣／目前約好幾人（舊時段、接成一圈的規則；按一次「就這些，一起換」的在 gather.test.js）
   var s3 = base(), sl = C.addSlot(s3, J1, T0 + 60e6, 5, T0, true); C.book(s3, J2, sl.id, T0);
   assert.strictEqual(C.togetherStatus(s3, sl), '還沒有人約好'); C.setWants(s3, sl.id, J2, J1, ['y']); assert.strictEqual(C.togetherStatus(s3, sl), '一起成交：還差 甲 勾 乙 的東西');
   C.setWants(s3, sl.id, J1, J2, [E, E]); assert.strictEqual(C.togetherStatus(s3, sl), '一起成交：甲 和 乙 樣數不一樣（2 樣、1 樣）');
-  C.setWants(s3, sl.id, J1, J2, [E]); assert.strictEqual(C.togetherStatus(s3, sl), '都約好了');
+  C.setWants(s3, sl.id, J1, J2, [E]); assert.strictEqual(C.togetherStatus(s3, sl), '目前約好 1 人；約好的每一筆都成才一起換');
 });
 ok('一起成交：有一對只有一邊選，整個時段不成交，樣數、貨、保留都沒動，紀錄寫是哪一對', function () {
   var s = base(), slot = circle(s, true); C.setWants(s, slot.id, J3, J2, []); var before = snapshot(s);
