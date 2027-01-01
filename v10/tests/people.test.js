@@ -150,4 +150,22 @@ ok('23 亂數走：隨便換、隨便按、過期、加回去、送人情、改�
       if (act) hits[act] = (hits[act] || 0) + 1; same(N(s, all), all.map(function (w) { return slow(s, w); }), '第 ' + run + ' 輪第 ' + k + ' 步 ' + act); assert.ok(s.dockings.length >= was); was = s.dockings.length; } }
   console.log('     走了 ' + Object.keys(hits).map(function (k) { return k + hits[k]; }).join(' ')); ['換', '按兌現', '加回去', '人情', '重開', '自己換', '改名', '說法不同'].forEach(function (k) { assert.ok(hits[k] >= 5, k + ' 走得太少：' + hits[k]); });
 });
+/* ---------- 東恆拿來驗證設計的兩個案例 ---------- */
+ok('24 案例 D：九行貨物和服務合成一筆，事後單獨沖回沒寄出的咖啡。明細 9 行、約定 1 筆、交到 8 份、人數各算各的；事件簿、背包、更正三種紀錄只有一份庫存', function () {
+  var goods = ['麵粉', '糖', '鹽', '茶葉', '咖啡', '布', '釘子'].map(function (n, i) { return { id: 'g' + i, name: n, kind: 'thing', avail: 1, keepDays: 3 }; }), jobs = ['代寫一封信', '搬一趟貨'].map(function (n, i) { return { id: 's' + i, name: n, kind: 'act', def: '做完', avail: 1, keepDays: 3 }; });
+  var s = C.emptyState(); person(s, A, '父', { resources: goods.concat(jobs) }); person(s, B, '子', { resources: [{ id: 'hide', name: '皮革', kind: 'thing', avail: 9 }] }); s.me = 0;
+  var d = swap(s, A, B, goods.concat(jobs).map(function (r) { return r.id; }), ['hide', X, X, X, X, X, X, X, X], T0), coffee = holds(s, d).find(function (h) { return h.name === '咖啡'; }), c = C.firstChar(C.roleOf(s, A));
+  // 父手上（可換＋已保留）各剩幾份；這一筆收到幾份
+  var left = function () { return goods.concat(jobs).reduce(function (t, r) { var k = C.stockOf(c, r.id); return t + k.avail + k.reserved; }, 0); }, came = function () { return holds(s, d).filter(function (h) { return h.holder === B && h.status === 'redeemed'; }).length; };
+  same([s.dockings.length, d.itemsA.length, C.entriesOf(s).length], [1, 9, 1], '九行是一筆約定，不是九筆');
+  holds(s, d).forEach(function (h) { if (h !== coffee) C.redeem(s, h.holder, h.id, T0 + MIN); }); same([came(), left()], [8, 1], '交到 8 份，咖啡還留著'); check(s, [A, B], [0, 0], '少一份還不算完成');
+  var T = T0 + 5 * DAY; C.expire(s, T); same(C.stockOf(c, 'g4'), { avail: 0, reserved: 1 }, '沒寄出也不自己加回'); C.addBack(s, A, coffee.id, T + 1); same([C.stockOf(c, 'g4'), left()], [{ avail: 1, reserved: 0 }, 1], '沖回咖啡：一份');
+  blocked(s, function () { C.addBack(s, A, coffee.id, T + 2); }, /./, '不能再沖一次'); C.undoBack(s, A, coffee.id, T + 3); same(left(), 1, '更正沖錯：還是一份'); C.addBack(s, A, coffee.id, T + 4);
+  s = reopen(s); c = C.firstChar(C.roleOf(s, A)); d = s.dockings[0]; same([left(), came(), d.itemsA.length, s.dockings.length, C.entriesOf(s).length], [1, 8, 9, 1, 1], '事件簿、背包、更正都記著，庫存還是那一份'); same(C.swapText(C.swapBook(s).docks.get(d.id)), '還有 1 份沒按兌現'); same(N(s, [A, B]), [0, 0]);
+  got(s, swap(s, A, B, ['g4'], ['hide'], T + 3600e6), T + 3700e6); same([s.dockings.length, left()], [2, 0]); check(s, [A, B], [1, 1], '咖啡另外換成、兩邊都收到：這時候才是 1 人；前面那一筆還是寫少一份');
+});
+ok('25 案例 E：分三批交稿給書商、另外找人畫插圖；拆步驟、更正、重開都不會多出人', function () {
+  var s = world(), T = T0, i; for (i = 0; i < 3; i++) full(s, A, B, T + i * 7 * DAY); check(s, [A, B], [1, 1], '三批都是同一個書商'); var d = swap(s, A, D, [x(A)], [y(D)], T + 30 * DAY); got(s, d, T + 30 * DAY + MIN, A); same(N(s, [A, D]), [1, 0], '畫插圖的還沒收到他的那一份'); got(s, d, T + 31 * DAY); check(s, [A, B, D], [2, 1, 1], '書商、畫插圖的：兩個人');
+  for (i = 0; i < 4; i++) { var g = C.saveGoal(s, A + '-1', { name: '校對第 ' + (i + 1) + ' 次', act: '校對', parts: [{ name: '稿子', kind: '物質件', need: 1, own: 1 }] }, T + 32 * DAY + i); C.produceGoal(s, A + '-1', g.id, T + 32 * DAY + i + 1, { made: { qty: 1, unit: '個' } }); } check(s, [A, B, D], [2, 1, 1], '自己校對四次，人數不變');
+});
 console.log('people.test.js ' + (nf ? nf + ' 項沒過' : 'ok') + '（' + n + ' 項）');
