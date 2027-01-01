@@ -4094,31 +4094,33 @@ var CORE = (function () {
     if (c) noteTo(state, h.issuer, said + (old ? '。這一份期限過了那時已經自動加回可換，可換的份數沒有再動，你看一下對不對' : '，這一份不用再處理'), null, atUs);
     return bookRedeem(state, h, atUs);
   }
-  // 加回去的那一份還認得出來嗎：加回去以後那一行沒有再換出去、沒有變少，而且拿掉它以後，已經跟人約好的每一筆都還換得到。
-  // 固定約是自動配的，不算已經約給別人（拿不到就是那一天沒成）；可是排在前面（同一刻也算）的會先拿走，所以照時間一筆一筆算過去。
-  // 認不出來就不動貨，take 是後來可能拿到、或約好要拿這一份的人
+  // 加回去的那一份還認得出來嗎：加回去以後那一行沒有再換出去、沒有變少，而且拿掉它不會讓本來換得到的約變成換不到。認不出來就不動貨。
+  // 固定約是自動配的，不算已經約給別人（拿不到就是那一天沒成）；可是排在前面的會先拿走，所以照時間一筆一筆算過去，同一刻的往壞的算。
+  // take 是要請他先核對的人：約好的那一份會換不到的；認不出來的時候，還有後來可能拿到這一份的
   function backStill(state, c, h, now) {
-    var v = h.over, st = stockOf(c, h.resource), take = [], due = [], last = 0, free = st.avail - 1, add = function (p) { p = pk(p); if (p !== h.holder && p !== h.issuer && take.indexOf(p) < 0) take.push(p); };
+    var v = h.over, st = stockOf(c, h.resource), take = [], due = [], last = 0, add = function (p) { p = pk(p); if (p !== h.issuer && take.indexOf(p) < 0) take.push(p); };
     if (v.to === 'none') return { ok: false, take: take };
     if (v.to === 'loose') return { ok: looseOf(c, rootById(c, h.resource)) >= qBase(h.per, h.unit), take: take };
     var out = state.holds.filter(function (x) { return x !== h && x.issuerRole === c.id && x.resource === h.resource && x.atUs >= v.at; });
     var deals = dealsOf(state, c, now).map(function (d) { return { d: d, n: keptOf(state, d.key, c.id)[h.resource] == null ? countIds(d.ids)[h.resource] || 0 : 0 }; }).filter(function (x) { return x.n; });
     deals.forEach(function (x) { var d = x.d, auto = d.kind === 'slot' && !!d.ref.standing; if (d.kind !== 'slot' && !(d.kind === 'offer' && d.ref.from === d.giver)) return; due.push({ at: d.at == null ? now : d.at, n: x.n, auto: auto, to: d.taker }); if (!auto) last = Math.max(last, d.at == null ? now : d.at); });
     deals.forEach(function (x) { if (x.d.kind === 'standing') for (var s = x.d.ref, day = s.lastDay + 1, k = 0; dayStartUs(day) + s.tod < last && k < 400; day++, k++) due.push({ at: dayStartUs(day) + s.tod, n: x.n, auto: true, to: x.d.taker }); });   // 固定約還沒排出來的那幾天，算到最後一筆約好的時間為止
-    due.sort(function (x, y) { return x.at - y.at || y.auto - x.auto; }); var ok = !out.length && st.avail >= v.n && free >= 0 && due.every(function (x) { if (free < x.n) return x.auto; free -= x.n; return true; });
-    if (!ok) { due.forEach(function (x) { if (x.at <= last) add(x.to); }); out.filter(function (x) { return x.status === 'held'; }).forEach(function (x) { add(x.holder); }); }
+    // 有 n 份的時候，約好的哪幾筆會換不到。tie：同一刻的，1 固定約先拿、-1 約好的先拿
+    var lost = function (n, tie) { return due.slice().sort(function (x, y) { return x.at - y.at || tie * (y.auto - x.auto); }).filter(function (x) { if (n < x.n) return !x.auto; n -= x.n; return false; }); };
+    var was = lost(st.avail, -1), miss = lost(st.avail - 1, 1), ok = !out.length && st.avail >= v.n && miss.every(function (x) { return was.indexOf(x) >= 0; });
+    (ok ? miss : due.filter(function (x) { return x.at <= last; })).forEach(function (x) { add(x.to); }); if (!ok) out.filter(function (x) { return x.status === 'held'; }).forEach(function (x) { add(x.holder); });
     return { ok: ok, take: take };
   }
   // 給的人加回去以後，收的人才說收到了：記下他說的，不算兌現。那一份還認得出來就先停住，不再配給別人；已經又換出去或約好的不動，請有關的人核對。
   // 給的人核對過一次還在手上的，收的人再說一次只把兩邊的話留著，不再停住那一份，也不重問
   function claimHold(state, h, c, atUs) {
     if (h.over.sure) { h.claim = { at: atUs, kept: false, no: atUs }; logHold(h, h.holder, 'claim', atUs); return { claim: true, hold: h.id, kept: false, no: true, take: [] }; }
-    var z = c ? backStill(state, c, h, atUs) : { ok: false, take: [] }, kept = z.ok && h.over.to !== 'loose', from = nameOfP(state, h.issuer), what = '「' + h.name + '」';
+    var z = c ? backStill(state, c, h, atUs) : { ok: false, take: [] }, kept = z.ok && h.over.to !== 'loose', from = nameOfP(state, h.issuer), what = '「' + h.name + '」', take = z.take.filter(function (p) { return p !== h.holder; }), who = take.map(function (p) { return nameOfP(state, p); }).join('、');
     if (kept) { var st = stockOf(c, h.resource); st.avail -= 1; st.reserved += 1; }
     h.claim = { at: atUs, kept: kept }; logHold(h, h.holder, 'claim', atUs);
-    if (c) noteTo(state, h.issuer, nameOfP(state, h.holder) + '說收到了' + what + '，可是你已經加回可換：' + (kept ? '那一份先停住，請核對' : z.take.length ? '那一份後來又約給' + z.take.map(function (p) { return nameOfP(state, p); }).join('、') + '了，請跟他們核對' : '請核對'), null, atUs);
-    if (!kept && h.over.to !== 'loose') z.take.forEach(function (p) { noteTo(state, p, from + '的' + what + '有一份可能已經給別人了，你們說好的那一份先跟' + from + '核對', null, atUs); });
-    return { claim: true, hold: h.id, kept: kept, take: z.take };
+    if (c) noteTo(state, h.issuer, nameOfP(state, h.holder) + '說收到了' + what + '，可是你已經加回可換：' + (kept ? '那一份先停住，請核對' + (who ? '；跟' + who + '約好的那一份可能不夠，也說一聲' : '') : who ? '那一份後來又約給' + who + '了，請跟他們核對' : '請核對'), null, atUs);
+    take.forEach(function (p) { noteTo(state, p, from + '的' + what + '有一份可能已經給別人了，你們說好的那一份先跟' + from + '核對', null, atUs); });
+    return { claim: true, hold: h.id, kept: kept, take: take };
   }
   // 兩邊說的不一樣、先停住的那一份放開（給的人說還在，或收的人說按錯了）
   function letClaim(state, h) { if (!h.claim || !h.claim.kept) return; var c = giverChar(state, h); h.claim.kept = false; if (!c) return; var st = stockOf(c, h.resource); st.reserved = Math.max(0, st.reserved - 1); st.avail += 1; }
@@ -4150,7 +4152,7 @@ var CORE = (function () {
       delete h.claim; delete h.over; logHold(h, h.issuer, 'undo', now); backRevive(state, h);
       noteTo(state, h.holder, nameOfP(state, h.issuer) + '核對過了，「' + h.name + '」算你收到了', null, now); var rec = bookRedeem(state, h, now); rec.moved = moved; return rec;
     }
-    if (!z.ok && h.over.to !== 'none') bad(z.take.length ? '加回去的那一份已經約給' + z.take.map(function (p) { return nameOfP(state, p); }).join('、') + '了，先跟他們說好再改' : '加回去的那一份已經換出去、分掉或自己減掉了，沒有東西可以拿回來');
+    if ((!z.ok || z.take.length) && h.over.to !== 'none') bad(z.take.length ? '加回去的那一份已經約給' + z.take.map(function (p) { return nameOfP(state, p); }).join('、') + '了，先跟他們說好再改' : '加回去的那一份已經換出去、分掉或自己減掉了，沒有東西可以拿回來');
     if (q) setLoose(c, root, looseOf(c, root) - q); else if (h.over.to !== 'none') st.avail -= 1; st.reserved += 1;
     h.over = { st: 'ask', at: now }; logHold(h, h.issuer, 'undo', now); return h;
   }
