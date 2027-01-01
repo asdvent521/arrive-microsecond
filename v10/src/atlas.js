@@ -316,9 +316,9 @@ const leftRead=box=>Array.from(box.querySelectorAll('.a-leftrow')).map(r=>({name
 // 確認已產生：平常按一下就好；有記數量的才展開用量，剩下的隨時可以補
 function donePop(g){
  const ls=C.stepView(S(),g).lots.filter(z=>!z.past),had=g.left;
- const runs=C.dealsOfGoal(S(),g).flatMap(d=>C.leftView(S(),d.id,M().serial).batches.filter(b=>b.run).map(b=>{
+ const runs=C.dealsOfGoal(S(),g).flatMap(d=>C.leftView(S(),d.id,M().serial,'你').batches.filter(b=>b.run).map(b=>{
    const raw=d.left.batches.find(y=>y.id===b.id),qty=b.items.filter(x=>x.run).map(x=>x.name+' '+C.fmtQty(x.run.q,x.unit)).join('、');
-   return note('第 '+b.n+' 批已累計 '+qty+'。'+(C.autoFinishBatch(S(),g,d,raw)?'這一步做完就依約結算。':'整批繼續累計，全部做完再到交換紀錄按「這一批做完了」。'));
+   return note('第 '+b.n+' 批已累計 '+qty+'。'+(C.autoFinishBatch(S(),g,d,raw)?'這一步做完就依約結算。':'整批繼續累計，全部做完由'+(b.makerName||'在做的人')+'到交換紀錄按「這一批做完了」。'));
  })).join('');
  const d=dialog('真的做出'+quote(g.name)+'了嗎？',note('做出來了再按。按了以後可以加入資源表，也能用於新目標。')+
  runs+
@@ -347,13 +347,13 @@ function stepPop(gid){
 // 自己做的剩下的：選填，只有自己看得到；跟別人約好的在那一筆交換裡記
 function ownPop(gid){
  const g=S().goals.find(z=>z.id===gid);if(!self()||!g||g.role!==roleId||C.serialOfChar(g.role)!==M().serial)throw Error('只能記自己的目標');
- const v=C.ownLeftView(S(),g,M().serial),deals=C.dealsOfGoal(S(),g),all=v.items.concat(v.raw),ch=C.dealChoices(S(),M().serial),link=g.deal&&deals.find(x=>x.id===g.deal.dock),lb=link&&C.leftView(S(),link.id,M().serial).batches.find(b=>b.id===g.deal.b);
+ const v=C.ownLeftView(S(),g,M().serial),deals=C.dealsOfGoal(S(),g),all=v.items.concat(v.raw),ch=C.dealChoices(S(),M().serial),link=g.deal&&deals.find(x=>x.id===g.deal.dock),lb=link&&C.leftView(S(),link.id,M().serial).batches.find(b=>b.id===g.deal.b),run=lb&&lb.status==='ok'&&(!lb.maker||lb.maker===M().serial);
  const undo=all.flatMap(x=>x.fates.filter(f=>f.undo).map(f=>({x,f}))).sort((a,b)=>b.f.at-a.f.at);
  const d=dialog(quote(g.name)+'剩下的',note('這份明細只有你看得到。放進資源表或刊登需要時，別人只看得到你選擇公開的項目。')+(v.state==='none'?note('記了：沒有剩下的。之後發現有，照樣可以加。'):v.state==='unset'?note('還沒記。不記也沒關係；記了可以用在別的目標、放進資源表，或找人幫忙處理。'):'')+
  (all.length?`<ul class="a-from">${all.map(x=>fact(x.name+' '+x.text+(x.raw?'（沒用到的原料）':''),x.fates.map(f=>f.text).concat(x.posted?[x.busy?'公告已有接洽，請先核對約定':'已刊登處理需要，數量會隨餘量調整']:[],x.free?['還沒分 '+x.freeText]:['分完了']).join('、'),(x.free?btn('itemGo','處理','','thin',x.id):'')+(x.raw?'':btn('itemEdit','改量','','thin',x.id)))).join('')}</ul>`:'')+
  (undo.length?'<details class="a-more" id="undoFates"><summary>撤回誤記（'+undo.length+'）</summary><ul class="a-from">'+undo.map(({x,f},i)=>fact(x.name+'・'+f.text,fmt(f.at),btn('itemUndo','撤回','','thin',String(i)))).join('')+'</ul></details>':'')+changeLog(g)+
  deals.map(x=>note('跟'+nameOf(x.a===M().serial?x.b:x.a)+'約好的剩料在那一筆交換裡記，不在這裡。')+btn('leftSee','看那一筆','log','line',x.id)).join('')+
- (lb&&lb.run||lb&&lb.items.every(x=>!x.c.known)?`<h3>這一步產生的（算進約定）</h3>${lb.items.map(x=>{const mine=x.run&&x.run.steps.find(r=>r.goal===gid);return `<div class="a-lot">${qtyIn(x.name+'（到現在一共）','r'+x.i,mine?mine.q:'',x.unit)}${btn('runSave','記累計','edit','thin',x.i)}</div>`}).join('')}`:'')+
+ (run?`<h3>這一步產生的（算進約定）</h3>${lb.ended?note('這一批已經按做完了。漏記的照樣可以補，總量跟著改。'):''}${lb.items.map(x=>{const mine=x.run&&x.run.steps.find(r=>r.goal===gid);return `<div class="a-lot">${qtyIn(x.name+'（到現在一共）','r'+x.i,mine?mine.q:'',x.unit)}${btn('runSave','記累計','edit','thin',x.i)}</div>`}).join('')}`:'')+
  `<h3>${g.deal?'自己的，加一項':'加一項'}</h3><div id="lRows">${leftRow()}</div><div class="a-suite">${btn('itemAdd','記下來','check','solid')}${v.state==='unset'?btn('itemNone','沒有剩下的','','line'):''}</div>`+
  (!g.deal&&ch.length?`<details class="a-more"><summary>這一步是在做跟別人約好的？</summary>${note('連起來以後，剩料記到那一筆的累計，照那一筆的約定算，不會變成自己的。')}<label>哪一筆<select id="dPick">${ch.map((x,i)=>o(''+i,nameOf(x.other)+' '+fmt(x.atUs)+'・'+x.items.map(y=>y.name).join('、')+(x.n>1?'・第 '+x.n+' 批':''),'')).join('')}</select></label>${btn('dealLink','連起來','nodes','line')}</details>`:''));
  const redo=(fn,t)=>{commit(fn,t);ownPop(gid);return true};
@@ -367,7 +367,7 @@ function ownPop(gid){
     return true;
   }
   if(a==='itemEdit'){dialog('改'+quote(x.name)+'剩多少',qtyIn('一共剩多少','iQ',C.baseIn(x.q,x.unit),x.unit)+note('已經分出去的算在裡面，不能改得比分出去的少。'),'改好',()=>{commit(()=>C.ownLeftSet(S(),roleId,gid,{items:[{id:x.id,qty:$('iQ').value,unit:$('iQU').value}]},T()),'改好了')});return true}
-  if(a==='runSave')return redo(()=>C.leftProgress(S(),M().serial,link.id,g.deal.b,+id,$('r'+id).value,$('r'+id+'U').value,T(),gid),'記下目前累計了，整批做完再結算');
+  if(a==='runSave')return redo(()=>C.leftProgress(S(),M().serial,link.id,g.deal.b,+id,$('r'+id).value,$('r'+id+'U').value,T(),gid),lb.ended?'記下來了，這一批的總量跟著改':'記下目前累計了，整批做完再結算');
   if(a==='dealLink'){const z=ch[+$('dPick').value];return redo(()=>C.linkDeal(S(),roleId,gid,{dock:z.dock,b:z.b}),'連起來了')}
  };
 }

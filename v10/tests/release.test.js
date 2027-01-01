@@ -122,8 +122,8 @@ ok('拿掉用過的那一件：用了多少、跟誰換的、剩料約定都留�
   });
   var m = meal('drop'), g = goal(m.s, m.g), row = C.goalStats(m.s, g, clock); same([g.parts.map(function (p) { return p.name; }), row.count, row.left, m.s.notices.filter(function (n) { return n.role === RA; }).length], [['海苔'], 1, 0, 0], '只是紀錄：不算組件、不算缺件、沒有公告'); assert.ok(!C.canDeleteDraft(m.s, g, clock)); assert.ok(!/spent|用掉/.test(JSON.stringify(C.goalViews(m.s, B, RA, clock))), '別人看不到');
 });
-ok('拿掉以後，剩下的用在別的目標做完：整批照樣累計，不直接結算、不提早送待確認；按「這一批做完了」才結算一次', function () {
-  ['keep', 'drop', 'direct'].forEach(function (way) { [20, 5].forEach(function (run) { var m = meal(way, run); cook(m); same(bran(m), [null, null], way + ' 累計 ' + run); if (way !== 'keep') { C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [null, null], way + ' 飯糰也做完，還是等本人說'); } m.s = reopen(m.s); if (way !== 'keep') { var q = meal(way, run); C.produceGoal(q.s, RA, q.g.id, clock); same(bran(q), [null, null], way + ' 飯糰先做完，還有 300 沒用'); cook(q); same(bran(q), [null, null], way + ' 再做粥'); } if (run === 20) { C.leftFinish(m.s, A, m.d, 'b1', clock); same(bran(m), [20, null]); } }); });
+ok('拿掉以後，剩下的用在別的目標做完：整批照樣累計，不直接結算、不提早送待確認；在做的乙按「這一批做完了」才結算一次', function () {
+  ['keep', 'drop', 'direct'].forEach(function (way) { [20, 5].forEach(function (run) { var m = meal(way, run); cook(m); same(bran(m), [null, null], way + ' 累計 ' + run); if (way !== 'keep') { C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [null, null], way + ' 飯糰也做完，還是等本人說'); } m.s = reopen(m.s); if (way !== 'keep') { var q = meal(way, run); C.produceGoal(q.s, RA, q.g.id, clock); same(bran(q), [null, null], way + ' 飯糰先做完，還有 300 沒用'); cook(q); same(bran(q), [null, null], way + ' 再做粥'); } if (run === 20) { C.leftFinish(m.s, B, m.d, 'b1', clock); same(bran(m), [20, null]); } }); });
 });
 ok('留著和拿掉的結算結果一樣：500 全用在飯糰，飯糰做完就結算；整份沒用過就放開的，由真的用它的目標結算', function () {
   ['hold', 'direct'].forEach(function (way) { var m = meal(way, 20, 500); same(free(m.s), [], '用完的不會再放出來'); C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [20, null], way); });

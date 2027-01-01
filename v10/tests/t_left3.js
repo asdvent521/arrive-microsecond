@@ -50,7 +50,7 @@ async function run(file, OUT, size, tag) {
     "var o2=CORE.sendOffer(S,B,{to:A,get:[CORE.EMPTY_ID],give:['wood'],at:t+400e6},t+203e6);CORE.acceptOffer(S,A,o2.id,t+204e6);CORE.judge(S,t+401e6);APP.changed();return ds.map(function(d){return d.id;});})()");
   await H.ev("SHEETS.leftPop('" + dk[0] + "')");
   assert(/先另開一筆交換，他給你一樣東西、你只給「空的」/.test(await H.popBody()), tag + '換回的步驟寫在選換回的地方');
-  await H.ev("(function(){var b=document.getElementById('popBody');b.querySelector('[data-lq][data-b=\"b1\"][data-i=\"0\"]').value='2';b.querySelector('[data-lh][data-b=\"b1\"]').value='back';var s=b.querySelector('[data-ld][data-b=\"b1\"]');s.value=s.options[1].value;})()");
+  await H.ev("(function(){var b=document.getElementById('popBody');b.querySelector('[data-lq=\"lfFate\"]').value='2';b.querySelector('[data-lh=\"lfFate\"]').value='back';var s=b.querySelector('[data-ld][data-b=\"b1\"]');s.value=s.options[1].value;})()");
   await H.click('#popBody [data-act="lfFate"]');
   var er = await H.ev("document.getElementById('lfErr').textContent"); assert(/還沒補到的不能先換回：現在最多還可以交 0 公斤/.test(er), tag + '實產 0 還沒補：擋下來，說現在最多能交多少（' + er + '）');
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '3_換回低於下限.png' });
@@ -63,7 +63,7 @@ async function run(file, OUT, size, tag) {
   await H.popOk('關起來');
   // 4. 甲自己收：實產 3，甲收 3（還沒交的寫成待交接，不猜誰送）
   await H.ev("SHEETS.leftPop('" + dk[1] + "')"); assert(/還有 3 公斤待交接/.test(await H.popBody()), tag + '寫「還有 3 公斤待交接」，不猜誰送');
-  await H.ev("document.querySelector('#popBody [data-lq][data-b=\"b1\"][data-i=\"0\"]').value='3'"); await H.click('#popBody [data-act="lfGot"]');
+  await H.ev("document.querySelector('#popBody [data-lq=\"lfGot\"]').value='3'"); await H.click('#popBody [data-act="lfGot"]');
   var c1 = await H.ev("JSON.stringify(CORE.leftView(APP.state(),'" + dk[1] + "','" + J1 + "').batches[0].items[0].c)"); assert(/"got":3/.test(c1), tag + '甲收到 3 公斤（' + (await H.ev("document.getElementById('lfErr').textContent")) + '）');
   await H.popOk('關起來');
   // 5. 約定沒有剩料的那一筆，用在目標上：首頁目標圖有補登入口

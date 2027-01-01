@@ -101,7 +101,7 @@ ok('乙連到這一批的步驟都做完，甲按「確認已產生」就一起�
     var d = s.dockings[0], b = function () { return s.dockings[0].left.batches[0]; }, h = s.holds.find(function (x) { return x.holder === A; }); C.redeem(s, A, h.id, at + 5);
     [['切木頭', 1], ['組木頭', 2]].forEach(function (z, i) { var g = C.saveGoal(s, RB, { name: z[0], parts: [P('鋸子')] }, at + 10); C.linkDeal(s, RB, g.id, { dock: d.id, b: b().id }); C.leftProgress(s, B, d.id, b().id, 0, z[1], '公斤', at + 11, g.id); if (all || !i) C.produceGoal(s, RB, g.id, at + 12, {}); });
     var bed = C.saveGoal(s, RA, { name: '木床', parts: [P('木床加工', { own: 0, kind: '能量件' })] }, at + 20); C.confirmPart(s, RA, bed.id, bed.parts[0].id, { holds: [h.id] }, at + 21); C.produceGoal(s, RA, bed.id, at + 22, {}); s = reopen(s);
-    same([b().items[0].actual == null ? null : b().items[0].actual, s.dockings.filter(C.countsDock).length], [all ? 3 : null, 1]); if (!all) { C.leftFinish(s, A, d.id, b().id, at + 30); same(b().items[0].actual, 3); }
+    same([b().items[0].actual == null ? null : b().items[0].actual, s.dockings.filter(C.countsDock).length], [all ? 3 : null, 1]); if (!all) { C.leftFinish(s, B, d.id, b().id, at + 30); same(b().items[0].actual, 3); }
   });
 });
 console.log('\n' + (nf ? nf + ' 組沒過，' : '全部通過：') + n + ' 組' + (file ? '（' + path.basename(file) + '）' : ''));
