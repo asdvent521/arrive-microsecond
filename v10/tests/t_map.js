@@ -1,4 +1,4 @@
-// 交換網絡（資源圖的一頁）：中間是你，線連到每個人（固定約亮的實線、已約和在一圈裡虛線、以前換過淡灰）、線上寫最近要發生的關係（好幾種加「等 N 項」）、換過越多次越近、同一圈同一個顏色；點一個人跳小卡；超過 12 個收起來；圖下面的表（有關係的在上、只換過的在下灰色）；直放只三欄、字不擠、線上的字不疊；直放和轉橫各截一張
+// 交換網絡（資源圖的一頁）：中間是你，線連到每個人（固定約亮的實線、已約和在一圈裡虛線、以前換過淡灰）、線上寫最近要發生的關係（好幾種加「等 N 項」）、成交越多筆越近、同一圈同一個顏色；點一個人跳小卡；超過 12 個收起來；圖下面的表（有關係的在上、只換過的在下灰色）；直放只三欄、字不擠、線上的字不疊；直放和轉橫各截一張
 // node v10/tests/t_map.js <v10/index.html> [截圖資料夾]
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '00000000004', J5 = '00000000005';
@@ -34,7 +34,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   // 點一個人：小卡
   await H.finger("function(){ return " + nodeOf(J2) + "; }", '阿澄');
   var card = await pg.textContent('#mapCard');
-  assert(card.indexOf('阿澄') >= 0 && card.indexOf('你給他：早餐一頓、陪跑一小時') >= 0 && card.indexOf('他給你：改履歷、一小時諮詢') >= 0 && card.indexOf('換過 2 次') >= 0 && card.indexOf('最近一次 ') >= 0 && card.indexOf('固定約・每天 19:00') >= 0 && card.indexOf('已約・') >= 0, '點阿澄：小卡寫你給他、他給你、換過 2 次、最近一次、兩項關係：' + card);
+  assert(card.indexOf('阿澄') >= 0 && card.indexOf('你給他：早餐一頓、陪跑一小時') >= 0 && card.indexOf('他給你：改履歷、一小時諮詢') >= 0 && card.indexOf('成交 2 筆') >= 0 && card.indexOf('最近一筆 ') >= 0 && card.indexOf('固定約・每天 19:00') >= 0 && card.indexOf('已約・') >= 0, '點阿澄：小卡寫你給他、他給你、成交 2 筆、最近一筆、兩項關係：' + card);
   await H.finger("function(){ return document.querySelector('#mapCard [data-act=\"mapLog\"]'); }", '到你們的紀錄');
   assert((await H.sheetName()) === 'log' && (await H.ev("SHEETS.ui.day")) === (await H.ev("CORE.dayNum(APP.now())-2")), '到你們的紀錄：翻到最近一次那天的事件簿');
   await H.net(); await H.finger("function(){ return " + nodeOf(J2) + "; }", '阿澄'); await H.finger("function(){ return document.querySelector('#mapCard [data-act=\"visit\"]'); }", '到他的資源表');
@@ -49,9 +49,9 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003', J4 = '0000000000
   await H.finger("function(){ return document.querySelector('#map .mmore'); }", '還有 8 人'); await pg.waitForTimeout(600);
   assert((await H.ev("(function(){var r=document.getElementById('mapTable').getBoundingClientRect();return r.top<window.innerHeight&&r.bottom>0;})()")), '點「還有 N 人」捲到下面的表');
   assert((await H.ev("Array.from(document.querySelectorAll('#mapTable th')).filter(function(t){return t.offsetParent!==null;}).length")) === 6, '轉橫：表有六欄');
-  // 直放：只顯示對方、現在的關係、換過幾次；字不擠出去、線上的字不疊在一起
+  // 直放：只顯示對方、現在的關係、成交幾筆；字不擠出去、線上的字不疊在一起
   await pg.setViewportSize({ width: 360, height: 780 }); await pg.waitForTimeout(300); await H.net();
-  assert((await H.ev("Array.from(document.querySelectorAll('#mapTable th')).filter(function(t){return t.offsetParent!==null;}).map(function(t){return t.textContent;}).join()")) === '對方,現在的關係,換過', '直放只顯示對方、現在的關係、換過幾次');
+  assert((await H.ev("Array.from(document.querySelectorAll('#mapTable th')).filter(function(t){return t.offsetParent!==null;}).map(function(t){return t.textContent;}).join()")) === '對方,現在的關係,成交', '直放只顯示對方、現在的關係、成交幾筆');
   var fit = await H.ev("(function(){var box=document.getElementById('map').getBoundingClientRect(),bad=0,over=0,ls=Array.from(document.querySelectorAll('#map .mlbl')).map(function(e){return e.getBoundingClientRect();});Array.from(document.querySelectorAll('#map .mnode')).forEach(function(e){var r=e.getBoundingClientRect();if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)bad++;if(e.scrollWidth>e.clientWidth+1)over++;});var ov=0;for(var i=0;i<ls.length;i++)for(var j=i+1;j<ls.length;j++){var a=ls[i],b=ls[j];if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)ov++;}var ns=Array.from(document.querySelectorAll('#map .mnode')).map(function(e){return e.getBoundingClientRect();}),cov=0;ls.forEach(function(a){ns.forEach(function(b){if(a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom)cov++;});});return {bad:bad,over:over,ov:ov,cov:cov,labels:ls.length,w:box.width,page:document.querySelector('.page').getBoundingClientRect().width,vw:window.innerWidth};})()");
   assert(fit.bad === 0 && fit.over === 0 && fit.ov === 0 && fit.cov === 0 && fit.labels >= 1 && fit.page <= fit.vw, '直放 20 人：人都在圖裡、名字不擠出去、線上的字不疊在一起、也沒被任何名字框蓋住（' + fit.labels + ' 個字），紙縮到螢幕寬：' + JSON.stringify(fit));
   if (OUT) await pg.screenshot({ path: OUT + '/v9_map_2_portrait.png', fullPage: true });

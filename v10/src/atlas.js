@@ -512,26 +512,30 @@ function storage(){
 }
 
 /* ---------- 圖上有什麼 ---------- */
-// 每一樣東西換過幾次：照「哪個角色的哪一樣」算，不照名字；一次成交每種東西算一次
+// 每一樣東西的明細：照「哪個角色的哪一樣」分，不照名字。每一筆成交都列（同一天好幾筆也一樣），旁邊寫收到了沒；
+// 跟幾個人換過只數收齊的那幾筆，同一個人算一個。全部的成交先一次算好（swapBook），不要每一格再看一遍
 function ledger(){
- const things=new Map(),docks=[],s=S(),c=getRole();
+ const things=new Map(),docks=[],s=S(),c=getRole(),book=C.swapBook(s);
  const ensure=(key,raw)=>{if(!things.has(key))things.set(key,{key,logs:[],...raw});return things.get(key)};
  activeItems(c,self()).forEach(x=>ensure(roleId+'/'+x.id,{rid:x.id,name:x.name,kind:x.kind,status:x.state,stock:C.stockOf(c,x.id).avail,issuer:serial,per:x.per,unit:x.unit}));
  if(!self())return {things,docks};
- const ds=s.dockings.filter(d=>C.countsDock(d)&&(d.ra===roleId||d.rb===roleId)).sort((a,b)=>b.atUs-a.atUs);
+ const of=d=>book.docks.get(d.id),ds=s.dockings.filter(d=>(d.ra===roleId||d.rb===roleId)&&of(d)&&(of(d).need||of(d).lost)).sort((a,b)=>b.atUs-a.atUs);
  for(const d of ds){
-   const amA=d.ra===roleId,other=amA?d.b:d.a,orole=amA?d.rb:d.ra,row={d,other,orole,at:d.atUs,ref:d.id,items:[]};
+   const w=of(d),got={ok:w.ok,open:!w.lost&&!w.gone&&w.got<w.need,say:C.swapText(w)};
+   const amA=d.ra===roleId,other=amA?d.b:d.a,orole=amA?d.rb:d.ra,row={d,other,orole,at:d.atUs,ref:d.id,items:[],...got};
    for(const [items,dir,k] of [[amA?d.itemsA:d.itemsB,'給出',roleId],[amA?d.itemsB:d.itemsA,'收到',orole]]){
     const grouped=new Map();
     for(const x of items){if(C.gaveNothing(x))continue;const key=k+'/'+x.id;if(!grouped.has(key))grouped.set(key,{key,rid:x.id,qty:0,name:x.name,kind:x.kind,dir});grouped.get(key).qty++}
     for(const x of grouped.values()){
-      ensure(x.key,{issuer:dir==='給出'?serial:other,irole:k,rid:x.rid,name:x.name,kind:x.kind,status:dir==='給出'?'已下架':'收到'}).logs.push({...x,other,at:d.atUs,ref:d.id});row.items.push(x);
+      ensure(x.key,{issuer:dir==='給出'?serial:other,irole:k,rid:x.rid,name:x.name,kind:x.kind,status:dir==='給出'?'已下架':'收到'}).logs.push({...x,other,at:d.atUs,ref:d.id,...got});row.items.push(x);
     }
    }
    docks.push(row);
  }
  return {things,docks};
 }
+// 這幾筆裡收齊的，是跟幾個不同的人
+const metIn=logs=>C.countPeople(logs.filter(x=>x.ok).map(x=>x.other));
 function makeMap(){
  const own=self(),goals=views();
  if(!own&&mode==='network')mode='items';
@@ -547,7 +551,7 @@ function makeMap(){
      return {...r,key:r.id,part:true,p:st?st.p:null,holds:st?st.holds:[],got:st?st.got:0,logs:ref?ref.logs:[]};
    });
  }else if(mode==='items'){
-   // 私人留用只補進本人的資源圖。保留同一資源的歷史次數，統計函式不依賴畫面時鐘。
+   // 私人留用只補進本人的資源圖；同一樣資源以前的明細照樣留著。
    if(own)C.retiredPools(S(),roleId,T()).forEach(({row:x,pool:q})=>{
      const key=roleId+'/'+x.id,old=things.get(key);
      if(old&&old.status!=='已下架')return;
@@ -566,13 +570,19 @@ function makeMap(){
 const focused=()=>mapData.nodes.find(x=>x.key===selected)||mapData.main;
 // 這一件還要找人給：狀態是待兌現、待確認的，也可能還差幾份，所以看份數，不看狀態
 const seeking=n=>!!n.part&&n.find>0&&!mapData.v.done;
-// 每一格最下面那一行：還沒刊登、已經有人給了一部分還找幾份、作用（組件），換過幾次或可以給幾份（資源）。份數寫在狀態旁邊，窄的手機才放得下
+// 每一格最下面那一行：還沒刊登、已經有人給了一部分還找幾份、作用（組件），跟幾個人換過或可以給幾份（資源）。份數寫在狀態旁邊，窄的手機才放得下
 function summary(n){
  if(n.goal){const v=mapData.v,lo=(n.left||[]).some(x=>!x.done);return (v.full?v.count+'／'+v.total+' 件':'缺 '+v.rows.length+' 件')+(lo?'・剩料待處理':'')}
  if(n.part)return seeking(n)&&self()&&n.post!=='on'?'還沒刊登':seeking(n)&&n.status!=='缺件'?'還找 '+n.find+' 份':n.kind||'';
  if(n.need1)return n.need1.make?'做 '+n.need1.make:'寫的需要';
  if(!self())return n.key==='main'?'資源圖':n.stock!=null?'可換 '+n.stock+' 份':'';
- return '換過 '+n.logs.length+' 次';
+ return n.key==='main'?C.peopleText(C.peopleCount(S(),serial,T()),'已和','完成交換'):C.peopleText(metIn(n.logs),'跟','換過');
+}
+// 圖上一格只放得下八、九個字：示範對象的人數，角色那一格另起一行，東西那一格只寫人數；完整的一句點開看
+function brief(n){
+ if(n.goal||n.part||n.need1||!self())return [summary(n)];
+ if(n.key==='main'){const x=C.peopleCount(S(),serial,T());return ['已和 '+x.n+' 人完成交換'].concat(x.demo?['示範對象 '+x.demo+' 位']:[])}
+ const x=metIn(n.logs);return [!x.demo?'跟 '+x.n+' 人換過':x.n?x.n+' 人・示範 '+x.demo+' 位':'示範對象 '+x.demo+' 位'];
 }
 const countText=n=>!n.part?'':n.need>1?n.ready+'／'+n.need:!n.need&&n.find>1?n.find+' 份':'';
 function stateText(n){
@@ -621,7 +631,7 @@ function node(n){
  const color=n.goal?(n.status==='已產生'?'good':'target'):statusColor[n.status]||'person',core=n.key==='main';
  return `<button type="button" data-ga="node" data-id="${E(n.key)}" title="${E(n.name)}・${E(stateText(n))}・${E(summary(n))}" aria-pressed="${n.key===selected}" class="a-node ${color} ${core?'core':''} ${n.key===selected?'selected':''}">
  <span class="mark-pic">${Pic(n.name,core&&!n.goal?'person':n.kind||'物質件',core?58:40)}</span>
- <span class="node-info"><span class="node-state"><i></i>${E(stateText(n))}${countText(n)?'<em>'+countText(n)+'</em>':''}</span><b>${E(n.name)}</b><span class="node-n">${E(summary(n))}</span></span></button>`;
+ <span class="node-info"><span class="node-state"><i></i>${E(stateText(n))}${countText(n)?'<em>'+countText(n)+'</em>':''}</span><b>${E(n.name)}</b>${brief(n).map(t=>`<span class="node-n">${E(t)}</span>`).join('')}</span></button>`;
 }
 function surface(isShort){
  const D=mapData,empty=!D.batch.length,own=self();
@@ -778,11 +788,12 @@ function actions(n){
  }else x+=btn('new','新增目標','add','solid')+btn('addRes','新增資源','add','line')+btn('need','寫需要','edit','line');
  return x;
 }
+const metTitle=n=>n.key==='main'&&!n.goal?C.peopleText(C.peopleCount(S(),serial,T()),'已和','完成交換'):C.peopleText(metIn(n.logs),'這項跟','換過');
 function records(n,all=false){
  const log=n.logs;if(!log.length)return note('還沒有成交紀錄。');
  return `<div class="a-log">${log.slice(0,all?log.length:3).map(x=>{
  const h=x.items?x.items.map(z=>z.dir+' '+z.name+(z.qty>1?' ×'+z.qty:'')).join('、')||'以前的紀錄，沒記下換了什麼':x.dir+' '+x.name+' ×'+x.qty;
- return `<button type="button" data-ga="day" data-id="${x.at}"><span class="a-jump ${x.dir==='收到'?'receive':''}">${I('swap',15)}</span><span><b>${E(nameOf(x.other))}</b><small>${E(h)}</small></span><time>${E(fmt(x.at))}</time></button>`;
+ return `<button type="button" data-ga="day" data-id="${x.at}"><span class="a-jump ${x.dir==='收到'?'receive':''}">${I('swap',15)}</span><span><b>${E(nameOf(x.other))}</b><small>${E(h)}</small>${x.say?`<small class="${x.open?'warn':''}">${E(x.say)}</small>`:''}</span><time>${E(fmt(x.at))}</time></button>`;
  }).join('')}</div>`;
 }
 // 這一件是哪裡來的：自己備妥幾份、跟誰換來的哪幾份（還沒確認以前都能改給別的目標）
@@ -828,10 +839,10 @@ function detail(){
    const reminder=C.remainderLabel(S(),n.need1,M().serial);
    body=(reminder?note(reminder):'')+note(n.need1.make?'給了就能做出：'+n.need1.make:'公告欄上的一條需要');
  }
- else if(n.key==='main')body=note(own?'這個角色資源表上的東西和寫的需要，標著各換過幾次。':'點一樣東西，看他可以給幾份。');
+ else if(n.key==='main')body=note(own?'這個角色資源表上的東西和寫的需要，標著各跟幾個人換過。':'點一樣東西，看他可以給幾份。');
  else body=note(n.kind==='info'?'以前寫的訊息，留著看；不能拿來換新的，也不能當組件。改成行為就能換，例如「線上教吉他 1 小時」。':n.status==='已下架'&&n.per!=null?'這個規格已下架。退回的量會留給自己，不會自動開放交換。':n.status==='明日生效'?'明天起才能換。':n.stock!=null?'可換 '+n.stock+' 份'+(n.per!=null?'，'+C.perText(n):''):'以前的紀錄。')+(own&&n.per!=null&&n.issuer===serial?poolText(n.rid):'');
- if(own&&!(n.part&&n.status==='缺件'&&!n.logs.length)){const given=n.logs.filter(x=>x.dir==='給出').length,dist=n.logs.length&&!n.logs[0].items;
-  history=`<div class="a-history"><div class="a-row"><h3>換過 <span>${n.logs.length} 次</span></h3>${n.logs.length>3?btn('history','全部','next','textonly'):''}</div>${dist?`<div class="a-break"><span>給出 ${given} 次</span><span>收到 ${n.logs.length-given} 次</span></div>`:''}${records(n)}</div>`}
+ if(own&&!(n.part&&n.status==='缺件'&&!n.logs.length)){const given=n.logs.filter(x=>x.dir==='給出').length,dist=n.logs.length&&!n.logs[0].items,main=n.key==='main'&&!n.goal,open=n.logs.filter(x=>x.open).length,all=main?C.peopleCount(S(),serial,T()):null;
+  history=`<div class="a-history"><div class="a-row"><h3 id="aPeople">${E(metTitle(n))}</h3>${n.logs.length>3?btn('history','全部','next','textonly'):''}</div>${main&&(n.logs.length||all.all||all.unsure)?note(C.PEOPLE_NOTE+(all.unsure?'僅計可核對紀錄，另外 '+all.unsure+' 人看不出收到了沒，沒算。':'')):''}${n.logs.length?`<div class="a-break"><span>${dist?'給出 '+given+' 筆・收到 '+(n.logs.length-given)+' 筆':(main?'這個角色 ':'')+n.logs.length+' 筆'}</span>${open?`<span class="warn">${open} 筆還沒收齊</span>`:''}</div>`:''}${records(n)}</div>`}
  const related=own&&n.item?S().goals.filter(g=>g.role===roleId&&(((g.rid||g.base)===n.rid&&n.issuer===serial)||g.parts.some(z=>z.rid&&z.rid===n.rid&&n.issuer===serial))):[];
  if(related.length)history+='<h3>跟哪些目標有關</h3>'+related.map(z=>btn('goal',E(z.name),'nodes','line',z.id)).join('');
  const st=n.goal?(v.full?v.status:'缺件中'):n.key==='main'?'目前角色':n.status;
@@ -853,7 +864,7 @@ function render(reset=false){
  if(reset)transform={x:0,y:0,s:1};
  const net=mode==='network';
  root.innerHTML=heading(isShort)+`<div class="a-main ${net?'net':''}">${isShort?'':topHtml()}${net?`<section class="a-net page grow" id="aNet">${SHEETS.netHtml()}</section>`:`<div class="a-layout">${surface(isShort)}<aside id="aDetail" class="a-detail">${detail()}</aside></div>`}
- <footer><span>到達那微秒 v10・${C.TRIAL?'試用版（存檔跟正式版分開）':'單機版'}</span><span>${btn('info','次數怎麼算','info','textonly')}</span></footer></div>`;
+ <footer><span>到達那微秒 v10・${C.TRIAL?'試用版（存檔跟正式版分開）':'單機版'}</span><span>${btn('info','人數怎麼算','info','textonly')}</span></footer></div>`;
  if(net)SHEETS.layoutMap();else{draw();panEvents()}
  if($('graphRole'))$('graphRole').onchange=e=>{if(self())A.useChar(e.target.value);openMap(serial,e.target.value,mode)};
  if($('graphGoal'))$('graphGoal').onchange=e=>setView('goals',e.target.value);
@@ -947,10 +958,10 @@ function act(a,b){
  case 'makeStep':editor(null,n.name,'',null,null,{g:v.id,p:n.id});break;
  case 'register':resource(g);break;
  case 'reuse':editor(null,'','',[{name:n.name,need:1,own:1,kind:'物質件',source:n.goal?g.id:null,rid:n.goal?g.rid:n.rid||null}]);break;
- case 'history':dialog(n.name+'・換過 '+n.logs.length+' 次',note('點一筆看那天的事件簿。')+records(n,true));break;
+ case 'history':dialog(n.name+'・'+n.logs.length+' 筆',note(metTitle(n)+'。點一筆看那天的事件簿。')+records(n,true));break;
  case 'day':SHEETS.ui.page=0;go('log');SHEETS.ui.day=C.dayNum(+id);SHEETS.render();break;
  case 'storage':storage();break;
- case 'info':dialog('次數怎麼算？',note('一次成交，每種東西各算一次：一次換 3 份雞蛋是 1 次、3 份。給出和收到分開寫；名字一樣、來源不同的分開算。')+note('只算跟別人成交的。教學、「空的」、自己的角色之間、人情送的都不算。成交了還沒兌現也算成交，用在哪裡要自己確認。')+note('次數只有自己看得到，不代表做出了幾個成品。'));break;
+ case 'info':dialog('人數怎麼算？',note(C.PEOPLE_NOTE)+note('同一筆兩邊都真的給了東西，而且每一份都由收的人按了兌現，才算跟這個人完成交換。只有成交、只有一邊收到、少一份，都還不算。')+note('接成一圈的，算你直接給過和收過的那兩位；這兩位在這一圈的東西也要都按了兌現。')+note('教學、「空的」、自己的角色之間、只有一邊給、人情送的、剩料的處理都不算。示範對象是單機版的虛擬人物，另外寫。以前的紀錄看不出收到了沒的，不算。')+note('每一樣東西跟幾個人換過，只有自己看得到。認的是帳號，擋不住一個人開好幾個帳號，也擋不住幾個人講好一起按。'));break;
  case 'help':dialog('怎麼看這張圖',note('先寫一個想做的東西，再把要的一件一件寫上去：已有的、還缺的，每一件給誰用。')+note('作用有三種：物質件（給人或物用的材料、補充）、能量件（讓人或工具能動的）、空間件（放東西或讓人工作的地方）。例如米是便當的物質件，瓦斯是爐具的能量件，廚房是廚師的空間件。')+note('缺件用「缺件」兩個字加紅色虛線。點一件就能找人換。小標記是用它的人或工具，不算一件。')+note('拿到了，去兌現。用在哪裡，確認已有。真的做出來，確認已產生。')+`<div class="a-suite">${btn('practice','新手教學','check','line')}${btn('sheet','每個字是什麼意思','log','line','help')}</div>`);break;
  }
 }

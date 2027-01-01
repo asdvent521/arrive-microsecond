@@ -50,7 +50,7 @@ async function run(file, OUT, size, tag) {
   // 交接過再改：乙填 5，甲收 4、記自用；乙再改成 4 → 馬上算，甲收到的不變；甲看到的不一樣留一句，乙照他說的改
   await H.ev("(function(){var S=APP.state(),t=APP.now();CORE.leftActual(S,'" + J2 + "','" + dChip + "','b1',0,5,null,t);CORE.leftReceive(S,'" + J1 + "','" + dChip + "','b1',0,4,null,t+1);CORE.leftFate(S,'" + J1 + "','" + dChip + "','b1',0,{qty:4,how:'self'},t+2);APP.changed();})()");
   await H.ev("SHEETS.leftPop('" + dChip + "')"); await H.ev("document.querySelector('#popBody [data-lq=\"lfActual\"]').value='4'"); await H.click('#popBody [data-act="lfActual"]');
-  var p6 = await H.popBody(); assert(/阿澄報產生 4 公斤，我已收 4 公斤/.test(p6) && /阿澄把產生的量從 5 公斤 改成 4 公斤/.test(p6) && p6.indexOf('都處理完了') >= 0, tag + '乙交接後改量：馬上照 4 算，甲收到的還是 4，歷程寫誰把多少改成多少（' + (await H.msg()) + '）');
+  var p6 = await H.popBody(); assert(/阿澄報產生 4 公斤，我已收 4 公斤/.test(p6) && /改過阿澄把產生的量從 5 公斤 改成 4 公斤（/.test(p6) && p6.indexOf('都處理完了') >= 0, tag + '乙交接後改量：馬上照 4 算，甲收到的還是 4，歷程寫誰把多少改成多少（' + (await H.msg()) + '）');
   await H.popOk('關起來'); await H.becomeMe(J1); await H.ev("SHEETS.leftPop('" + dChip + "')"); await H.click('#popBody .lfitem details.lfmore:has([data-act="lfSay"]) summary'); await H.ev("document.querySelector('#popBody [data-lq=\"lfSay\"]').value='5'"); await H.click('#popBody [data-act="lfSay"]');
   var p7 = await H.popBody(); assert(/我看到的是 5 公斤，差 1 公斤；阿澄記的照算/.test(p7) && /阿澄報產生 4 公斤/.test(p7) && p7.indexOf('都處理完了') < 0 && /兩邊說的不一樣：阿澄記產生 4 公斤，我說 5 公斤，差 1 公斤/.test(p7), tag + '甲留一句看到 5：乙記的 4 照算，只標差 1，不寫都處理完了');
   if (OUT) await pg.screenshot({ path: OUT + '/' + tag + '2_兩邊說的不一樣.png' });

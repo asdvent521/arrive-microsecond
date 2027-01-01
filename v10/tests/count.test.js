@@ -1,4 +1,4 @@
-// 對接過幾次怎麼算：只算跟別人成交、而且至少一邊真的給了東西的。每一種交換各換一次，看兩個人的次數和通不通「至少對接過 1 次」，存檔重讀再看一次。
+// 舊家規的「對接過幾次」怎麼算（新寫的條件數不同的人，看 people.test.js）：只算跟別人成交、而且至少一邊真的給了東西的。每一種交換各換一次，看兩個人的次數和通不通「至少對接過 1 次」，存檔重讀再看一次。
 // node v10/tests/count.test.js [core.js 的位置]；ONLY＝只跑名字對得上的那幾項
 var assert = require('assert'), path = require('path'), C = require(process.argv[2] ? path.resolve(process.argv[2]) : '../src/core.js');
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
@@ -6,12 +6,12 @@ function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; c
 var A = '00000000001', B = '00000000002', D = '00000000003', F = '00000000005', A2 = A + '-2', E = C.EMPTY_ID, DAY = C.DAY_US;
 var T0 = (function () { var d = new Date(2026, 11, 1, 9, 0, 0); return d.getTime() * 1000; })();
 var thing = function (id, name) { return { id: id, name: name, kind: 'thing', avail: 200 }; };
-// 甲有兩個角色；乙；丙打開了條件「對方對接過至少 1 次」；戊什麼都沒做過
+// 甲有兩個角色；乙；丙以前寫了條件「對方對接過至少 1 次」（現在不能新寫，照舊存檔的樣子直接放進去），打開著；戊什麼都沒做過
 function world() {
   var s = C.emptyState();
   [[A, '甲', 'a'], [B, '乙', 'b'], [D, '丙', 'd'], [F, '戊', 'f']].forEach(function (p) { C.createRole(s, { serial: p[0], name: p[1], area: { city: '臺南市' }, show: true, resources: [thing(p[2], p[1] + '的東西')] }, T0 - 10 * DAY); });
   C.openChar(s, A, { show: true, resources: [thing('a2', '甲第二個角色的東西')] }, T0 - 10 * DAY); s.me = 0;
-  C.setRules(s, D, { conditions: [{ field: 'dockCount', op: '>=', value: 1 }] }, T0 - 5 * DAY); C.setCond(s, D, true, T0 - 5 * DAY);
+  var v = C.version(C.firstChar(C.roleOf(s, D)), T0); v.rules.conditions = [{ field: 'dockCount', op: '>=', value: 1 }]; v.cond = true;
   return s;
 }
 // 換一次：x 開時段、y 來約；gx、gy 是各自給出去的（給對方選的）
@@ -74,13 +74,13 @@ ok('自己換 100 次（互換、單方面給、空換空都有）：次數還�
   var s = world(), kinds = [[['a'], ['a2']], [['a'], [E]], [[E], ['a2']], [[E], [E]]], i;
   for (i = 0; i < 100; i++) swap(s, A, A2, kinds[i % 4][0], kinds[i % 4][1], T0 + i * 120e6);
   var at = T0 + 101 * 120e6; assert.strictEqual(s.dockings.filter(function (d) { return d.traded; }).length, 100); s = check(s, [0, 0], at, '自己換 100 次');
-  assert.throws(function () { var sl = C.addSlot(s, D, at + 600e6, 1, at); C.book(s, A, sl.id, at); }, /對方對接過幾次 至少 1次/, '約不到丙');
+  assert.throws(function () { var sl = C.addSlot(s, D, at + 600e6, 1, at); C.book(s, A, sl.id, at); }, /對方對接過幾次（舊制） 至少 1次/, '約不到丙');
   swap(s, A, B, ['a'], ['b'], at + 60e6); s = check(s, [1, 1], at + 120e6, '跟乙真的換一次');
   var sl = C.addSlot(s, D, at + 900e6, 1, at + 130e6); C.book(s, A, sl.id, at + 130e6); assert.deepStrictEqual(sl.bookings, [A], '約得到丙了');
 });
 ok('兩個人互相空換空 100 次：兩邊都還是 0', function () { var s = world(); for (var i = 0; i < 100; i++) swap(s, A, B, [E], [E], T0 + i * 120e6); check(s, [0, 0], T0 + 101 * 120e6, '互相空換空'); });
-ok('排序：自己換 20 次的，排在跟別人真的換過 1 次的後面', function () {
-  var s = world(), i; for (i = 0; i < 20; i++) swap(s, A, A2, ['a'], ['a2'], T0 + i * 120e6); swap(s, B, F, ['b'], [E], T0 + 3000e6);
+ok('排序看跟幾個不同的人完成交換：自己換 20 次的，排在跟 1 個人換完的後面', function () {
+  var s = world(), i; for (i = 0; i < 20; i++) swap(s, A, A2, ['a'], ['a2'], T0 + i * 120e6); var d = swap(s, B, F, ['b'], ['f'], T0 + 3000e6); s.holds.filter(function (h) { return h.docking === d.id; }).forEach(function (h) { C.redeem(s, h.holder, h.id, T0 + 3050e6); });
   var at = T0 + 3100e6, names = function (l) { return l.map(function (r) { return r.name; }); }, f = C.roleOf(s, F);
   assert.deepStrictEqual([names(C.canVisit(s, f, at)), names(C.canCome(s, f, at))], [['乙', '甲', '丙'], ['乙', '甲', '丙']]);
 });

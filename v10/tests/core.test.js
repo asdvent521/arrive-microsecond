@@ -66,7 +66,7 @@ ok('1. 一人一個角色：示範資料三個人加上我，沒有新角色、�
 ok('2. 每天一版：改每天最多給幾樣、規則、資源都是明天起；今天不變；明天起的今天就看得到', function () {
   var s = base(), r = s.roles[0];
   C.setDailyMax(s, J1, 1500, T0);
-  C.setRules(s, J1, { conditions: [{ field: 'dockCount', op: '>=', value: 1 }] }, T0);
+  C.setRules(s, J1, { conditions: [{ field: 'people', op: '>=', value: 1 }] }, T0);
   C.setResource(s, J1, 'y', { name: '一杯熱茶' }, T0);
   assert.strictEqual(C.dailyMax(r, T0), 1000, '今天還是 1000');
   assert.strictEqual(cv(r, T0).rules.conditions.length, 0);
@@ -212,7 +212,7 @@ ok('5e. 三個人同一個時段，兩兩成交；約了就是會到（沒有「
 ok('5f. 條件開關（2026-12-18）：照角色、預設關、明天起；關著誰都可以約（寫過的條件留著）；打開的那一邊對方要通，兩邊都打開就兩邊都要通；預約時和那一微秒各判一次', function () {
   var s = base();
   assert.strictEqual(C.condOn(s, ch(s, J3), T0), false, '預設關');
-  C.setRules(s, J3, { conditions: [{ field: 'dockCount', op: '>=', value: 5 }] }, T0 - DAY);   // 丙寫了條件：對方要對接過 5 次（沒人通），但開關關著
+  C.setRules(s, J3, { conditions: [{ field: 'people', op: '>=', value: 5 }] }, T0 - DAY);   // 丙寫了條件：對方要跟 5 個不同的人換完過（沒人通），但開關關著
   assert.deepStrictEqual(C.passes(s, ch(s, J3), s.roles[0], T0), { ok: true, failed: [], on: false }, '關著：一定通');
   var e0 = C.eligible(s, ch(s, J1), ch(s, J3), T0); assert.ok(e0.ok && e0.on === false && e0.how === '', '都關著：不寫通不通');
   var slot = C.addSlot(s, J1, T0 + 60e6, 5, T0); C.book(s, J3, slot.id, T0);
@@ -222,8 +222,8 @@ ok('5f. 條件開關（2026-12-18）：照角色、預設關、明天起；關�
   assert.strictEqual(C.setCond(s, J3, true, T0), true); assert.strictEqual(C.condOn(s, ch(s, J3), T0), false, '今天還是關著'); assert.strictEqual(C.condOn(s, ch(s, J3), T0 + DAY), true, '明天起打開');
   assert.strictEqual(cv(ch(s, J3), T0 + DAY).rules.conditions.length, 1, '寫過的條件留著');
   var t1 = T0 + DAY;
-  var e1 = C.eligible(s, ch(s, J1), ch(s, J3), t1); assert.ok(!e1.ok && e1.on && /^丙 的條件：對方對接過幾次 至少 5次$/.test(e1.reason), e1.reason);
-  var b = C.addSlot(s, J1, t1 + 60e6, 5, t1); throws(function () { C.book(s, J3, b.id, t1); }, /條件不通，不能預約：丙 的條件：對方對接過幾次 至少 5次/);   // 丙去約甲也不行：打開的那一邊，對方要通
+  var e1 = C.eligible(s, ch(s, J1), ch(s, J3), t1); assert.ok(!e1.ok && e1.on && /^丙 的條件：對方和幾個不同的人完成交換 至少 5人$/.test(e1.reason), e1.reason);
+  var b = C.addSlot(s, J1, t1 + 60e6, 5, t1); throws(function () { C.book(s, J3, b.id, t1); }, /條件不通，不能預約：丙 的條件：對方和幾個不同的人完成交換 至少 5人/);   // 丙去約甲也不行：打開的那一邊，對方要通
   var c = C.addSlot(s, J3, t1 + 60e6, 5, t1); throws(function () { C.book(s, J1, c.id, t1); }, /條件不通，不能預約/);
   assert.strictEqual(C.eligible(s, ch(s, J2), ch(s, J1), t1).ok, true, '甲、乙都關著：誰都可以約');
   // 那一微秒再判一次：預約時通，後來事實變了就不成交。乙打開條件：對方可換的東西至少 10 份（甲現在 10 份）
@@ -236,9 +236,9 @@ ok('5f. 條件開關（2026-12-18）：照角色、預設關、明天起；關�
   C.judge(s, t1 + 120e6); var d2 = lastDock(s);
   assert.ok(!d2.traded && d2.fail === 'cond' && d2.who === J2 && d2.cond === true, JSON.stringify(d2)); assert.strictEqual(d2.reason, '乙 的條件：對方可換的東西（全部加起來） 至少 10份');
   // 兩邊都打開：兩邊都要通，不通的原因兩邊都寫
-  C.setRules(s, J1, { conditions: [{ field: 'dockCount', op: '>=', value: 99 }] }, t1); C.setCond(s, J1, true, t1);
+  C.setRules(s, J1, { conditions: [{ field: 'people', op: '>=', value: 99 }] }, t1); C.setCond(s, J1, true, t1);
   var e3 = C.eligible(s, ch(s, J1), ch(s, J2), t1 + DAY);
-  assert.ok(!e3.ok && e3.on, JSON.stringify(e3)); assert.strictEqual(e3.reason, '甲 的條件：對方對接過幾次 至少 99次；乙 的條件：對方可換的東西（全部加起來） 至少 10份');
+  assert.ok(!e3.ok && e3.on, JSON.stringify(e3)); assert.strictEqual(e3.reason, '甲 的條件：對方和幾個不同的人完成交換 至少 99人；乙 的條件：對方可換的東西（全部加起來） 至少 10份');
 });
 ok('6a. 保留：記給的人、東西、哪次對接、保留到哪天（沒有價錢）；兌現就是換掉這筆；換過不能再換', function () {
   var s = base(), slot = meet(s, J1, [J2]); C.setWants(s, slot.id, J2, J1, ['x']);
@@ -339,8 +339,9 @@ ok('7. 不玩了：收著他東西的人都兌現完才能刪；單機版同意�
   var s2 = base();
   assert.strictEqual(C.quit(s2, J1, T0 + 61e6), 0, '沒人收著他的東西，直接刪');
 });
-ok('8. 條件欄位：對方可換的東西 ≥ N 份、對方收著多少我的東西（幾樣）、對方對接過幾次、對方可換的食物（補二十一）、對方要給的東西種類；舊欄位沒了', function () {
-  assert.deepStrictEqual(Object.keys(C.COND_FIELDS), ['avail', 'held', 'dockCount', 'food', 'giveKind']);
+ok('8. 條件欄位：對方可換的東西 ≥ N 份、對方收著多少我的東西（幾樣）、對方和幾個不同的人完成交換、對方可換的食物（補二十一）、對方要給的東西種類；對接過幾次只有以前寫的能留著；再舊的欄位沒了', function () {
+  assert.deepStrictEqual(Object.keys(C.COND_FIELDS), ['avail', 'held', 'people', 'dockCount', 'food', 'giveKind']);
+  throws(function () { C.setRules(base(), J1, { conditions: [{ field: 'dockCount', op: '>=', value: 1 }] }, T0); }, /「對接過幾次」是舊制，新寫的條件用「和幾個不同的人完成交換」/);
   var s = base();
   C.setRules(s, J1, { conditions: [{ field: 'avail', op: '>=', value: 5 }] }, T0 - DAY); C.setCond(s, J1, true, T0 - DAY);
   assert.strictEqual(C.passes(s, s.roles[0], s.roles[1], T0).ok, false, '乙只有 2 份');
@@ -359,13 +360,13 @@ ok('改規則不溯及既往 (a)：預約後主人才加條件、打開條件開
   var s = base(), at = T0 + 2 * DAY, slot = C.addSlot(s, J1, at, 5, T0);
   C.book(s, J2, slot.id, T0);
   assert.strictEqual(slot.bookedAt[J2], T0, '預約時記下那一刻');
-  C.setRules(s, J1, { conditions: [{ field: 'dockCount', op: '>=', value: 5 }] }, T0); C.setCond(s, J1, true, T0);   // 明天起
+  C.setRules(s, J1, { conditions: [{ field: 'people', op: '>=', value: 5 }] }, T0); C.setCond(s, J1, true, T0);   // 明天起
   C.setWants(s, slot.id, J2, J1, ['y']); C.setWants(s, slot.id, J1, J2, [E]);
   var d = C.judge(s, at)[0].docking;
   assert.strictEqual(d.traded, true, '照預約時的規則：成立'); assert.strictEqual(d.gaveA, 1); assert.strictEqual(d.cond, false, '預約那一刻條件還關著');
   assert.strictEqual(d.ruleUs, T0); assert.strictEqual(d.verA.id, ch(s, J1).versions[0].id, '記判定用的那一版（預約時的）'); assert.strictEqual(d.verA.day, C.dayNum(T0));
   var s2 = C.addSlot(s, J1, at + 60e6, 5, T0 + DAY);
-  throws(function () { C.book(s, J3, s2.id, T0 + DAY); }, /條件不通，不能預約：甲 的條件：對方對接過幾次 至少 5次/);   // 改版後的新預約照新規則
+  throws(function () { C.book(s, J3, s2.id, T0 + DAY); }, /條件不通，不能預約：甲 的條件：對方和幾個不同的人完成交換 至少 5人/);   // 改版後的新預約照新規則
 });
 ok('改規則不溯及既往 (b)：沒有「接受」了。預約後對方才改出問題怎麼辦、家規：這一筆照預約當時那一版、紀錄記哪一版；改版後的新預約照新的那一版，照樣成交', function () {
   var s = base(), at = T0 + 2 * DAY, slot = C.addSlot(s, J1, at, 5, T0), A = ch(s, J1);
@@ -2380,7 +2381,7 @@ ok('人情鏈（續）：收下那時候送的人給滿了或沒貨就收不成�
   var r = C.answerFavor(s, J2, v.id, true, t1); assert.deepStrictEqual([r.ok, r.reason, v.status, v.fail, s.holds.length], [false, '甲 今天已經給滿了，改天再收', 'pending', '甲 今天已經給滿了，改天再收', 2], '給滿了：收不成，那一份照樣掛著');
   assert.strictEqual(C.favorState(s, d.id, J2, t1).pending.fail, '甲 今天已經給滿了，改天再收'); assert.strictEqual(C.favorReminders(s, J2, t1)[0].fail, '甲 今天已經給滿了，改天再收');
   r = C.answerFavor(s, J2, v.id, true, t1 + DAY); assert.deepStrictEqual([r.ok, r.reason], [false, '「畫一張圖」現在沒貨，等他補了再收'], '隔天：沒貨也收不成');
-  C.setRules(s, J1, { conditions: [{ field: 'dockCount', op: '>=', value: 99 }] }, T0); C.setCond(s, J1, true, T0);   // 甲明天起打開條件（乙不通）：人情鏈不判條件
+  C.setRules(s, J1, { conditions: [{ field: 'people', op: '>=', value: 99 }] }, T0); C.setCond(s, J1, true, T0);   // 甲明天起打開條件（乙不通）：人情鏈不判條件
   C.restock(s, J1, 'x', 1); r = C.answerFavor(s, J2, v.id, true, t1 + DAY); assert.ok(r.ok && v.fail === null && v.status === 'accepted', '補了貨就收得下；不判條件');
   assert.deepStrictEqual([C.givenToday(s, J1, t1 + DAY), C.remainingToday(s, s.roles[0], t1 + DAY)], [1, 0]);
   // 能量之家：收下那天兩個人的磚各加一個小記號；那一筆的明細列出人情鏈
