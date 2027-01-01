@@ -155,4 +155,36 @@ ok('19 亂走 20 趟：換、收到、過期、加回、不在了、加錯、核
   console.log('     實際：20 趟共做了 ' + JSON.stringify(hits)); ['換', '過期', '收到', '加回', '不在了', '加錯', '核對', '收回', '補貨', '重開'].forEach(function (k) { assert.ok(hits[k] >= 10, k + ' 走到的次數太少：' + hits[k]); });
 });
 
+// 固定約是自動配的：那一天的那一筆一早就排好了，也不算已經約給別人
+ok('20 固定約當天那一筆已經排好、還沒到時間：有爭議的那一份照樣停得住，丙到時間也拿不到；加錯了也拿得回來', function () {
+  var s = world({ avail: 2 }); standing(s); var id = gave(s, T - 60 * MIN), t = T + 6 * DAY - 3 * 60 * MIN, today = function (z) { return z.roles.some(function (r) { return r.slots.some(function (x) { return x.standing && !x.judged && x.atUs > t && x.atUs < t + DAY; }); }); };
+  walk(s, T + 2, t - 1); C.addBack(s, B, id, t); same([today(s), st(s)], [true, [1, 0]], '今天 9:00 那一筆已經在等，乙說木板還在');
+  var z = reopen(s); C.undoBack(z, B, id, t + 1); same([st(z), asks(z, B, t + 1)], [[0, 1], ['ask']], '乙按錯了：拿得回來，不說已經約給丙');
+  var r = C.redeem(s, A, id, t + 1); same([r.claim, r.kept, r.take, st(s)], [true, true, [], [0, 1]], '甲說收到了：停住'); s = reopen(s); walk(s, t + 2, t + 2 * DAY); same([boards(s, D), st(s)], [1, [0, 1]], '到時間丙拿不到有爭議的那一份'); assert.ok(!/木板/.test(notes(s, D, t + 2).join()), '沒有新的約，不用叫丙核對：' + notes(s, D, t + 2).join());
+  C.stillHere(s, B, id, t + 2 * DAY + 1); walk(s, t + 2 * DAY + 2, t + 4 * DAY); same([boards(s, D), st(s)], [2, [0, 1]], '乙核對過、真的還在：之後丙才換得到');
+});
+ok('21 已經約給別人的不能因為停住就換不到：停住以後每一筆都還夠才停，固定約排在前面會先拿走的也算', function () {
+  // 每一題：乙加回可換以前另外補幾份、丁約好的時間（從 t 算，固定約是 t 以後 3 小時）、停不停得住、停不住的時候要不要也請丙核對
+  [['丁明天中午，固定約今天、明天先拿：多補 1 份不夠', 1, DAY + 6 * 60 * MIN, false, true], ['同上，多補 3 份就夠', 3, DAY + 6 * 60 * MIN, true], ['丁今天 8 點，排在固定約前面：多補 1 份就夠', 1, 2 * 60 * MIN, true], ['沒補：就是那一份又約給丁了，丙排在後面不用核對', 0, 2 * 60 * MIN, false, false], ['丁跟固定約同一刻：多補 1 份不一定輪得到丁', 1, 3 * 60 * MIN, false, true], ['同一刻，多補 2 份就夠', 2, 3 * 60 * MIN, true], ['丁三天後：中間三天的固定約也會先拿', 3, 3 * DAY + 6 * 60 * MIN, false, true], ['丁三天後，多補 5 份就夠', 5, 3 * DAY + 6 * 60 * MIN, true]].forEach(function (c) {
+    var s = world({ avail: 2 }); standing(s); var id = gave(s, T - 60 * MIN), t = T + 6 * DAY - 3 * 60 * MIN; walk(s, T + 2, t - 1); if (c[1]) C.restock(s, B, 'board', c[1]); C.addBack(s, B, id, t); deal(s, E, B, 'board', 'fruit', t + c[2], t + 1);
+    var was = st(s), r = C.redeem(s, A, id, t + 3); same([r.claim, r.kept], [true, c[3]], c[0]); same(st(s), c[3] ? [was[0] - 1, was[1] + 1] : was, c[0] + '：份數');
+    if (!c[3]) same([r.take.indexOf(E) >= 0, /木板/.test(notes(s, E, t + 3).join()), r.take.indexOf(D) >= 0], [true, true, c[4]], c[0] + '：請誰核對');
+    for (var q = t + 4; q <= t + c[2] + 60 * MIN; q += 60 * MIN) { C.runStandings(s, q); C.judge(s, q); C.expire(s, q); } if (c[3]) same(boards(s, E), 1, c[0] + '：丁照樣換得到'); reopen(s);
+  });
+});
+
+ok('22 亂排 80 趟：固定約、丁和戊約了好幾天，甲才說收到。停住的，已經約好的照樣每一筆都換得到；不停的，硬停下去真的會有一筆換不到', function () {
+  var seed = 7, r = function (k) { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * k); }, F = J(6), HOUR = 60 * MIN, kept = 0, not = 0;
+  for (var i = 0; i < 80; i++) {
+    var s = world({ avail: 2 }); C.createRole(s, { serial: F, name: '戊', area: { city: '臺南市' }, show: true, resources: [TH('egg', '雞蛋')] }, T - 10 * DAY); s.me = 0; if (r(4)) standing(s);
+    var id = gave(s, T - 60 * MIN), t = T + (4 + r(4)) * DAY + (r(24) - 9) * HOUR + r(60) * MIN, go = function (z, from, to) { for (var q = from; q <= to; q += HOUR) { C.runStandings(z, q); C.judge(z, q); C.expire(z, q); } }, plan = []; go(s, T + 2, t - 1); go(s, t - 1, t - 1);
+    var more = r(7); if (more) C.restock(s, B, 'board', more); C.addBack(s, B, id, t); var full = st(s)[0];
+    for (var k = 1 + r(3); k > 0; k--) { var who = r(2) ? E : F, at = r(4) ? t + 10 * MIN + r(96 * 60) * MIN : C.dayStartUs(C.dayNum(t) + 1 + r(3)) + 9 * HOUR; try { deal(s, who, B, 'board', who === E ? 'fruit' : 'egg', at, t + 10 * k); plan.push([who, at]); } catch (e) { assert.ok(/沒有|已經|不夠/.test(e.message), e.message); } }
+    var got = function (z) { return plan.filter(function (p) { return z.holds.some(function (h) { return h.holder === p[0] && h.atUs === p[1]; }); }).length; }, x = reopen(s), res = C.redeem(x, A, id, t + MIN), c = C.stockOf(ch(x, B), 'board');
+    same([res.claim, st(x)], [true, res.kept ? [full - 1, 1] : [full, 0]], i + '：只停那一份'); if (!res.kept) { c.avail -= 1; c.reserved += 1; } go(x, t + 2 * MIN, t + 6 * DAY);
+    if (res.kept) { kept++; same(got(x), plan.length, i + '：停住了，約好的照樣都換得到'); } else { not++; assert.ok(got(x) < plan.length, i + '：不停，可是停住也沒害到人'); }
+  }
+  assert.ok(kept >= 20 && not >= 20, '兩種都要走到：' + [kept, not]);
+});
+
 console.log('\n' + (nf ? nf + ' 項沒過，' : '全部通過：') + n + ' 項');

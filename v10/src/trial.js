@@ -36,9 +36,9 @@
       var s = world([['甲', [thing('board', '木板', 5), thing('tea', '熱茶', 5)]], ['乙', [thing('motor', '馬達', 1)]], ['丙', [thing('shaft', '轉軸', 1)]], ['丁', [thing('shaft4', '轉軸', 1)]]], now), at = Math.ceil((now + 3 * MIN) / MIN) * MIN, sl = C.addSlot(s, P1, at, 5, now - HOUR, true, null, true);
       [[P2, 'motor', 'board'], [P3, 'shaft', 'board'], [P4, 'shaft4', 'tea']].forEach(function (x, i) { C.sendOffer(s, x[0], { to: P1, get: [x[2]], give: [x[1]], slot: sl.id }, now - (30 - i) * MIN); }); return { s: s, at: at };
     }, steps: function (m) { var t = when(m.at); return [
-      { who: 0, go: 'log', see: '最上面寫目前約好幾人、誰提供什麼，沒有「都約好了」。按「看這一組」，把丁的勾拿掉，再按「就這些，一起換」。' },
-      { who: 1, go: 'log', see: '不用再按一次，寫甲按了、這一組 2 筆。看不到丙給什麼。' },
-      { who: 0, go: 'log', see: '等到 ' + t + '：乙、丙兩筆一起成交，丁那一筆沒換。再把馬達按「兌現」：馬達算收到，轉軸還寫沒收到。' }]; },
+      { who: 0, go: 'log', day: m.at, see: '最上面寫目前約好幾人、誰提供什麼，沒有「都約好了」。按「看這一組」，把丁的勾拿掉，再按「就這些，一起換」。' },
+      { who: 1, go: 'log', day: m.at, see: '不用再按一次，寫甲按了、這一組 2 筆。看不到丙給什麼。' },
+      { who: 0, go: 'log', day: m.at, see: '等到 ' + t + '：乙、丙兩筆一起成交，丁那一筆沒換。再把馬達按「兌現」：馬達算收到，轉軸還寫沒收到。' }]; },
       tip: '按「重做」，甲按完「就這些，一起換」以後，換成丙按「取消」：甲那裡寫少了丙那一筆、要再按一次；不再按，到時間整組不換，貨不動。' },
 
     { id: 'scrap', name: '剩料補登', sub: '約好木屑 0～10 公斤；乙原本記 2，甲已收 2', make: function (now) {

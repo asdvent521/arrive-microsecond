@@ -4094,16 +4094,20 @@ var CORE = (function () {
     if (c) noteTo(state, h.issuer, said + (old ? '。這一份期限過了那時已經自動加回可換，可換的份數沒有再動，你看一下對不對' : '，這一份不用再處理'), null, atUs);
     return bookRedeem(state, h, atUs);
   }
-  // 加回去的那一份還認得出來嗎：加回去以後那一行沒有再換出去、沒有變少，扣掉已經跟人約好的至少還有 1 份。
+  // 加回去的那一份還認得出來嗎：加回去以後那一行沒有再換出去、沒有變少，而且拿掉它以後，已經跟人約好的每一筆都還換得到。
+  // 固定約是自動配的，不算已經約給別人（拿不到就是那一天沒成）；可是排在前面（同一刻也算）的會先拿走，所以照時間一筆一筆算過去。
   // 認不出來就不動貨，take 是後來可能拿到、或約好要拿這一份的人
   function backStill(state, c, h, now) {
-    var v = h.over, st = stockOf(c, h.resource), take = [], booked = 0, add = function (p) { p = pk(p); if (p !== h.holder && p !== h.issuer && take.indexOf(p) < 0) take.push(p); };
+    var v = h.over, st = stockOf(c, h.resource), take = [], due = [], last = 0, free = st.avail - 1, add = function (p) { p = pk(p); if (p !== h.holder && p !== h.issuer && take.indexOf(p) < 0) take.push(p); };
     if (v.to === 'none') return { ok: false, take: take };
     if (v.to === 'loose') return { ok: looseOf(c, rootById(c, h.resource)) >= qBase(h.per, h.unit), take: take };
     var out = state.holds.filter(function (x) { return x !== h && x.issuerRole === c.id && x.resource === h.resource && x.atUs >= v.at; });
-    dealsOf(state, c, now).forEach(function (d) { if (d.kind !== 'slot' && !(d.kind === 'offer' && d.ref.from === d.giver)) return; var n = d.ids.filter(function (id) { return id === h.resource; }).length; if (n && keptOf(state, d.key, c.id)[h.resource] == null) { booked += n; add(d.taker); } });
-    out.filter(function (x) { return x.status === 'held'; }).forEach(function (x) { add(x.holder); });
-    return { ok: !out.length && st.avail >= v.n && st.avail - booked >= 1, take: take };
+    var deals = dealsOf(state, c, now).map(function (d) { return { d: d, n: keptOf(state, d.key, c.id)[h.resource] == null ? countIds(d.ids)[h.resource] || 0 : 0 }; }).filter(function (x) { return x.n; });
+    deals.forEach(function (x) { var d = x.d, auto = d.kind === 'slot' && !!d.ref.standing; if (d.kind !== 'slot' && !(d.kind === 'offer' && d.ref.from === d.giver)) return; due.push({ at: d.at == null ? now : d.at, n: x.n, auto: auto, to: d.taker }); if (!auto) last = Math.max(last, d.at == null ? now : d.at); });
+    deals.forEach(function (x) { if (x.d.kind === 'standing') for (var s = x.d.ref, day = s.lastDay + 1, k = 0; dayStartUs(day) + s.tod < last && k < 400; day++, k++) due.push({ at: dayStartUs(day) + s.tod, n: x.n, auto: true, to: x.d.taker }); });   // 固定約還沒排出來的那幾天，算到最後一筆約好的時間為止
+    due.sort(function (x, y) { return x.at - y.at || y.auto - x.auto; }); var ok = !out.length && st.avail >= v.n && free >= 0 && due.every(function (x) { if (free < x.n) return x.auto; free -= x.n; return true; });
+    if (!ok) { due.forEach(function (x) { if (x.at <= last) add(x.to); }); out.filter(function (x) { return x.status === 'held'; }).forEach(function (x) { add(x.holder); }); }
+    return { ok: ok, take: take };
   }
   // 給的人加回去以後，收的人才說收到了：記下他說的，不算兌現。那一份還認得出來就先停住，不再配給別人；已經又換出去或約好的不動，請有關的人核對。
   // 給的人核對過一次還在手上的，收的人再說一次只把兩邊的話留著，不再停住那一份，也不重問
