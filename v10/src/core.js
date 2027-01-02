@@ -469,10 +469,10 @@ var CORE = (function () {
       return (d.kind === 'slot' || d.kind === 'offer' && d.ref.from === d.giver) &&
         d.at != null && dayNum(d.at) === dayNum(atUs) && d.ids.indexOf(id) >= 0;
     }).sort(function (a,b) { return a.at - b.at; }).forEach(function (d) {
-      if (keptOf(state,d.key,c.id)[id] != null) return;
-      var n = Math.min(st.avail, countIds(d.ids)[id]), term = d.terms && d.terms[d.giver] && d.terms[d.giver][id] || x;
+      var n = Math.min(canSet(state,c,d,id), restOf(state,c,d.key,d.ids,d.at).need[id] || 0), term = d.terms && d.terms[d.giver] && d.terms[d.giver][id] || x;
       if (n > 0) {
-        keepsOf(state).push(withPer({key:d.key,role:c.id,res:id,name:term.name,n:n,at:atUs},term));
+        var k = keepsOf(state).find(function (y) { return y.key === d.key && y.role === c.id && y.res === id; });
+        if (k) k.n += n; else keepsOf(state).push(withPer({key:d.key,role:c.id,res:id,name:term.name,n:n,at:atUs},term));
         st.avail -= n;
       }
     });
@@ -494,7 +494,7 @@ var CORE = (function () {
     var c = roleChar(state, roleId), st = stockOf(c, resourceId), d = Math.floor(+delta), t = atUs || nowUs();
     if (!d) bad('數量要不是 0');
     if (st.avail + d < 0) bad('可換的不能小於 0');
-    sank(state, null, t); st.avail += d; if (d < 0) { sank(state, 'cut', t); ownCut(state, c, 'R' + resourceId); } else markPlus(state, c, resourceId, t);
+    sank(state, null, t); st.avail += d; if (d < 0) { sank(state, 'cut', t); ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); } else markPlus(state, c, resourceId, t);
     if (atUs) settleBacks(state, atUs); return st;
   }
   /* ---------- 實際數量（DESIGN 第 5 節「實際數量和重新分份」）----------
@@ -523,41 +523,60 @@ var CORE = (function () {
   // 再答應別人的時候看的是下面的 agreed：那裡還沒按好的都不算
   function promisedOf(state, c, now) {
     var out = {};
-    dealsOf(state, c, now).forEach(function (d) { if (d.kind === 'offer' && d.ref.from !== d.giver) return; var kept = keptOf(state, d.key, c.id), n = countIds(d.ids); Object.keys(n).forEach(function (id) { if (kept[id] == null) out[id] = (out[id] || 0) + n[id]; }); });
+    dealsOf(state, c, now).forEach(function (d) { if (d.kind === 'offer' && d.ref.from !== d.giver) return; var n = restOf(state, c, d.key, d.ids, d.at).need; Object.keys(n).forEach(function (id) { out[id] = (out[id] || 0) + n[id]; }); });
+    return out;
+  }
+  // 這一筆要給的幾份，扣掉照舊寫法已經另外留著的，還差幾份。need：照樣從可換的拿；lost：拿不到的，那一行現在寫的已經是另一樣東西（名字、每份的量不一樣），補了也不是這一筆要的
+  function restOf(state, c, key, ids, at) {
+    var want = countIds(ids), out = { need: {}, lost: {} }; delete want[EMPTY_ID];
+    Object.keys(want).forEach(function (id) {
+      var k = keepsOf(state).find(function (y) { return y.key === key && y.role === c.id && y.res === id; }), n = want[id] - (k ? k.n : 0); if (!(n > 0)) return;
+      var x = k && resourceOf(version(c, at), id); out[k && !(x && x.name === k.name && samePer(x, k)) ? 'lost' : 'need'][id] = n;
+    });
     return out;
   }
   /* ---------- 按「好」就算已經答應（DESIGN 第 5 節「按好就算已經答應」）----------
    * 兩邊都按了好、還沒到那一微秒的每一筆，要給的份數就算答應出去了。貨不搬，也不算交了，成交那一刻才從可換扣一次；取消、改掉、沒成，那一筆不在了就少算一筆，不用另外放回來。
-   * 還沒按好的不算，不管是誰送的：送再多也鎖不住別人的東西。照舊寫法另外留著的（keeps）已經不在可換裡，不重複算。
+   * 還沒按好的不算，不管是誰送的：送再多也鎖不住別人的東西。照舊寫法另外留著的（keeps）已經不在可換裡，不重複算；留得不夠的，還差的那幾份照樣算（restOf）。
    * 沒有地方寫什麼時候還、做一次要多久，所以可以重複用的、幫忙的也一樣，給出去就當作還沒還；還回來了、多做得了一次，自己按「補」。
-   * 可換的後來變少了，照按好的先後排，先答應的先有，約的時間早晚沒有關係。固定約、打招呼密鑰是自動配的，排在每一筆按過好的後面。 */
-  // 角色 c 已經答應出去、還沒判的每一筆，照先後：{ key 哪一筆, slot, to 給誰, at 那一筆的時間, ok 什麼時候按好的, need: { 東西: 幾份 }, auto 自動配的 }
+   * 可換的後來變少了，照按好的先後排，先答應的先有，約的時間早晚沒有關係。固定約是自動配的，排在每一筆按過好的後面；固定約一次只先算下一次，所以固定約之間看那一次從什麼時候開始算：上一次換完那一刻，剛成立的是成立那一刻。 */
+  function turnCmp(x, y) { return x.auto - y.auto || x.ok - y.ok || x.at - y.at || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0); }
+  // 時段 s 裡 a、b 那一筆排在哪裡：ok＝按好那一刻（固定約：那一次開始算的那一刻）、auto＝自動配的
+  function turnKey(state, s, a, b) { var st = s.standing ? standingOf(state, s.standing) : null; return { key: pairDealKey(s.id, a, b), at: s.atUs, ok: st ? dailySince(st, s.atUs) : ruleTime(state, s, a, b, s.atUs), auto: !!(s.standing || s.greet) }; }
+  // 固定約在 at 的那一次，從什麼時候開始算答應。舊存檔沒記哪一刻成立的：照第一次成交那一刻
+  function dailySince(st, at) { return Math.max(st.okAt != null ? st.okAt : dayStartUs(st.fromDay) + st.tod, at - DAY_US); }
+  // 角色 c 已經答應出去、還沒判的每一筆，照先後：{ key 哪一筆, slot, to 給誰, at 那一筆的時間, ok 什麼時候答應的, need: { 東西: 幾份 }, auto 自動配的 }
   function agreed(state, c) {
-    var me = serialOfChar(c.id), out = [], add = function (s, key, to, ids, ok) { var kept = keptOf(state, key, c.id), need = countIds(ids); Object.keys(need).forEach(function (id) { if (id === EMPTY_ID || kept[id] != null) delete need[id]; }); if (Object.keys(need).length) out.push({ key: key, slot: s, to: to, at: s.atUs, ok: ok, need: need, auto: !!(s.standing || s.greet) }); };
+    var me = serialOfChar(c.id), out = [], add = function (s, key, to, ids, ok) { var need = restOf(state, c, key, ids, s.atUs).need; if (Object.keys(need).length) out.push({ key: key, slot: s, to: to, at: s.atUs, ok: ok, need: need, auto: !!(s.standing || s.greet) }); };
     state.roles.forEach(function (r) { r.slots.forEach(function (s) {
       if (s.judged) return; var ring = circleOfSlot(state, s); if (s.cancelledRing || ring && ring.status !== 'slotted' || s.circle && !ring) return;   // 有人取消、散了的那一圈不會換
       Object.keys(s.pacts || {}).forEach(function (k) {
         var p = k.split('|'); if (pk(p[0]) !== me && pk(p[1]) !== me || !pairHas(s, p[0], p[1]) || leftOut(s, k)) return;
-        [[p[0], p[1]], [p[1], p[0]]].forEach(function (q) { if (slotRoleId(state, s, q[0]) === c.id) add(s, 'sl:' + s.id + ':' + k, q[1], wantsOf(s, q[1], q[0]), ruleTime(state, s, q[0], q[1], s.atUs)); });
+        [[p[0], p[1]], [p[1], p[0]]].forEach(function (q) { if (slotRoleId(state, s, q[0]) === c.id) add(s, 'sl:' + s.id + ':' + k, q[1], wantsOf(s, q[1], q[0]), turnKey(state, s, q[0], q[1]).ok); });
       });
       if (!ring) return; var ps = participants(state, s); if (ps.indexOf(me) < 0 || slotRoleId(state, s, me) !== c.id) return;
       ring.edges.forEach(function (e) { if (e.from === me && ps.indexOf(e.to) < 0) add(s, 'ci:' + s.id + ':' + e.notice + ':' + e.to, e.to, [e.item], (s.bookedAt || {})[me] || 0); });   // 接成一圈：我按了好、要收的人還沒按，那一對還沒寫進時段
     }); });
-    return out.sort(function (a, b) { return a.auto - b.auto || (a.auto ? a.at - b.at : a.ok - b.ok || a.at - b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0); });
+    return out.sort(turnCmp);
   }
   // 一起成交：開時段的人按的那一組沒有算進去的那一對，到時間不會換；按了以後才約好的還算
   function leftOut(s, k) { return gathering(s) && !!s.set && !s.set.pairs.some(function (q) { return pairKey(q.a, q.b) === k; }) && !((s.okAt || {})[k] > s.set.at); }
-  // 固定約下一次的那一份：今天的排出來了就在上面那一段裡；還沒排的，只算那一筆（at）當天或以前的那一次。後面幾天的不先占，不然一個禮拜後的約要備七份
+  // 固定約下一次的那一份：今天的排出來了就在上面那一段裡，還沒排的在這裡算一份；後面幾天的不先占，不然一個禮拜後的約要備七份。
+  // at＝新的那一筆約在什麼時候：約在下一次的前一天以前，就不算（那之前還補得到）；沒給就一律算，還沒按好的邀請照原來的寫法先留的時候用這個，不讓它拿走
   function nextDaily(state, c, at) {
     return standingsOf(state).filter(function (st) { return st.active; }).map(function (st) {
       var a = st.ra === c.id, ids = a ? st.itemsA : st.rb === c.id ? st.itemsB : [], day = st.lastDay + 1, own = roleOf(state, st.a), need = countIds(ids); delete need[EMPTY_ID];
-      if (!Object.keys(need).length || day > dayNum(at) || own && own.slots.some(function (s) { return s.standing === st.id && !s.judged; }) || repeatBlock(state, st, st.a, st.b, st.ra, st.rb, dayStartUs(day))) return null;
-      return { key: 'sd:' + st.id, slot: null, to: a ? st.b : st.a, at: dayStartUs(day) + st.tod, ok: Infinity, need: need, auto: true };
+      if (!Object.keys(need).length || at != null && day > dayNum(at) || own && own.slots.some(function (s) { return s.standing === st.id && !s.judged; }) || oldInfo(st, st.a, st.b)) return null;   // 有人改了東西、還在等對方按好的照樣算：對方一按好，下一次就照換
+      return { key: 'sd:' + st.id, slot: null, to: a ? st.b : st.a, at: dayStartUs(day) + st.tod, ok: dailySince(st, dayStartUs(day) + st.tod), need: need, auto: true };
     }).filter(Boolean);
   }
+  // 已經算答應出去的每一筆：按過好的、今天排好的固定約，加上固定約的下一次
+  function takenBy(state, c, at, skip) { return agreed(state, c).filter(function (x) { return !skip || !skip(x); }).concat(nextDaily(state, c, at)).sort(turnCmp); }
+  // 答應完別人，這一樣還剩幾份
+  function spareOf(state, c, id, at) { return Math.max(0, takenBy(state, c, at).reduce(function (n, x) { return n - (x.need[id] || 0); }, stockOf(c, id).avail)); }
   // 再答應 want（{ 東西: 幾份 }）哪幾樣不夠：可換的扣掉已經答應的。at 是這一筆的時間；skip 是不算的那幾筆（改約好的那一份原本的、一起按的那一組自己的）
   function shortFor(state, c, want, at, skip) {
-    var list = agreed(state, c).filter(function (x) { return !skip || !skip(x); }).concat(nextDaily(state, c, at));
+    var list = takenBy(state, c, at, skip);
     return Object.keys(want).map(function (id) { var have = stockOf(c, id).avail, out = list.filter(function (x) { return x.need[id]; }), n = out.reduce(function (k, x) { return k + x.need[id]; }, 0); return have - n < want[id] ? { id: id, name: resourceName(c, id), have: have, want: want[id], n: n, out: out } : null; }).filter(Boolean);
   }
   // 「，已經答應小林（12/2 10:00）1 份」：本人看得到答應了誰；說給別人聽的只寫已經答應別人
@@ -565,17 +584,39 @@ var CORE = (function () {
     if (!x.n) return ''; if (!own) return '，已經答應別人 ' + x.n + ' 份';
     return '，已經答應' + x.out.slice(0, 3).map(function (y) { return (pk(y.to) === serialOfChar(c.id) ? '自己的另一個角色' : nameOfP(state, pk(y.to))) + '（' + shortTime(y.at) + (y.auto ? ' 的固定約' : '') + '）' + y.need[x.id] + ' 份'; }).join('、') + (x.out.length > 3 ? '，還有另外 ' + (x.out.length - 3) + ' 筆，一共 ' + x.n + ' 份' : '');
   }
+  function keptName(state, key, roleId, id) { var k = key && keepsOf(state).find(function (y) { return y.key === key && y.role === roleId && y.res === id; }); return k ? k.name : ''; }
+  function nowText(c, id, at) { var x = resourceOf(version(c, at), id); return x ? '那一行現在寫「' + x.name + '」' + (x.per == null ? '' : '（' + perText(x) + '）') + '，補了也不是這一筆要的' : '那一行已經下架了'; }
   // 要答應出去以前看夠不夠，不夠就擋下。o：{ at, key 照舊寫法已經另外留著的那一筆, own 現在按的就是這個角色的本人, skip }。e.tell＝說給別人聽的版本
   function needSpare(state, c, ids, o) {
-    var want = countIds(ids), kept = o.key ? keptOf(state, o.key, c.id) : {}, few = []; delete want[EMPTY_ID];
-    Object.keys(want).forEach(function (id) { if (kept[id] == null) return; if (kept[id] < want[id]) few.push({ id: id, name: resourceName(c, id), have: kept[id], want: want[id], n: 0, kept: true }); delete want[id]; });
-    var short = few.concat(shortFor(state, c, want, o.at, o.skip)); if (!short.length) return;
-    var say = function (own) { return short.map(function (x) { return (own ? '' : nameOfP(state, serialOfChar(c.id)) + '的') + '「' + x.name + '」' + (x.kept ? '照原來的寫法只留了 ' : '可換 ') + x.have + ' 份' + agreedText(state, c, x, own) + '，這一筆要 ' + x.want + ' 份，不夠給'; }).join('；'); };
-    var e = new Error(say(o.own) + (o.own ? '。有多的先按「補」把份數加上去，或先取消那一筆' : '')); e.tell = say(false); throw e;
+    var want = countIds(ids), kept = o.key ? keptOf(state, o.key, c.id) : {}, rest = restOf(state, c, o.key, ids, o.at), gone = Object.keys(rest.lost);
+    var short = gone.map(function (id) { return { id: id, name: resourceName(c, id), n: 0, lost: true }; }).concat(shortFor(state, c, rest.need, o.at, o.skip)); if (!short.length) return;
+    var say = function (own) { return short.map(function (x) { return (own ? '' : nameOfP(state, serialOfChar(c.id)) + '的') + '「' + (keptName(state, o.key, c.id, x.id) || x.name) + '」' + (kept[x.id] == null ? '' : '照原來的寫法只留了 ' + kept[x.id] + ' 份，') + (x.lost ? nowText(c, x.id, o.at) : '可換 ' + x.have + ' 份' + agreedText(state, c, x, own)) + '，這一筆要 ' + want[x.id] + ' 份，不夠給'; }).join('；'); };
+    var e = new Error(say(o.own) + (o.own ? gone.length ? '。要換就請他照現在的寫法重新送一份' : '。有多的先按「補」把份數加上去，或先取消那一筆' : '')); e.tell = say(false); throw e;
   }
-  // 可換的照先後分下去，輪到 ok 那一刻按好的（key 那一筆）還剩幾份。前面那幾筆本來就不夠給的不占；自動配的、還沒按好的排在每一筆按過好的後面（ok 給 Infinity）
-  function turnOf(state, c, id, ok, key, list) {
-    var n = stockOf(c, id).avail; (list || agreed(state, c)).forEach(function (x) { var k = x.need[id] || 0; if (!x.auto && k <= n && (x.ok < ok || x.ok === ok && x.key < (key || ''))) n -= k; }); return Math.max(0, n);
+  // 可換的照先後分下去，輪到 me（turnKey）那一筆還剩幾份。前面那幾筆本來就不夠給的不占
+  function turnOf(state, c, id, me, list) {
+    var n = stockOf(c, id).avail; (list || agreed(state, c)).forEach(function (x) { var k = x.need[id] || 0; if (k <= n && turnCmp(x, me) < 0) n -= k; }); return Math.max(0, n);
+  }
+  // 照舊寫法最多能替這一筆另外留幾份。按過好的、照先後輪得到整份的：留整份；輪不到整份的：別人該有的都拿完，還剩的才留給它，不害後面本來換得到的。
+  // 還沒按好的邀請、沒算進那一組又要算回來的：只能用答應完別人還剩的
+  function canSet(state, c, d, id) {
+    if (d.kind !== 'slot' || d.out) return spareOf(state, c, id);
+    var want = restOf(state, c, d.key, d.ids, d.at).need[id] || 0, n = turnOf(state, c, id, turnKey(state, d.ref, d.giver, d.taker));
+    return n >= want ? n : takenBy(state, c).reduce(function (k, x) { var m = x.need[id] || 0; return m <= k ? k - m : k; }, stockOf(c, id).avail);
+  }
+  // 照原來的寫法另外留著的，只是照舊寫法給，順位還是照按好的先後：可換的變少了、新成立了固定約、有一次換完輪到下一次，先答應的那一筆不夠，就把替後面留著的放回可換給它。
+  // 還沒按好的邀請先讓，再來是最後答應的。湊得到整份才放；那一行已經改成另一樣東西的，不是同一份，不動
+  function yieldKeeps(state, now) {
+    var seen = {}; keepsOf(state).forEach(function (k) { if (!(k.n > 0) || seen[k.role]) return; seen[k.role] = true; var x = charOf(state, k.role); if (x) while (yieldOne(state, x.char, now)); });
+  }
+  function yieldOne(state, c, now) {
+    var turn = {}, left = {}, vs = [version(c, now), tomorrowPeek(c, now)]; dealsOf(state, c, now).forEach(function (d) { turn[d.key] = d.kind === 'slot' ? turnKey(state, d.ref, d.giver, d.taker) : { key: d.key, at: d.at, ok: 0, auto: 2 }; });
+    return takenBy(state, c).some(function (x) { return Object.keys(x.need).some(function (id) {
+      var st = stockOf(c, id), n = left[id] == null ? st.avail : left[id], want = x.need[id]; if (want <= n) { left[id] = n - want; return false; }
+      var from = keepsOf(state).filter(function (k) { return k.role === c.id && k.res === id && k.n > 0 && turn[k.key] && turnCmp(x, turn[k.key]) < 0 && vs.every(function (v) { var y = resourceOf(v, id); return y && y.name === k.name && samePer(y, k); }); }).sort(function (a, b) { return turnCmp(turn[b.key], turn[a.key]); });
+      if (from.reduce(function (m, k) { return m + k.n; }, n) < want) return false;
+      from.forEach(function (k) { var m = Math.min(k.n, want - n); k.n -= m; st.avail += m; n += m; }); return true;
+    }); });
   }
   function turnText(have, can) { return '可換 ' + have + ' 份' + (can < have ? '（先答應別人的 ' + (have - can) + ' 份不能動）' : ''); }
   // 給畫面看的：這一樣答應給誰、幾份、什麼時候（照先後）；lacking＝可換的不夠分，會換不到的那幾筆
@@ -1416,9 +1457,13 @@ var CORE = (function () {
     if (mine.length) {
       if (keep !== false && !inGroup) needSpare(state, mc, o.get, { at: offerAt(state, o), own: true, skip: reSkip(o.re, o.from, o.to) });   // 照原來的給也要夠：先看再問，不會先搬走答應別人的那一份
       if (keep == null) { var e = askError(state, mine); if (e.gone) e.message = '這一份寫的東西你已經改了，還能照原來的給嗎？'; throw e; }
-      answerDeal(state, mc, mine[0], keep, now);
-      if (!keep) return { sent: offersOf(state).indexOf(o) >= 0, offer: o };
+      if (!keep) { answerDeal(state, mc, mine[0], false, now); return { sent: offersOf(state).indexOf(o) >= 0, offer: o }; }
+      var go = function () { answerDeal(state, mc, mine[0], true, now); return putOffer(state, me, o, now, inGroup); }; return inGroup ? go() : allOrNone(state, go);   // 後面還有別的要看，沒過就連剛剛另外留的一起放回去
     }
+    return putOffer(state, me, o, now, inGroup);
+  }
+  // 按下好以後真的約起來：剩料列好了沒、條件通不通、兩邊份數夠不夠都過了才寫
+  function putOffer(state, me, o, now, inGroup) {
     if (o.leftBad) bad('這一份剩下的約定讀不出來（原始資料留著）：在「會剩下什麼？」重新列，或選不約定');
     var lr = leftReady(state, o.left || null, o.from, o.to, me); if (lr) bad(lr);
     var c = checkOffer(state, o.from, { myRole: o.fromRole, to: o.to, toRole: o.toRole, get: o.get, give: o.give, slot: o.slot, at: o.at, re: o.re }, now, o, true);
@@ -1435,7 +1480,7 @@ var CORE = (function () {
     if (o.left) s.pacts[pairKey(o.from, o.to)].left = Object.assign(JSON.parse(JSON.stringify(o.left)), { at: now });   // 兩邊按好的是這一版
     keepsOf(state).forEach(function (k) { if (k.key === 'of:' + o.id) k.key = pairDealKey(s.id, o.from, o.to); });
     if (o.re && o.re.slot !== s.id) { var rx = slotOf(state, o.re.slot); if (rx) dropPair(state, rx.slot, rx.owner.serial, o.from, o.to); }   // 改約到別的時間：新的約好了，原本那一對才拿掉
-    state.offers = offersOf(state).filter(function (y) { return y !== o; }); sweepKeeps(state, now);
+    state.offers = offersOf(state).filter(function (y) { return y !== o; }); if (!inGroup) sweepKeeps(state, now);   // 一起按的：等這一組記下來再看哪幾份不用留了，不然正要算回來的那一筆還沒算進去，剛替他留的就先被放掉
     return { slot: s, offer: o, check: c };
   }
   // 時間到還沒按好、時段沒了、兩個人有一個不在那個時段了：這一份就算了，送的人事件簿最上面寫一句；改約好的那一份，原本那一對已經判了或沒了就安靜拿掉
@@ -1519,7 +1564,7 @@ var CORE = (function () {
       return pairSig(state, s, q.a, q.b) !== q.sig ? { text: who + '改過了，還沒重新按', wait: false } : null;
     }).filter(Boolean);
   }
-  // 好幾筆合起來：同一個人給的樣數、同一樣東西的份數夠不夠。list：[{ g 給的人, n 算幾樣, items, ok 什麼時候按好的 }]，照原來的給、另外留著的不算進份數。
+  // 好幾筆合起來：同一個人給的樣數、同一樣東西的份數夠不夠。list：[{ g 給的人, to 收的人, key 哪一筆, n 算幾樣, items, ok 什麼時候按好的 }]，照原來的給、另外留著的那幾份先抵掉，還差的才算。
   // me：正在按的人，這時候外面已經答應的每一筆都要扣掉；沒有 me 就是那一微秒在判，只扣比這一組先答應的
   function gatherShort(state, s, list, atUs, me) {
     var give = {}, want = {}, last = {}, out = [];
@@ -1527,11 +1572,21 @@ var CORE = (function () {
     Object.keys(give).forEach(function (g) { var r = need(state, g), left = remainingToday(state, r, atUs); if (give[g] > left) out.push(nameOfP(state, g) + ' 今天已經給滿了（合起來要給 ' + give[g] + ' 樣，還能給 ' + left + ' 樣）'); });
     Object.keys(want).forEach(function (g) {
       var gc = slotChar(state, s, g), who = nameOfP(state, pk(g)) + ' 的「'; if (!gc) return;
-      if (me) { shortFor(state, gc, want[g], s.atUs, function (x) { return x.slot === s; }).forEach(function (x) { out.push(who + x.name + '」合起來要 ' + x.want + ' 份，可換 ' + x.have + ' 份' + agreedText(state, gc, x, pk(g) === me)); }); return; }
-      var al = agreed(state, gc); Object.keys(want[g]).forEach(function (id) { var can = turnOf(state, gc, id, last[g + id], 'sl:' + s.id, al); if (want[g][id] > can) out.push(who + resourceName(gc, id) + '」合起來要 ' + want[g][id] + ' 份，' + turnText(stockOf(gc, id).avail, can)); });
+      if (me) {
+        // 留得不夠的那幾筆，說得出是誰、要幾份、只留到幾份
+        var mine = pk(g) === me, few = function (id) { return list.filter(function (x) { return x.g === g && x.key && keptName(state, x.key, gc.id, id) && x.items.some(function (it) { return it.id === id && !it.kept; }); }); };
+        var tell = function (id) { return few(id).map(function (x) { return (pk(x.to) === me ? '你' : nameOfP(state, pk(x.to))) + '要 ' + countIds(x.items.map(function (it) { return it.id; }))[id] + ' 份' + (mine ? '' : nameOfP(state, pk(g)) + '的') + '「' + keptName(state, x.key, gc.id, id) + '」，照原來的寫法只留到 ' + x.items.filter(function (it) { return it.id === id && it.kept; }).length + ' 份'; }).join('；'); };
+        var lost = {}; list.forEach(function (x) { if (x.g === g && x.key) Object.keys(restOf(state, gc, x.key, x.items.map(function (it) { return it.id; }), s.atUs).lost).forEach(function (id) { lost[id] = true; }); });
+        Object.keys(lost).forEach(function (id) { delete want[g][id]; out.push(tell(id) + '，' + nowText(gc, id, s.atUs) + '：取消勾選，或請他重新送一份'); });
+        shortFor(state, gc, want[g], s.atUs, function (x) { return x.slot === s; }).forEach(function (x) { var k = tell(x.id), have = '可換 ' + x.have + ' 份' + agreedText(state, gc, x, mine); out.push(k ? k + '（' + have + '）。' + (mine ? '補足' : '請他補足') + '，或取消勾選，再按一次' : who + x.name + '」合起來要 ' + x.want + ' 份，' + have); });
+        return;
+      }
+      var al = agreed(state, gc); Object.keys(want[g]).forEach(function (id) { var can = turnOf(state, gc, id, { key: 'sl:' + s.id, at: s.atUs, ok: last[g + id], auto: false }, al); if (want[g][id] > can) out.push(who + resourceName(gc, id) + '」合起來要 ' + want[g][id] + ' 份，' + turnText(stockOf(gc, id).avail, can)); });
     });
     return out;
   }
+  // 一筆裡的每一份從哪裡拿：另外留著的先用，不夠的才從可換拿（true＝另外留著的）
+  function fromKept(ids, kept) { var n = Object.assign({}, kept); return ids.map(function (id) { return n[id] > 0 ? !!n[id]-- : false; }); }
   // 一次約好幾筆：要嘛全部做完，要嘛一個字都不動
   function allOrNone(state, fn) {
     var keys = ['offers', 'keeps', 'offerNotes', 'cancels', 'entries'], str = function (v) { return v === undefined ? undefined : JSON.stringify(v); }, was = keys.map(function (k) { return str(state[k]); }), people = state.roles.map(function (r) { return [r, str(r.slots), charsOf(r).map(function (c) { return [c, str(c.stock)]; })]; });
@@ -1548,18 +1603,21 @@ var CORE = (function () {
       var r = rows.find(function (y) { return y.key === k; }), who = r ? (r.who ? nameOfP(state, pk(r.who)) : nameOfP(state, pk(r.a)) + '和' + nameOfP(state, pk(r.b))) : ''; if (!r) bad('有一筆剛剛改過或拿掉了，重新看一次再按');
       if (seen[r.pair]) bad(who + '那一筆只能選一個：原本的，或他改的'); seen[r.pair] = true; if (r.block) bad(who + '那一筆還不能算進去：' + r.block); return r;
     }); if (!pick.length) bad('先勾要一起換的');
-    var mc = slotChar(state, s, me), mine = touchedDeals(state, mc, now).filter(function (d) { return d.kind === 'offer' && pick.some(function (r) { return r.offer === d.ref; }); });
-    if (mine.length && keep == null) throw askError(state, mine);
+    // 我改過的：還沒按好的邀請，和上次沒算進去、這次要算回來的那一對
+    var mc = slotChar(state, s, me), mine = touchedDeals(state, mc, now, true).filter(function (d) { return pick.some(function (r) { return d.kind === 'offer' ? r.offer === d.ref : d.out && d.ref === s && d.key === pairDealKey(s.id, r.a, r.b); }); });
+    if (mine.length && keep == null) { var ask = askError(state, mine); if (ask.gone) ask.message = '這一組寫的東西你已經改了，還能照原來的給嗎？'; throw ask; }
     if (mine.length && !keep) { mine.forEach(function (d) { answerDeal(state, mc, d, false, now); }); return { sent: mine.length }; }   // 改成新的：先送回去等他按好，這一組先不按
-    return allOrNone(state, function () {
+    var done = allOrNone(state, function () {
+      mine.forEach(function (d) { if (d.out) answerDeal(state, mc, d, true, now); });
       pick.forEach(function (r) { if (r.ask) okDeal(state, me, 'slot', slotId, r.who); if (!r.offer) return; try { acceptOffer(state, me, r.offer.id, now, keep, true); } catch (e) { bad(nameOfP(state, r.who) + '那一筆：' + e.message); } });
-      var y = slotOf(state, slotId).slot, list = []; pick.forEach(function (r) { [[r.a, r.b], [r.b, r.a]].forEach(function (q) { var gc = slotChar(state, y, q[0]), kept = gc ? keptOf(state, pairDealKey(y.id, r.a, r.b), gc.id) : {}, items = wantsOf(y, q[1], q[0]).map(function (id) { var it = dealItem(state, y, q[0], q[1], id); return { id: id, empty: !it || !!it.empty, kept: kept[id] != null }; }); list.push({ g: q[0], n: items.filter(function (i) { return !i.empty; }).length, items: items }); }); });
+      var y = slotOf(state, slotId).slot, list = []; pick.forEach(function (r) { [[r.a, r.b], [r.b, r.a]].forEach(function (q) { var gc = slotChar(state, y, q[0]), key = pairDealKey(y.id, r.a, r.b), ids = wantsOf(y, q[1], q[0]), from = fromKept(ids, gc ? keptOf(state, key, gc.id) : {}), items = ids.map(function (id, i) { var it = dealItem(state, y, q[0], q[1], id); return { id: id, empty: !it || !!it.empty, kept: from[i] }; }); list.push({ g: q[0], to: q[1], key: key, n: items.filter(function (i) { return !i.empty; }).length, items: items }); }); });
       var short = gatherShort(state, y, list, y.atUs, me); if (short.length) bad(short.join('；'));
       var old = y.set; y.set = { at: now, pairs: pick.map(function (r) { return { a: r.a, b: r.b, sig: pairSig(state, y, r.a, r.b) }; }) };
       var out = selectedPairs(state, y).filter(function (p) { return !seen[pairKey(p[0], p[1])] && (!old || old.pairs.some(function (q) { return pairKey(q.a, q.b) === pairKey(p[0], p[1]); })); }), told = {};
       out.forEach(function (p) { p.forEach(function (w) { var t = pk(w); if (t === me || told[t]) return; told[t] = true; noteTo(state, t, nameOfP(state, me) + '按了 ' + shortTime(y.atUs) + ' 要一起換的那一組，沒有算' + (p.indexOf(me) >= 0 ? '你那一筆' : '你們兩個之間那一筆') + '：到時間不會換', y.atUs, now); }); });
       return { set: y.set, n: pick.length, out: out.length };
     });
+    sweepKeeps(state, now); return done;   // 這次沒算進去的，照舊寫法替他留的那幾份不用留了
   }
   // 自己的角色之間換：用一個角色開的時段，在那一行按「用另一個角色換」，先勾這個角色的、再勾另一個角色的一樣多，送出就約好（兩邊都是自己，不用按好）
   // aItems＝開時段的角色給另一個角色的（另一個角色收），bItems＝另一個角色給開時段的角色的
@@ -1624,8 +1682,9 @@ var CORE = (function () {
     var c = slotChar(state, slot, giver); if (!c) return null; var v = version(c, slot.atUs), x = resourceOf(v, id); return x && !x.needsEnergy ? termOf(v, x) : null;
   }
   function countIds(ids) { var n = {}; (ids || []).forEach(function (id) { n[id] = (n[id] || 0) + 1; }); return n; }
-  // 角色 c 要給出去、還沒完成的每一筆：kind（offer 送出還沒按好、slot 約好還沒到、standing 固定約、greet 密鑰）、給的人、收的人、哪幾樣、記下來的內容、那一筆的時間
-  function dealsOf(state, c, now) {
+  // 角色 c 要給出去、還沒完成的每一筆：kind（offer 送出還沒按好、slot 約好還沒到、standing 固定約、greet 密鑰）、給的人、收的人、哪幾樣、記下來的內容、那一筆的時間。
+  // 一起成交沒算進那一組的那一對，到時間不會換，改東西不用問、不替他留，所以不列；要把它算回來的時候才看（all），標 out。自己的兩個角色之間的照列：改了直接照新的，不問也不留
+  function dealsOf(state, c, now, all) {
     var out = [], me = serialOfChar(c.id);
     offersOf(state).forEach(function (o) {
       var at = offerAt(state, o); if (at != null && at <= now) return;
@@ -1635,8 +1694,8 @@ var CORE = (function () {
     state.roles.forEach(function (r) { r.slots.forEach(function (s) {
       if (s.judged || s.atUs <= now) return;
       Object.keys(s.pacts || {}).forEach(function (k) {
-        var p = k.split('|'); if (pk(p[0]) !== me && pk(p[1]) !== me) return;
-        [[p[0], p[1]], [p[1], p[0]]].forEach(function (q) { if (slotRoleId(state, s, q[0]) === c.id && pairHas(s, p[0], p[1])) out.push({ kind: 'slot', key: 'sl:' + s.id + ':' + k, ref: s, giver: q[0], taker: q[1], takerRole: slotRoleId(state, s, q[1]), ids: wantsOf(s, q[1], q[0]), terms: s.pacts[k].terms, box: s.pacts[k], at: s.atUs }); });
+        var p = k.split('|'), no = leftOut(s, k); if (pk(p[0]) !== me && pk(p[1]) !== me || no && !all && !selfPair(p[0], p[1])) return;
+        [[p[0], p[1]], [p[1], p[0]]].forEach(function (q) { if (slotRoleId(state, s, q[0]) === c.id && pairHas(s, p[0], p[1])) out.push({ kind: 'slot', key: 'sl:' + s.id + ':' + k, ref: s, giver: q[0], taker: q[1], takerRole: slotRoleId(state, s, q[1]), ids: wantsOf(s, q[1], q[0]), terms: s.pacts[k].terms, box: s.pacts[k], at: s.atUs, out: no }); });
       });
     }); });
     standingsOf(state).forEach(function (st) {
@@ -1663,7 +1722,7 @@ var CORE = (function () {
     });
     return out;
   }
-  function touchedDeals(state, c, now) { return dealsOf(state, c, now).map(function (d) { d.changed = changedIn(state, c, d, now); d.repeat = d.kind === 'standing' || d.kind === 'greet'; return d; }).filter(function (d) { return d.changed.length; }); }
+  function touchedDeals(state, c, now, all) { return dealsOf(state, c, now, all).map(function (d) { d.changed = changedIn(state, c, d, now); d.repeat = d.kind === 'standing' || d.kind === 'greet'; return d; }).filter(function (d) { return d.changed.length; }); }
   // 給畫面問主人的一筆：跟誰、什麼時候、哪一樣改成什麼
   function dealBrief(state, d) { return { kind: d.kind, repeat: !!d.repeat, other: d.taker, otherRole: d.takerRole, name: nameOfP(state, pk(d.taker)), at: d.at, need: countIds(d.ids), changed: d.changed }; }
   function askError(state, hits) {
@@ -1685,11 +1744,11 @@ var CORE = (function () {
     sweepKeeps(state, atUs);
     return out;
   }
-  // 一筆的答案。能：那幾份從可換的拿出來另外留著（先答應別人的不動；可換的不夠就留到剩幾份算幾份）。改成新的：記下新的寫法，等還沒同意的人按好；整樣下架的就照取消辦
+  // 一筆的答案。能：那幾份從可換的拿出來另外留著（答應別人的不動；可換的不夠就留到剩幾份算幾份，還差的照樣從可換拿，補足了就給得出）。改成新的：記下新的寫法，等還沒同意的人按好；整樣下架的就照取消辦
   function answerDeal(state, c, d, keep, now) {
     if (keep && !d.repeat) {
       var n = countIds(d.ids);
-      d.changed.forEach(function (x) { var st = stockOf(c, x.id), k = Math.min(turnOf(state, c, x.id, d.kind === 'slot' ? ruleTime(state, d.ref, d.giver, d.taker, d.at) : Infinity, d.key), n[x.id]); st.avail -= k; keepsOf(state).push(withPer({ key: d.key, role: c.id, res: x.id, name: x.was.name, n: k, at: now }, x.was)); });
+      d.changed.forEach(function (x) { var st = stockOf(c, x.id), k = Math.min(canSet(state, c, d, x.id), n[x.id]); st.avail -= k; keepsOf(state).push(withPer({ key: d.key, role: c.id, res: x.id, name: x.was.name, n: k, at: now }, x.was)); });
       return;
     }
     if (d.changed.some(function (x) { return !x.now; })) { cancelDeal(state, d, now); return; }
@@ -1735,22 +1794,24 @@ var CORE = (function () {
   function okDeal(state, me, kind, id, other) { var b = dealBox(state, kind, id, me, other); if (!b.asks || !b.asks[other]) bad('沒有等你按好的'); delete b.asks[other]; if (!Object.keys(b.asks).length) delete b.asks; return b; }
   // 不要新的：照取消辦
   function noDeal(state, me, kind, id, other, now) { if (kind === 'slot') return cancelPair(state, me, id, other, now); if (kind === 'standing') return stopStanding(state, me, id); return deleteGreet(state, me, id); }
-  // 這一對還有誰沒說好（有人改成新的對方沒按好、或主人還沒說能不能照原來的給）：回一句原因，都好了就 null。okBy＝正要按好的那個人：等他按的不算
+  // 這一對還有誰沒說好（有人改成新的對方沒按好、或主人還沒說能不能照原來的給）：回一句原因，都好了就 null。okBy＝正要按好的那個人：等他按的不算。
+  // 沒算進那一組的，改了東西先不問；要算回來，按的人自己改的按下去再問（setGather），別人改的請他照現在的寫法重新送
   function pactOpen(state, s, a, b, okBy) {
-    var p = pactOf(s, a, b); if (!p) return null; var hit = null;
+    var p = pactOf(s, a, b); if (!p) return null; var hit = null, no = leftOut(s, pairKey(a, b));
     [[a, b], [b, a]].forEach(function (q) {
       if (hit) return; var asks = (p.asks || {})[q[0]], c = slotChar(state, s, q[0]);
       if (asks && (asks.lost || okBy == null || q[1] !== okBy)) { hit = asks.lost ? '舊存檔查不到當時的內容，還沒兩邊再按好' : nameOfP(state, pk(q[0])) + '改了「' + asks[Object.keys(asks)[0]].name + '」，' + nameOfP(state, pk(q[1])) + '還沒按好'; return; }
+      if (no && (okBy == null || pk(q[0]) === pk(okBy))) return;
       var ch = c ? changedIn(state, c, { key: pairDealKey(s.id, a, b), giver: q[0], ids: wantsOf(s, q[1], q[0]), terms: p.terms, at: s.atUs }, s.atUs) : [];
-      if (ch.length) hit = nameOfP(state, pk(q[0])) + '改了「' + ch[0].was.name + '」，還沒說能不能照原來的給';
+      if (ch.length) hit = nameOfP(state, pk(q[0])) + '改了「' + ch[0].was.name + '」，' + (no ? '請他在事件簿那一行按「改」，照現在的重新送一份' : '還沒說能不能照原來的給');
     });
     return hit;
   }
-  // 那一筆沒了（取消、不要、沒成交、改掉）：另外留著的不再留，跟主人說一聲，要不要加回去由他決定
+  // 那一筆沒了（取消、不要、沒成交、改掉、一起成交沒算進去）：另外留著的不再留，跟主人說一聲，要不要加回去由他決定
   function sweepKeeps(state, now) {
     var live = {}; if (!keepsOf(state).length) return settleBacks(state, now);
     offersOf(state).forEach(function (o) { live['of:' + o.id] = true; });
-    state.roles.forEach(function (r) { r.slots.forEach(function (s) { if (!s.judged) Object.keys(s.pacts || {}).forEach(function (k) { var p = k.split('|'); if (pairHas(s, p[0], p[1])) live['sl:' + s.id + ':' + k] = true; }); }); });
+    state.roles.forEach(function (r) { r.slots.forEach(function (s) { if (!s.judged) Object.keys(s.pacts || {}).forEach(function (k) { var p = k.split('|'); if (pairHas(s, p[0], p[1]) && !leftOut(s, k)) live['sl:' + s.id + ':' + k] = true; }); }); });
     var done = keepsOf(state).filter(function (k) { return !live[k.key]; }); state.keeps = keepsOf(state).filter(function (k) { return live[k.key]; });
     done.forEach(function (k) { giveBack(state, k, now); });
     return done.length + settleBacks(state, now);   // 有人取消了，空出來的那一份也重新看
@@ -1805,13 +1866,13 @@ var CORE = (function () {
     if (unbound.length) notes.push('選的「' + unbound.map(function (id) { return resourceName(gc, id); }).join('」「') + '」還沒寫能量，沒換到');
     var note = notes.length ? notes.join('；') : null;
     if (!ids.length) return { ok: false, selected: true, count: 0, given: 0, items: [], reason: note, note: note };
-    var count = countIds(ids.filter(function (id) { return !it[id].empty; })), given = Object.keys(count).reduce(function (n, id) { return n + count[id]; }, 0);
-    var out = { ok: false, selected: true, count: ids.length, given: given, items: ids.map(function (id) { var x = it[id]; return withPer({ id: id, name: x.name, kind: x.kind, def: x.def, area: x.area, keepDays: x.keepDays, deliver: x.deliver, energy: x.energy, kcal: x.kcal, empty: x.empty, kept: kept[id] != null }, x); }), reason: null, note: note };
-    var al = agreed(state, gc), ok = slot.standing || slot.greet ? Infinity : ruleTime(state, slot, giver, taker, atUs), can = function (id) { return kept[id] != null ? kept[id] : turnOf(state, gc, id, ok, pairDealKey(slot.id, giver, taker), al); };   // 可換的扣掉先答應別人、還沒到時間的
+    var from = fromKept(ids, kept), count = countIds(ids.filter(function (id) { return !it[id].empty; })), given = Object.keys(count).reduce(function (n, id) { return n + count[id]; }, 0);
+    var out = { ok: false, selected: true, count: ids.length, given: given, items: ids.map(function (id, i) { var x = it[id]; return withPer({ id: id, name: x.name, kind: x.kind, def: x.def, area: x.area, keepDays: x.keepDays, deliver: x.deliver, energy: x.energy, kcal: x.kcal, empty: x.empty, kept: from[i] }, x); }), reason: null, note: note };
+    var key = pairDealKey(slot.id, giver, taker), lost = restOf(state, gc, key, ids, atUs).lost, al = agreed(state, gc), turn = turnKey(state, slot, giver, taker), free = function (id) { return lost[id] ? 0 : turnOf(state, gc, id, turn, al); }, can = function (id) { return (kept[id] || 0) + free(id); };   // 另外留著的，加上可換的扣掉先答應別人、還沒到時間的
     var left = remainingToday(state, g, atUs);
     if (given > left) { out.full = true; out.reason = g.name + ' 今天已經給滿了（每天最多給 ' + dailyMax(g, atUs) + ' 樣，還能給 ' + left + ' 樣，這一筆要給 ' + given + ' 樣）'; return out; }
     var short = Object.keys(count).filter(function (id) { return can(id) < count[id]; });
-    if (short.length) { out.reason = g.name + ' 的東西不夠：' + short.map(function (id) { return '「' + it[id].name + '」' + (kept[id] != null ? '照原來的留了 ' + can(id) + ' 份' : turnText(stockOf(gc, id).avail, can(id))) + '，要 ' + count[id]; }).join('、'); return out; }
+    if (short.length) { out.reason = g.name + ' 的東西不夠：' + short.map(function (id) { return '「' + it[id].name + '」' + (kept[id] != null ? '照原來的留了 ' + kept[id] + ' 份' : '') + (lost[id] ? '' : (kept[id] != null ? '，' : '') + turnText(stockOf(gc, id).avail, free(id))) + '，要 ' + count[id]; }).join('、'); return out; }
     out.ok = true; return out;
   }
   // 這一對用哪一刻的規則表：按好那一刻；舊的：主人和預約的人之間＝預約那一刻；兩個預約的人之間＝比較晚預約的那一刻
@@ -1921,7 +1982,7 @@ var CORE = (function () {
       s.judged = true; expireHolds(state, at);
       try { judgeSlot(state, owner, s, [owner.serial].concat(s.bookings), at, late, out); } finally { settleEntries(state, s); settleCircles(state, s, at); }
     });
-    if (due.length) { expireHolds(state, now); sweepKeeps(state, now); syncGoals(state, now); }   // 補判完，保留到期也算到現在；另外留著沒用到的、目標的公告跟著更新
+    if (due.length) { expireHolds(state, now); sweepKeeps(state, now); yieldKeeps(state, now); syncGoals(state, now); }   // 補判完，保留到期也算到現在；另外留著沒用到的、目標的公告跟著更新；固定約換完這一次，下一次開始算
     return out;
   }
   function judgeSlot(state, owner, s, present, at, late, out) {
@@ -1993,7 +2054,7 @@ var CORE = (function () {
   function judgeTogether(state, owner, s, present, atUs, out) {
     var nm = function (x) { var r = roleOf(state, x); return r ? r.name : abbrev(x); };
     var all = selectedPairs(state, s), g0 = gathering(s), inSet = function (p) { return !g0 || !!s.set && s.set.pairs.some(function (q) { return pairKey(q.a, q.b) === pairKey(p[0], p[1]); }); }, pairs = all.filter(inSet);
-    var rest = all.filter(function (p) { return !inSet(p) && !letGo(state, s, [p], atUs); }), fails = g0 ? gatherGaps(state, s).map(function (g) { return g.text; }) : [], plan = [], assessed = {}, list = [], whole = g0 ? '這一組都不換' : '整個時段不成交';
+    var rest = all.filter(function (p) { return !inSet(p) && (leftOut(s, pairKey(p[0], p[1])) || !letGo(state, s, [p], atUs)); }), fails = g0 ? gatherGaps(state, s).map(function (g) { return g.text; }) : [], plan = [], assessed = {}, list = [], whole = g0 ? '這一組都不換' : '整個時段不成交';
     if (!g0 && letGo(state, s, pairs, atUs)) return;
     pairs.forEach(function (p) {
       var a = p[0], b = p[1], who = nm(a) + ' 和 ' + nm(b);
@@ -2048,8 +2109,9 @@ var CORE = (function () {
     var t = {}; t[d.a] = one(d.itemsA, d.ra, d.a); t[d.b] = one(d.itemsB, d.rb, d.b); return t;
   }
   // 固定約、密鑰先停著的原因：以前寫的訊息、有人改了東西還沒說好；沒有就 null
+  function oldInfo(box, a, b) { var t = box.terms || {}; return [a, b].some(function (p) { return Object.keys(t[p] || {}).some(function (id) { return t[p][id].kind === 'info'; }); }); }
   function repeatBlock(state, box, a, b, ra, rb, now) {
-    var t = box.terms || {}; if ([a, b].some(function (p) { return Object.keys(t[p] || {}).some(function (id) { return t[p][id].kind === 'info'; }); })) return '裡面有以前寫的訊息，只留著看，換一樣別的';
+    var t = box.terms || {}; if (oldInfo(box, a, b)) return '裡面有以前寫的訊息，只留著看，換一樣別的';
     if (box.asks && Object.keys(box.asks).length) return '有人改了東西，還沒按好';
     var hit = [[a, ra, box.itemsA], [b, rb, box.itemsB]].some(function (q) { var x = charOf(state, q[1]); return x && changedIn(state, x.char, { key: '', giver: q[0], ids: q[2], terms: t, at: now }, now).length > 0; });
     return hit ? '東西改過了，還沒說能不能照原來的給' : null;
@@ -2061,8 +2123,9 @@ var CORE = (function () {
     if (d.itemsA.concat(d.itemsB).some(function (it) { return it.kind === 'info'; })) bad('以前寫的訊息只留著看，不能固定約');
     d.dailyWant = d.dailyWant || {}; if (on) d.dailyWant[serial] = true; else delete d.dailyWant[serial];
     if (d.dailyWant[d.a] && d.dailyWant[d.b]) {   // 兩邊都勾了：成立，明天起每天自動約
-      var st = { id: newId('sd'), a: d.a, b: d.b, ra: d.ra || null, rb: d.rb || null, tod: d.atUs - dayStartUs(dayNum(d.atUs)), itemsA: d.itemsA.map(function (it) { return it.id; }), itemsB: d.itemsB.map(function (it) { return it.id; }), fromDay: dayNum(d.atUs), lastDay: dayNum(d.atUs), active: true, docking: d.id, stoppedBy: null, terms: dockTerms(state, d) };
+      var st = { id: newId('sd'), a: d.a, b: d.b, ra: d.ra || null, rb: d.rb || null, tod: d.atUs - dayStartUs(dayNum(d.atUs)), itemsA: d.itemsA.map(function (it) { return it.id; }), itemsB: d.itemsB.map(function (it) { return it.id; }), fromDay: dayNum(d.atUs), lastDay: dayNum(d.atUs), okAt: now, active: true, docking: d.id, stoppedBy: null, terms: dockTerms(state, d) };
       standingsOf(state).push(st); d.standing = st.id; runStandings(state, now);
+      yieldKeeps(state, now);
       return st;
     }
     return null;
@@ -3642,7 +3705,7 @@ var CORE = (function () {
     }
     var x = lastRow(c, h.resource), back = !cut && (v.to === 'none' || v.to === 'loose' || h.per == null || !x || samePer(h, x));   // 每份的量後來改過的，拿回來就不是當時那個量了：只記不在手上，不另外留一份
     h.over = { st: back ? 'ask' : 'gone', at: now }; if (back) stockOf(c, h.resource).reserved += 1;
-    if (back && v.ret && h.status === 'expired' && !(h.untilDay != null && dayNum(now) > h.untilDay)) { h.status = 'held'; h.endedAt = null; delete h.over; }   // 說他還回來了、其實沒有，還在保留期限內：照舊替他留著
+    if (back && v.ret && h.status === 'expired' && !(h.untilDay != null && dayNum(now) > h.untilDay)) { h.status = 'held'; h.endedAt = null; delete h.over; backRevive(state, h); }   // 說他還回來了、其實沒有，還在保留期限內：照舊替他留著；當時放開的換回，剩料還在的才接得回來
     settleBacks(state, now); return h;
   }
   // 核對過，東西還在給的人手上：停住的放開，兩邊說的都留著
@@ -4296,7 +4359,7 @@ var CORE = (function () {
 
   // 畫面只跳一次的提示（第一次收到實體、第一次打開某一張紙）：只留 true 的旗標
   function cleanHints(h) { var out = {}; if (!h || typeof h !== 'object') return out; Object.keys(h).forEach(function (k) { if (/^[a-zA-Z]\w{0,30}$/.test(k) && h[k]) out[k] = true; }); return out; }
-  function cleanStanding(x) { obj(x, '固定約'); var a = str(x.a, 11, '固定約'), b = str(x.b, 11, '固定約'); return putTerms({ id: str(x.id, 60, '固定約'), a: a, b: b, ra: isCharId(x.ra) && serialOfChar(x.ra) === a ? x.ra : charId(a, 1), rb: isCharId(x.rb) && serialOfChar(x.rb) === b ? x.rb : charId(b, 1), tod: num(x.tod, '固定約'), itemsA: list(x.itemsA || [], 50, '固定約').map(function (i) { return ident(i, '固定約'); }), itemsB: list(x.itemsB || [], 50, '固定約').map(function (i) { return ident(i, '固定約'); }), fromDay: num(x.fromDay, '固定約'), lastDay: num(x.lastDay, '固定約'), active: !!x.active, docking: x.docking == null ? null : str(x.docking, 60, '固定約'), stoppedBy: x.stoppedBy == null ? null : str(x.stoppedBy, 11, '固定約') }, x); }
+  function cleanStanding(x) { obj(x, '固定約'); var a = str(x.a, 11, '固定約'), b = str(x.b, 11, '固定約'); return putTerms(Object.assign(x.okAt == null ? {} : { okAt: num(x.okAt, '固定約') }, { id: str(x.id, 60, '固定約'), a: a, b: b, ra: isCharId(x.ra) && serialOfChar(x.ra) === a ? x.ra : charId(a, 1), rb: isCharId(x.rb) && serialOfChar(x.rb) === b ? x.rb : charId(b, 1), tod: num(x.tod, '固定約'), itemsA: list(x.itemsA || [], 50, '固定約').map(function (i) { return ident(i, '固定約'); }), itemsB: list(x.itemsB || [], 50, '固定約').map(function (i) { return ident(i, '固定約'); }), fromDay: num(x.fromDay, '固定約'), lastDay: num(x.lastDay, '固定約'), active: !!x.active, docking: x.docking == null ? null : str(x.docking, 60, '固定約'), stoppedBy: x.stoppedBy == null ? null : str(x.stoppedBy, 11, '固定約') }), x); }
   function cleanGreet(g) {
     obj(g, '密鑰'); var ids = function (l) { return list(l || [], 50, '密鑰').map(function (i) { return ident(i, '密鑰'); }); }, a = str(g.a, 11, '密鑰'), b = str(g.b, 11, '密鑰');
     var pd = g.pending ? obj(g.pending, '密鑰') : null, rid = function (v, s) { return isCharId(v) && serialOfChar(v) === s ? v : charId(s, 1); };
@@ -4527,9 +4590,9 @@ var CORE = (function () {
       return { st: got && ok0 ? 'done' : 'wait', pOk: got, hOk: ok0, name: hs.map(function (y) { return y.name; }).join('、') };
     }
     var dead = f.off || !h || h.status === 'expired' || h.status === 'voided', hOk = !f.off && !!h && h.status === 'redeemed';
-    return { st: dead ? (got ? 'broken' : 'void') : got && hOk ? 'done' : 'wait', pOk: got, hOk: hOk, name: h ? h.name : '', at: h ? h.atUs : null, end: !h ? '沒有了' : h.over && h.over.ret ? '還回去了' : f.off || h.status === 'expired' ? '到期' : h.status === 'voided' ? '作廢' : '' };
+    return { st: dead ? (got ? 'broken' : 'void') : got && hOk ? 'done' : 'wait', off: !!f.off, pOk: got, hOk: hOk, name: h ? h.name : '', at: h ? h.atUs : null, end: !h ? '沒有了' : h.over && h.over.ret ? '還回去了' : f.off || h.status === 'expired' ? '到期' : h.status === 'voided' ? '作廢' : '' };
   }
-  // 他給的那一樣期限過了才按收到：當時放開的那一筆換回照樣接回來；放開的量已經另外收了、分了，接不回來的就讓它放開（f.off），要換再另外記一筆
+  // 他給的那一樣又算數了（期限過了才按收到、說還回來了其實沒有）：當時放開的那一筆換回照樣接回來；放開的量已經另外收了、分了，接不回來的就讓它放開（f.off），要換再另外記一筆
   function backRevive(state, h) {
     state.dockings.forEach(function (d) { if (d.left) d.left.batches.forEach(function (b) { b.items.forEach(function (x) { x.fates.forEach(function (f) {
       if (f.hold !== h.id || f.how !== 'back' || f.pOk || f.off) return; var was = h.status; h.status = 'redeemed'; if (leftWhy(state, d, b, x)) f.off = true; h.status = was;
@@ -4678,7 +4741,7 @@ var CORE = (function () {
   function leftBackOk(state, me, dockId, fateId, atUs) {
     atUs = atUs || nowUs(); me = pk(me); var d = leftDock(state, me, dockId), hit = findFate(d, fateId), f = hit.f;
     if (f.how !== 'back') bad('這一筆不是換給對方'); if (me !== d.left.passive) bad('收到剩料是' + nameOfP(state, d.left.passive) + '按');
-    if (f.pOk) return backState(state, d, f); if (backState(state, d, f).st === 'void') bad('他給的那一樣已經作廢或到期，這一筆換回算了');
+    if (f.pOk) return backState(state, d, f); if (backState(state, d, f).st === 'void') bad(f.off ? '這一筆換回那時放開了，剩料後來另外收了、用了；要換再另外記一筆' : '他給的那一樣已經作廢或到期，這一筆換回算了');
     var c = leftCalc(state, d, hit.b, hit.x); if (!c.own && r3(c.got + c.back + c.alt) > c.pool) bad('這一批現在不夠分：' + availText(c, hit.x.unit) + '，先補到再按收到');
     f.pOk = atUs; logLeft(hit.x, me, 'backok', f.q, atUs); return backState(state, d, f);
   }
@@ -4689,10 +4752,12 @@ var CORE = (function () {
     if (hit.f.how === 'back') { var st = backState(state, d, hit.f); if (st.st !== 'void' && (st.pOk || st.hOk)) bad('這一筆換回已經有一邊交了，不能自己撤回'); }
     hit.x.fates = hit.x.fates.filter(function (y) { return y !== hit.f; }); logLeft(hit.x, me, 'unfate', hit.f.q, atUs); return true;
   }
+  // 已經同意的別批列過的每一項：同名的要照它的單位記，總數才加得起來
+  function leftBefore(d, b) { return d.left.batches.reduce(function (o, y) { return y.status === 'ok' && y !== b ? o.concat(y.items) : o; }, []); }
   // 清單沒列到的（事前說「沒有」也一樣）：全部歸被動方。在做的人補登直接算；另一邊看到的先留一句，等在做的人記
   function leftExtra(state, me, dockId, bid, f, atUs) {
     atUs = atUs || nowUs(); me = pk(me); f = f || {}; var d = leftDock(state, me, dockId), b = leftBatch(d, bid), m = leftMaker(state, d, b); if (!m) bad('還看不出這一批是誰在做：在做的人先按「是我在做，我來記」');
-    var it = cleanLeftItems([{ name: f.name, unit: f.unit, min: 0, max: 0 }], d.left.batches.reduce(function (o, y) { return y.status === 'ok' && y !== b ? o.concat(y.items) : o; }, []))[0];
+    var it = cleanLeftItems([{ name: f.name, unit: f.unit, min: 0, max: 0 }], leftBefore(d, b))[0];
     if (b.items.some(function (y) { return sameName(y.name, it.name); })) bad('「' + it.name + '」這一批已經有了，填它的實際量就好');
     if (b.items.length >= LEFT_ITEMS * 2) bad('這一批記太多項了');
     var q = toUnit(leftQty(f.qty, f.unit || it.unit, '「' + it.name + '」的量'), f.unit || it.unit, it.unit, it.name), x = newLeftItem(it, false, null), first = m === me ? leftMine(state, d, b, me) : null; x.by = me;
@@ -4703,12 +4768,15 @@ var CORE = (function () {
   function leftAsk(state, me, dockId, items, atUs) {
     atUs = atUs || nowUs(); me = pk(me); var d = leftDock(state, me, dockId), oks = d.left.batches.filter(function (b) { return b.status === 'ok'; }), last = oks[oks.length - 1]; if (me !== d.left.passive && !oks.some(function (b) { return leftMaker(state, d, b) === me; })) bad('追加加工的區間由被動方列，或由在做的人列');
     if (d.left.batches.some(function (b) { return b.status === 'ask'; })) bad('上一次追加的還在等同意'); if (d.left.batches.length >= LEFT_BATCHES) bad('追加太多次了（最多 ' + LEFT_BATCHES + ' 批）');
-    var earlier = oks.reduce(function (o, y) { return o.concat(y.items); }, []), its = cleanLeftItems(items, earlier); if (!its.length) bad('列一下這次會剩下什麼');
+    var its = cleanLeftItems(items, leftBefore(d, null)); if (!its.length) bad('列一下這次會剩下什麼');
     var b = { id: 'b' + (d.left.batches.length + 1), status: 'ask', by: me, at: atUs, items: its.map(function (x) { return newLeftItem(x, true); }) }; if (last && last.maker) setMaker(d, b, last.maker); d.left.batches.push(b); return b;   // 還是同一個人在做
   }
   function leftAgree(state, me, dockId, bid, atUs) {
     atUs = atUs || nowUs(); me = pk(me); var d = leftDock(state, me, dockId), b = d.left.batches.find(function (x) { return x.id === bid && x.status === 'ask'; }); if (!b) bad('沒有等你同意的'); var by = b.by || d.left.passive, who = by === d.left.active ? d.left.passive : d.left.active;
-    if (me !== who) bad('追加的區間由' + (who === d.left.active ? '主動方' : '被動方') + '同意（' + nameOfP(state, who) + '）'); b.status = 'ok'; b.at = atUs; return b;
+    if (me !== who) bad('追加的區間由' + (who === d.left.active ? '主動方' : '被動方') + '同意（' + nameOfP(state, who) + '）');
+    // 送出以後，前面那幾批可能又補登了同名的：照現在的清單再核一次單位，換得過來的連上下限一起換；換不過來就先不同意，兩邊寫的都留著
+    var its; try { its = cleanLeftItems(b.items, leftBefore(d, b)); } catch (e) { bad(e.message + '。先按「不同意」，請' + nameOfP(state, by) + '換個單位或名字，重新列一次'); }
+    b.items.forEach(function (x, i) { x.unit = its[i].unit; x.min = its[i].min; x.max = its[i].max; }); b.status = 'ok'; b.at = atUs; return b;
   }
   function leftDrop(state, me, dockId, bid) { me = pk(me); var d = leftDock(state, me, dockId), b = d.left.batches.find(function (x) { return x.id === bid && x.status === 'ask'; }); if (!b) bad('沒有等同意的'); d.left.batches = d.left.batches.filter(function (x) { return x !== b; }); return true; }
   // 換給對方能指定哪一樣：被動方在這一筆之後、跟主動方成交的交換裡給主動方的一樣（不是空的、還沒作廢或到期），

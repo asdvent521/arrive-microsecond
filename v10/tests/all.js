@@ -16,7 +16,8 @@ var HERE = __dirname, V10 = path.join(HERE, '..'), ROOT = path.join(V10, '..');
 var RULES = [
   ['core.test.js', 134], ['goals.test.js', 40], ['count.test.js', 36], ['compare.test.js', 22], ['left.test.js', 28],
   ['step.test.js', 18, 'html'], ['revise.test.js', 11, 'html'], ['release.test.js', 22, 'html'], ['hold.test.js', 36, 'html'], ['gather.test.js', 24, 'html'], ['scrap.test.js', 26, 'html'], ['people.test.js', 25, 'html'],
-  ['promise.test.js', 25, 'html'], ['plus.test.js', 15, 'html'], ['seven.test.js', 77, 'html'], ['mix.test.js', 7, 'html'], ['outside.test.js', 33, 'html']
+  ['promise.test.js', 25, 'html'], ['plus.test.js', 15, 'html'], ['seven.test.js', 77, 'html'], ['mix.test.js', 7, 'html'], ['outside.test.js', 33, 'html'],
+  ['cross.test.js', 37, 'html']
 ];
 var SCREENS = [
   ['t_cases.js', 301, 'zones'], ['t_recheck.js', 228], ['t_steps.js', 190], ['t_release.js', 165], ['t_promise.js', 144], ['t_sheets.js', 124], ['t_scrap.js', 123], ['t_gather.js', 93], ['t_people.js', 87], ['t_revise.js', 84], ['t_hold.js', 75], ['t_sizes.js', 71], ['t_left.js', 64], ['t_parts.js', 56], ['t_chars.js', 52],

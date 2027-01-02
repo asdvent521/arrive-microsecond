@@ -215,9 +215,9 @@ ok('01 亂走 ' + RUNS + ' 趟、每趟 ' + STEPS + ' 步（種子 ' + SEED + '�
 [
   ['拿現在可換幾份跟加回那時比（第五輪原本的寫法）', [["if (st.avail < 1 || !fitBacks(on.concat(h)) ||", "if (st.avail < h.over.low ||"]], /^［來源］/, 14],
   ['更正補的量不過上限那一關（第五輪原本的漏洞）', [["if (key === 'supplied') supplyCap(x, leftCalc(state, d, b, x), q);", ""]], /^［上限］/, 4],
-  ['放進自己的目標時，不看已經答應出去的', [["if (kept[id] == null) out[id] = (out[id] || 0) + n[id]; }); });\n    return out;", "}); });\n    return out;"]], /^［先後］/, 8],
+  ['放進自己的目標時，不看已經答應出去的', [["Object.keys(n).forEach(function (id) { out[id] = (out[id] || 0) + n[id]; }); });\n    return out;", "});\n    return out;"]], /^［先後］/, 8],
   ['舊的那一份早就不在了也不認，照樣扣後來補的新貨', [["if (v.low < backSize(h)) backGone(h, why || 'other', at);\n    });", "});"]], /^［來源］/, 12],
-  ['不照按好的先後，照約的時間先後給', [["(a.auto ? a.at - b.at : a.ok - b.ok || a.at - b.at)", "(a.at - b.at)"], ["(x.ok < ok || x.ok === ok && x.key < (key || ''))", "false"]], /^［先後］/, 9]
+  ['不照按好的先後，照約的時間先後給', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || x.at - y.at"]], /^［先後］/, 9]
 ].forEach(function (m, i) {
   ok('0' + (i + 2) + ' 故意放錯：' + m[0] + ' → 亂走抓得到，縮到 ' + m[3] + ' 步以內', function () {
     var K = T.kit(T.compile(T.broken(SRC, m[1]))), bad = null, seed = 21; for (; seed < 24 && !bad; seed++) bad = walk(K, seed, 60, 70); assert.ok(bad, '走了 180 趟都沒抓到'); assert.ok(m[2].test(bad.message), '抓到的不是這一條：' + bad.message); assert.ok(bad.ops.length <= m[3], '縮得不夠短：' + bad.ops.length + ' 步\n' + lines(K, bad.ops));
