@@ -196,7 +196,7 @@ function report(K, seed, bad) { var f = play(K, bad.ops); return '種子 ' + see
 /* ---------- 抓到過的：縮到最短留下來，每次都跑。[名字, 放錯的是哪一句, 抓到的是哪一條, 步驟]
  * 那一串在放錯的副本上一定要沒過（動作的寫法改過、走不到同一個地方了，這裡會說），在真的規則上一定要過 ---------- */
 var SHORT = [
-  ['電鑽兩份都加回去過、一份放進自己的目標，可換的只拿得出一份：先核對丙的、還是甲先說收到，剩的份數要一樣', [["if (!it && lack) it = on.sort(function (x, y) { return y.claim.at - x.claim.at; })[0];", ""]], /^［先後］/,
+  ['電鑽兩份都加回去過、一份放進自己的目標，可換的只拿得出一份：先核對丙的、還是甲先說收到，剩的份數要一樣', [["if (!it && lack) it = on.sort(function (x, y) { return at(y) - at(x); })[0];", ""]], /^［先後］/,
     [['約好', 4, 2, 1, 1], ['約好', 9, 2, 2, 1], ['等', 0, 0, 4, 3], ['等', 0, 0, 3, 1], ['加回', 0, 0, 1, 1], ['加回', 0, 0, 1, 1], ['收到', 0, 1, 1, 1], ['還在', 0, 0, 1, 1], ['放進目標', 0, 1, 1, 1], ['收到', 0, 0, 2, 1]]]
 ];
 SHORT.forEach(function (x, i) {
@@ -213,7 +213,7 @@ ok('01 亂走 ' + RUNS + ' 趟、每趟 ' + STEPS + ' 步（種子 ' + SEED + '�
 
 /* ---------- 檢查這支亂走：在規則的副本放一個錯，要抓得到、縮得短；縮完的那一串在沒放錯的規則上要過 ---------- */
 [
-  ['拿現在可換幾份跟加回那時比（第五輪原本的寫法）', [["if (st.avail < 1 || !fitBacks(on.concat(h)) ||", "if (st.avail < h.over.low ||"]], /^［來源］/, 14],
+  ['拿現在可換幾份跟加回那時比（第五輪原本的寫法）', [["if (!fitBacks(on.concat(h)) ||", "if (st.avail < h.over.low ||"]], /^［來源］/, 14],
   ['更正補的量不過上限那一關（第五輪原本的漏洞）', [["if (key === 'supplied') supplyCap(x, leftCalc(state, d, b, x), q);", ""]], /^［上限］/, 4],
   ['放進自己的目標時，不看已經答應出去的', [["var free = spareOf(state, c, rid), x; if (net[rid] >= 0", "var free = stockOf(c, rid).avail, x; if (net[rid] >= 0"], ["will = takenOf(state, c), taken = {}", "will = {}, taken = {}"]], /^［先後］/, 8],
   ['舊的那一份早就不在了也不認，照樣扣後來補的新貨', [["if (v.low < backSize(h)) backGone(h, why || 'other', at);\n    });", "});"]], /^［來源］/, 12],

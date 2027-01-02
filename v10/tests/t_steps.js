@@ -48,7 +48,7 @@ async function run(tag, w, h) {
     await items(); await H.node('木材'); await H.ga('per'); assert((await H.ev("document.getElementById('qN').value")) === '0', tag + '：預設開放 0 份，全部自己留著');
     await H.setIn('qPer', '500'); await H.edit('#qPerU', '公克'); await H.setIn('qN', '3'); assert((await H.ev("document.getElementById('qLive').textContent")) === '共開放 1500 公克，自己還留 500 公克', tag + '：邊打邊算共開放 1500 公克、自己還留 500 公克'); await fit('重新分份'); await shot('分成3份');
     var save = "JSON.stringify([APP.state().roles,APP.state().goals])", s0 = await H.ev(save); await H.setIn('qN', '5'); assert(/最多 4 份/.test(await H.ev("document.getElementById('qLive').textContent")), tag + '：打 5 份馬上說最多 4 份'); assert(/最多能開 4 份/.test(await submit()) && (await H.ev(save)) === s0, tag + '：5 份存不進去，原本的資料一個字都沒動'); await fit('分太多被擋'); await shot('分成5份被擋');
-    await H.setIn('qN', '3'); assert((await submit()) === '' && (await stock(wood)) === '2/2/0.5', tag + '：分成 3 份各 500 公克，自己留 0.5 公斤（' + await stock(wood) + '）'); await H.node('木材'); assert(/3 份開放中 每份 500 公克/.test(await body()) && /500 公克 自己留著/.test(await body()), tag + '：點開寫 3 份開放中、500 公克自己留著'); await fit('分好以後'); await H.ga('per');
+    await H.setIn('qN', '3'); assert((await submit()) === '' && (await stock(wood)) === '2/2/0.5', tag + '：分成 3 份各 500 公克，自己留 0.5 公斤（' + await stock(wood) + '）'); await H.node('木材'); assert(/3 份開放中 每份 500 公克/.test(await body()) && /0\.5 公斤 自己留著/.test(await body()), tag + '：點開寫 3 份開放中、0.5 公斤自己留著（原本那一行還有目標記著，照它的公斤寫）'); await fit('分好以後'); await H.ga('per');
     await H.setIn('qPer', '2'); await H.edit('#qPerU', '公斤'); await H.setIn('qN', '1'); assert((await submit()) === '' && (await stock(wood)) === '2/2/0' && (await docks()) === before, tag + '：改成 1 份 2 公斤也可以，交換次數沒變');
 
     // 三、便當：不計量照原來的按法就好；蛋殼之後再補

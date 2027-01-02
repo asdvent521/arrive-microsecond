@@ -20,6 +20,8 @@ function world(C, marks) {
   return s;
 }
 function pass(C, s, me, of, t) { var q = C.applyGate(s, man(me), me, of, t); C.answerGate(s, man(of), q.id, true, t + 1); }
+// 以前通過的：那時候講好整個人都算，存檔裡沒有記「只算這個角色」
+function passOld(C, s, me, of, t) { pass(C, s, me, of, t); delete s.passes[s.passes.length - 1].one; }
 var notice = function (s, id) { return s.notices.find(function (n) { return n.role === id; }); };
 
 /* ---------- 每一個看得到、約得到的入口：用 me 這個角色，對 of 那個角色，開著沒有 ---------- */
@@ -56,13 +58,13 @@ function OPEN(a, b, aPassedB, bPassedA) { if (!(a[0] || a[1]) || !(b[0] || b[1])
 /* ---------- 兩個都不勾的角色 ---------- */
 var PASS = { 還沒有人通過: [], 甲通過了乙的家規: [[A1, B1]], 乙通過了甲的家規: [[B1, A1]], 兩邊都通過: [[A1, B1], [B1, A1]] };
 function closed(C) {
-  each(Object.keys(PASS), function (how) {
-    var s = world(C); each(PASS[how], function (p, i) { pass(C, s, p[0], p[1], T0 + i * 10); }); var t = T0 + 100, both = [[B1, A2], [A2, B1], [D1, A2], [A2, D1]];
+  each([pass, passOld], function (by) { each(Object.keys(PASS), function (how0) {
+    var s = world(C), how = (by === passOld ? '以前' : '') + how0; each(PASS[how0], function (p, i) { by(C, s, p[0], p[1], T0 + i * 10); }); var t = T0 + 100, both = [[B1, A2], [A2, B1], [D1, A2], [A2, D1]];
     each(both, function (p) { doors(C, s, p[0], p[1], t, how, false, false); });
     // 對照：同兩個人開著家規的那兩個角色不受影響；只展示的丙照舊看不到
-    each([[A1, B1], [B1, A1]], function (p) { doors(C, s, p[0], p[1], t, how, PASS[how].length > 0, true); }); each([[D1, B1], [B1, D1]], function (p) { doors(C, s, p[0], p[1], t, how, false, false); });
-    eq([C.gateList(s, B1, t), C.gateList(s, A2, t)].map(function (x) { return x.map(function (y) { return y.char.id; }); }), [PASS[how].length ? [] : [A1], []], how + '，公告欄上要先申請的'); blocked(s, function () { C.applyGate(s, B, B1, A2, t); }, /他沒有設家規/, how + '，去申請沒設家規的角色');
-  });
+    each([[A1, B1], [B1, A1]], function (p) { doors(C, s, p[0], p[1], t, how, PASS[how0].length > 0, true); }); each([[D1, B1], [B1, D1]], function (p) { doors(C, s, p[0], p[1], t, how, false, false); });
+    eq([C.gateList(s, B1, t), C.gateList(s, A2, t)].map(function (x) { return x.map(function (y) { return y.char.id; }); }), [PASS[how0].length ? [] : [A1], []], how + '，公告欄上要先申請的'); blocked(s, function () { C.applyGate(s, B, B1, A2, t); }, /他沒有設家規/, how + '，去申請沒設家規的角色');
+  }); });
 }
 // 兩個勾的每一種搭配（4×4）、三種通行，照表一格一格對
 function table(C) {
@@ -76,7 +78,7 @@ function table(C) {
 
 /* ---------- 改勾：明天起算，改回來也一樣；通過過的人不用再申請 ---------- */
 function change(C) {
-  var at = function (s, t) { return [C.canSee(s, B1, A2, t), C.canSee(s, A2, B1, t)]; }, s = world(C); pass(C, s, A1, B1, T0);
+  var at = function (s, t) { return [C.canSee(s, B1, A2, t), C.canSee(s, A2, B1, t)]; }, s = world(C); passOld(C, s, A1, B1, T0);   // 以前通過的整個人都算，所以另一個角色打開就通
   C.setShow(s, A2, { show: true }, T0 + 50); eq([at(s, MIDNIGHT - 1), at(s, MIDNIGHT), at(s, MIDNIGHT + 1)], [[false, false], [true, true], [true, true]], '甲的另一個角色勾了展示：半夜前 1 微秒、半夜、半夜後 1 微秒');
   s = reopen(C, s); C.setShow(s, A2, { show: false }, MIDNIGHT + 50); eq([at(s, MIDNIGHT + 60), at(s, MIDNIGHT + DAY - 1), at(s, MIDNIGHT + DAY)], [[true, true], [true, true], [false, false]], '隔天又取消：當天照舊、再隔天關起來'); doors(C, s, B1, A2, MIDNIGHT + DAY, '改了又改回', false, false);
   // 本來開著的角色自己關掉：通過過也看不到；打開回來，通過的還算
@@ -104,10 +106,15 @@ function circle(C) {
   blocked(s, function () { C.bookCircle(s, A, id, MIDNIGHT + 1); }, /你這個角色沒有展示資源表/, '關掉的甲自己按好'); blocked(s, function () { C.bookCircle(s, B, id, MIDNIGHT + 1); }, /跟甲那一對換不成/, '給甲麵包的乙按好'); go(C, s, due + 1);
   eq([s.dockings.filter(function (d) { return d.traded; }).length, s.holds.filter(function (h) { return !h.empty; }).length, s.roles.find(function (r) { return r.serial === D; }).chars[0].stock.rice.avail], [0, 0, 5], '到時間成交幾筆、留了幾份、丙的白米可換幾份');
 }
-// 取捨（照現在的規則，還沒有人要改）：通過家規跟著人走，所以甲通過以後，甲別的「有設家規」的角色也算；沒設的不算
+// 東恆 2027-01-02 選的：通過家規跟著申請的那個角色，別的角色要自己申請；以前通過的照舊，整個人都算
 function shared(C) {
-  var m = {}; m[A2] = [false, true]; var s = world(C, m); pass(C, s, A1, B1, T0); doors(C, s, A2, B1, T0 + 100, '甲的另一個角色也設家規', true, true);
-  s = world(C, m); pass(C, s, B1, A1, T0); doors(C, s, B1, A2, T0 + 100, '乙通過的是甲那個角色的家規，另一個角色的要另外申請', false, true);
+  var m = {}; m[A2] = [false, true]; var s = world(C, m), t = T0 + 100; pass(C, s, A1, B1, T0); doors(C, s, A1, B1, t, '用第一個角色申請通過', true, true); doors(C, s, A2, B1, t, '另一個角色沒有申請', false, true);
+  var w = C.seeState(s, A2, B1, t); eq([w.passed, w.passedOther, w.requested], [false, true, false], '那張紙上：這個角色通過沒、別的角色通過沒、申請了沒'); blocked(s, function () { C.sendOffer(s, A, { myRole: A2, to: B, toRole: B1, get: ['bun'], give: ['paper'], at: t + DAY }, t); }, /通過的是你另一個角色，這個角色也要申請/, '用沒申請的角色送出'); blocked(s, function () { C.applyGate(s, A, A1, B1, t); }, /這個角色已經通過/, '通過的角色再申請');
+  // 兩個角色各申請各的：通過一個，另一個還在等；不要另一個，通過的不受影響
+  s = world(C, m); var q = [A1, A2].map(function (r, i) { return C.applyGate(s, A, r, B1, T0 + i).id; }); eq(C.gateRequestsFor(s, B).map(function (x) { return x.whoRole; }), [A1, A2], '乙看到幾個申請'); C.answerGate(s, B, q[1], true, T0 + 5); s = reopen(C, s); eq([C.canSee(s, A1, B1, t), C.canSee(s, A2, B1, t), C.gateRequested(s, A1, B1), C.gateRequested(s, A2, B1)], [false, true, true, false], '只通過第二個角色'); C.answerGate(s, B, q[0], false, T0 + 6); eq([C.canSee(s, A1, B1, t), C.canSee(s, A2, B1, t)], [false, true], '第一個角色不要');
+  // 已經約好的照約；只展示的角色本來就不用通過
+  s = world(C, m); passOld(C, s, A1, B1, T0); s = reopen(C, s); doors(C, s, A2, B1, t, '以前用第一個角色通過的，另一個角色照舊', true, true); pass(C, s, B1, A1, T0 + 10); doors(C, s, B1, A2, t, '以前通過的照舊，對方看回來', true, true);
+  s = world(C, m); pass(C, s, B1, A1, T0); doors(C, s, B1, A2, t, '乙通過的是甲那個角色的家規，另一個角色的要另外申請', false, true);
 }
 
 U.ok('01 展示和家規都不勾的角色，誰都看不到、它也看不到別人：同一個人別的角色通過家規以後照樣，17 個入口、換角色、重開都一樣（R03）', closed);
@@ -115,9 +122,11 @@ U.ok('02 兩個勾的 16 種搭配，照 DESIGN 第 4 節那張表一格一格�
 U.ok('03 改勾明天起算、改了又改回、關掉再打開，半夜前後 1 微秒都對（R03、R04）', change);
 U.ok('04 已經約好的照換；還沒按好的，按的那一刻重新看，原因寫給正在按的人看（R03、R05）', promised);
 U.ok('05 接成一圈：圈裡有人把角色關起來，他和跟他換的人都按不下去，打開回來照樣換得成（R03、R06）', circle);
-U.ok('06 取捨：通過家規跟著人走，同一個人別的有設家規的角色也算，沒設的不算（R03）', shared);
+U.ok('06 通過家規跟著申請的那個角色，別的角色各自申請；以前通過的照舊整個人都算（R03，東恆 2027-01-02 定）', shared);
 U.wrong('忘記看角色自己的兩個勾', [["    if (!(as || gateOn(state, a, atUs)) || !(bs || gateOn(state, b, atUs))) return false;\n", '']], closed, /乙對甲的另一個角色，看得到：實際 true，應該是 false/);
 U.wrong('只看對方那個角色，沒看自己這個', [['if (!(as || gateOn(state, a, atUs)) || !(bs || gateOn(state, b, atUs))) return false;', 'if (!(bs || gateOn(state, b, atUs))) return false;']], closed, /甲的另一個角色對乙，看得到：實際 true，應該是 false/);
 U.wrong('在圈裡按好，沒看對方的角色關起來了沒', [["if (why) bad('跟' + nameOf(state, o) + '那一對換不成：' + why);", '']], circle, /圈主開時段：應該要擋下.*卻做成了/);
+U.wrong('通過家規還是跟著人走', [["return !p.one || p.whoRole === role;", "return true;"]], shared, /另一個角色沒有申請：甲的另一個角色對乙，看得到：實際 true，應該是 false/);
+U.wrong('把以前通過的也縮成只算一個角色', [["return !p.one || p.whoRole === role;", "return p.whoRole === role;"]], shared, /另一個角色照舊：甲的另一個角色對乙，看得到：實際 false，應該是 true/);
 U.wrong('接到他的需要，沒看看得到看不到', [['noticeChar(state, p), atUs); if (unseen) bad(unseen);', 'noticeChar(state, p), atUs);']], closed, /給他需要的：應該要擋下，卻做成了/);
 U.end();

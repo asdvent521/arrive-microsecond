@@ -18,12 +18,13 @@ var RULES = [
   ['step.test.js', 18, 'html'], ['revise.test.js', 11, 'html'], ['release.test.js', 22, 'html'], ['hold.test.js', 36, 'html'], ['gather.test.js', 24, 'html'], ['scrap.test.js', 26, 'html'], ['people.test.js', 25, 'html'],
   ['promise.test.js', 25, 'html'], ['plus.test.js', 15, 'html'], ['seven.test.js', 77, 'html'], ['mix.test.js', 7, 'html'], ['outside.test.js', 33, 'html'],
   ['cross.test.js', 60, 'html'], ['walk.test.js', 25, 'html'],
-  ['ring.test.js', 18, 'html'], ['see.test.js', 10, 'html'], ['oldsave.test.js', 14, 'html'], ['edge.test.js', 13, 'html']
+  ['ring.test.js', 18, 'html'], ['see.test.js', 12, 'html'], ['oldsave.test.js', 18, 'html'], ['edge.test.js', 14, 'html'],
+  ['source.test.js', 21, 'html'], ['rights.test.js', 15, 'html'], ['turn.test.js', 21, 'html'], ['blend.test.js', 6, 'html']
 ];
 var SCREENS = [
   ['t_cases.js', 301, 'zones'], ['t_recheck.js', 228], ['t_steps.js', 190], ['t_release.js', 165], ['t_promise.js', 144], ['t_sheets.js', 124], ['t_scrap.js', 123], ['t_gather.js', 93], ['t_people.js', 87], ['t_revise.js', 84], ['t_hold.js', 75], ['t_sizes.js', 71], ['t_left.js', 64], ['t_parts.js', 56], ['t_chars.js', 52],
   ['t_atlas.js', 45], ['t_cards.js', 44], ['t_left2.js', 43], ['t_left3.js', 38], ['t_greet.js', 38], ['t_board.js', 35], ['t_favor.js', 35], ['t_who.js', 32], ['t_practice.js', 31], ['t_cancel.js', 30], ['t_chain.js', 29], ['t_find.js', 29], ['t_hide.js', 28], ['t_left4.js', 26], ['t_tree.js', 26],
-  ['t_cross.js', 318, 'zones'], ['t_deals.js', 23], ['t_multi.js', 23], ['t_trial.js', 23], ['t_village.js', 22], ['t_map.js', 19], ['t_self.js', 19], ['t_gpage.js', 18], ['t_together.js', 18], ['t_needs.js', 15], ['t_count.js', 14], ['t_escape.js', 14], ['t_gate.js', 11]
+  ['t_cross.js', 318, 'zones'], ['t_ring.js', 156], ['t_deals.js', 23], ['t_multi.js', 23], ['t_trial.js', 23], ['t_village.js', 22], ['t_map.js', 19], ['t_self.js', 19], ['t_gpage.js', 18], ['t_together.js', 18], ['t_needs.js', 15], ['t_count.js', 14], ['t_escape.js', 14], ['t_gate.js', 11]
 ];
 var LIMIT = 15 * 60 * 1000;   // 一個檔最多跑 15 分鐘
 
@@ -83,7 +84,7 @@ function main() {
     wrong.forEach(function (x) { console.log('✗ ' + x); });
     var all = jobs(kind, out, trial, zone), todo = all.filter(function (j) { return !only || only.test(j.name); }), queue = todo.slice().sort(function (a, b) { return b.min - a.min; }), busy = 0;   // 題數多的多半跑得久，先跑
     // 亂走那一支題數少、跑得久，排最前面
-    var slow = ['walk.test.js', 'mix.test.js']; queue.sort(function (a, b) { return slow.indexOf(b.name) - slow.indexOf(a.name); });
+    var slow = ['walk.test.js', 'mix.test.js', 'blend.test.js']; queue.sort(function (a, b) { return slow.indexOf(b.name) - slow.indexOf(a.name); });
     (function next() {
       if (!queue.length && !busy) return finish(all, todo);
       while (busy < par && queue.length) (function (j) {

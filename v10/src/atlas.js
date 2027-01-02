@@ -227,17 +227,16 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
 }
 
 /* ---------- 加一樣資源、把做出來的登記進資源表 ---------- */
-// 做出來的放進資源表就是同一份，不會多一份；這一步有名字的（切割），也可以另外寫成「幫別人做一次」的行為，那不會用到做出來的東西
+// 做出來的放進資源表就是同一份，不會多一份；也可以寫成「幫別人做一次」的行為，那不會用到做出來的東西（規則在 registerGoal）
 function resource(g){
  const cur=C.pending(getRole(),T())||C.version(getRole(),T()),again=g&&!g.rid&&g.base&&C.resourceOf(cur,g.base),em=cur.emode,rest=g&&g.made?C.prodFree(S(),g):0;
- const save=(fn,t)=>commit(()=>{if(g&&!g.made&&!g.rid&&$('aPer')&&$('aPer').value.trim())C.setMade(S(),roleId,g.id,{qty:$('aPer').value,unit:$('aPerU').value},T());return fn()},t);
+ const save=(fn,t)=>commit(()=>{if(g&&!g.made&&!g.rid&&$('aPer')&&$('aPer').value.trim()&&!($('aKind')&&$('aKind').value==='act'))C.setMade(S(),roleId,g.id,{qty:$('aPer').value,unit:$('aPerU').value},T());return fn()},t);
  if(g&&g.rid)return dialog('放回資源表',note('別的目標沒用完的 '+C.fmtBase(rest,g.made.unit)+' '+g.name+'，放進資源表那一行自己留著的，之後可以重新分份。'),'放進去',()=>commit(()=>C.registerGoal(S(),roleId,g.id,{},T()),'放進去了'));
  if(again&&same(again.name,g.name))return dialog('加入資源表',note('資源表上已經有'+quote(g.name)+(again.per==null?'：多加 1 份，馬上就能換。':'，'+C.perText(again)+'。'+(rest?'這次做了 '+C.fmtBase(rest,g.made.unit)+'：量一樣就多 1 份，不一樣就放進自己留著的，再重新分份。':'先寫這次做了多少。')))+(again.per!=null&&!g.made?qtyIn('這次做了多少','aPer','',again.unit):''),'加進去',()=>save(()=>C.registerGoal(S(),roleId,g.id,{restock:true},T()),'資源表加好了'));
  const act=g&&g.act&&!same(g.act,g.name)?g.act:'';
  const d=dialog(g?'加入資源表':'新增資源',(g?act?`<label>放哪一種<select id="aWhat">${o('thing','做出來的「'+g.name+'」','')+o('act','幫別人做一次「'+act+'」（行為）','')}</select></label>`:`<b>${E(g.name)}・1 份${g.made?'（'+C.fmtBase(rest,g.made.unit)+'）':''}</b>`:field('東西','aRes','例如：白米'))+`<div class="a-fields"><label>種類<select id="aKind"><option value="thing">物質</option><option value="act">行為</option></select></label>${g?'':'<label>份數<input id="aQty" type="number" min="0" max="99999" inputmode="numeric" value="1"></label>'}</div>`+(g&&g.made?'':`<details class="a-more" id="aPerBox"><summary>選填：每份多少</summary>${qtyIn('每份多少','aPer')}${note('要記重量、容量或個數才寫。沒寫就照份數換。')}</details>`)+field('怎樣算給到了？','aDef','選填，例：一包 1 公斤','',200)+(em?field('用上（大卡）','aUse')+field('拿過來（大卡）','aBring'):'')+note('圖上今天就看得到，明天起才能拿來換。'),'加入資源表',()=>{
   const data={kind:$('aKind').value,def:$('aDef').value,eUse:em?$('aUse').value:null,eBring:em?$('aBring').value:null},per=$('aPer')&&data.kind!=='act'&&$('aPer').value.trim()?{per:$('aPer').value,unit:$('aPerU').value}:{};
-  if(act&&$('aWhat').value==='act'){const x=C.addResource(S(),roleId,{...data,kind:'act',name:act},T());C.restock(S(),roleId,x.id,1);A.changed();toast('「'+act+'」寫成行為了，明天起可以換。做出來的東西還在');return}
-  if(g){save(()=>C.registerGoal(S(),roleId,g.id,data,T()),'登記好了，明天起可以換');return}
+  if(g){save(()=>C.registerGoal(S(),roleId,g.id,data,T()),data.kind==='act'?'「'+C.stepTitle(g)+'」寫成行為了，明天起可以換。做出來的東西還在':'登記好了，明天起可以換');return}
   const n=+$('aQty').value;if(!Number.isInteger(n)||n<0||n>99999)throw Error('份數寫 0 到 99999 的整數');
   const x=C.addResource(S(),roleId,{...data,...per,name:$('aRes').value},T());if(n)C.restock(S(),roleId,x.id,n);
   A.changed();setView('items');if(!C.io.saveError)toast('加好了，明天起可以換');

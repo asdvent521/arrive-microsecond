@@ -1,6 +1,6 @@
 // 用以前的版本真的做出一份一份小存檔，給 oldsave.test.js 讀。人和東西都是編的，沒有誰的資料。
 //   node v10/tests/old/make.js 版本名 那一版的網頁.html   → 寫出 v10/tests/old/版本名.json
-// 那一版沒有的功能，那一份就跳過，印出來。要加新的情況：在 CASES 加一段，每一版都重做一次。已經放進來的存檔不要用新的版本重做，那樣就不是舊檔了
+// 那一版沒有的功能，那一份就跳過，印出來。要加新的情況：在 CASES 加一段，每一版再跑一次，只補檔案裡還沒有的那幾份，原來的一個字都不動
 process.env.TZ = 'Asia/Taipei';   // 這些存檔是在臺灣時間存的
 var fs = require('fs'), path = require('path'), T = require('../kit.js'), NAME = process.argv[2], FILE = process.argv[3];
 var J = function (i) { return String(i).padStart(11, '0'); }, L = J(11), W = J(12), H = J(13), G = J(14), RW = W + '-1', MIN = 60e6, HOUR = 60 * MIN, DAY = 86400e6, KG = '公斤';
@@ -49,6 +49,12 @@ var CASES = {
   '圈，阿華坐進來了': function (C) { var s = ring(C), o = C.sendOffer(s, H, { to: G, get: ['fruit'], give: ['bun'], slot: s.circles[0].slot }, at(-45)); C.acceptOffer(s, G, o.id, at(-44)); yes(C, s, W, -40); return s; },
   '人情，小林收下一份白米': function (C) { var s = world(C), d = deal(C, s, L, 'board', at(-120)), v = C.sendFavor(s, W, d.id, { item: 'rice', because: 'tea' }, at(-60)); if (!C.answerFavor(s, L, v.id, true, at(-50)).ok) throw Error('收不下'); return s; },
   '人情，收下以後工坊改成每份 2 公斤': function (C) { var s = CASES['人情，小林收下一份白米'](C); C.setResource(s, RW, 'rice', { per: 2, unit: KG }, at(-40)); return s; },
+  '人情，到期加回，那一行已經改成每份 2 公斤': function (C) {
+    var s = world(C), t = NOW - 5 * DAY, d = deal(C, s, L, 'board', t), v = C.sendFavor(s, W, d.id, { item: 'rice', because: 'tea' }, t + HOUR); if (!C.answerFavor(s, L, v.id, true, t + 2 * HOUR).ok) throw Error('收不下'); C.setResource(s, RW, 'rice', { per: 2, unit: KG }, t + 3 * HOUR); C.expire(s, at(-60)); C.addBack(s, W, s.holds.find(function (h) { return h.name === '白米'; }).id, at(-50)); return s;
+  },
+  '目標，做好的木箱寫成行為': function (C) {
+    var s = world(C, { rice: 4 }), g = C.saveGoal(s, RW, { name: '木箱', parts: [{ name: '木板', kind: '物質件', rid: 'board', need: 1, own: 1 }] }, at(-60)); C.produceGoal(s, RW, g.id, at(-50), { uses: [], made: { qty: 6, unit: KG } }); C.registerGoal(s, RW, g.id, { kind: 'act', def: '幫人釘木箱' }, at(-40)); return s;
+  },
   '剩料，木板說還回來了，又收下 0 公斤': function (C) { return wood(C, 0); }, '剩料，木板說還回來了，又收下 2 公斤': function (C) { return wood(C, 2); }, '剩料，木板說還回來了，又收下 5 公斤': function (C) { return wood(C, 5); },
   '剩料，說加錯了，中間收下 0 公斤': function (C) { return undo(C, wood(C, 0)); }, '剩料，說加錯了，中間收下 2 公斤': function (C) { return undo(C, wood(C, 2)); }, '剩料，說加錯了，中間收下 5 公斤': function (C) { return undo(C, wood(C, 5)); },
   '剩料，兩塊木板都說加錯了，中間收下 1 公斤': function (C) { return undo(C, wood(C, 1, true), true); },
@@ -67,13 +73,14 @@ var CASES = {
 // 每個人的房子（上鎖日、遠近、長相）跟交換沒有關係，佔一份存檔的八成：拿掉，讓檔案小一點。原文完整的那一份留在 raw
 function strip(x) { x.roles.forEach(function (r) { delete r.house; r.world = {}; }); return x; }
 if (require.main === module) {
-  var src = T.source(FILE), out = { version: NAME, now: NOW, cases: {} };
+  var TO = path.join(__dirname, NAME + '.json'), src = T.source(FILE), out = fs.existsSync(TO) ? JSON.parse(fs.readFileSync(TO, 'utf8')) : { version: NAME, now: NOW, cases: {} };
   Object.keys(CASES).forEach(function (k) {
+    if (out.cases[k]) return;
     var P = T.phone(src, NOW), C = P.C, s; try { s = CASES[k](C); } catch (e) { console.log('跳過（' + NAME + '）' + k + '：' + e.message); return; }
     delete s.test; P.keep(s); var x = JSON.parse(C.decodeSave(P.raw())), full = JSON.stringify(strip(C.readCopy(P.raw()))); if (!out.raw) { out.raw = P.raw(); out.rawOf = k; }
     strip(x); if (JSON.stringify(strip(C.readCopy(JSON.stringify(x)))) !== full) throw Error('拿掉房子以後，' + NAME + ' 讀起來不一樣：' + k); out.cases[k] = x;
   });
-  fs.writeFileSync(path.join(__dirname, NAME + '.json'), '{"version":' + JSON.stringify(out.version) + ',"now":' + out.now + ',\n"rawOf":' + JSON.stringify(out.rawOf) + ',"raw":' + JSON.stringify(out.raw) + ',\n"cases":{\n' + Object.keys(out.cases).map(function (k) { return JSON.stringify(k) + ':' + JSON.stringify(out.cases[k]); }).join(',\n') + '\n}}\n');
+  fs.writeFileSync(TO, '{"version":' + JSON.stringify(out.version) + ',"now":' + out.now + ',\n"rawOf":' + JSON.stringify(out.rawOf) + ',"raw":' + JSON.stringify(out.raw) + ',\n"cases":{\n' + Object.keys(out.cases).map(function (k) { return JSON.stringify(k) + ':' + JSON.stringify(out.cases[k]); }).join(',\n') + '\n}}\n');
   console.log(NAME + '：' + Object.keys(out.cases).length + ' 份');
 }
 module.exports = { CASES: CASES };

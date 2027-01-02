@@ -72,12 +72,12 @@ function kit(C) {
   // 這一行還在資源表上（今天的、或明天起的）
   function shown(c, rid, now) { var day = Math.floor(C.dayNum(now)), vs = c.versions.filter(function (v) { return v.fromDay <= day; }), cur = vs.length ? vs.reduce(function (a, b) { return b.fromDay >= a.fromDay ? b : a; }) : c.versions[0]; return [cur].concat(c.versions.filter(function (v) { return v.fromDay > day; })).some(function (v) { return v.resources.some(function (x) { return x.id === rid; }); }); }
   // 這一份還替人留著：還沒交的、期限過了還沒說在不在的、兩邊說的不一樣先停住的
-  K.aside = function (h) { return h.status === 'held' || !!(h.over && h.over.st === 'ask') || !!(h.claim && h.claim.kept); };
+  K.aside = function (h) { return h.status === 'held' || !!(h.over && h.over.st === 'ask') || !!(h.claim && h.claim.kept) || !!(h.over && h.over.kept); };
   // 乙那一樣東西（連同重新分份分出來的幾行）現在在哪裡，單位公克；每一份只算在一個地方。沒寫每份多少的用 K.count 算份數
   K.parts = function (s, rid, now) {
     var c = K.char(s), rows = rowsOf(c), root = rootIn(rows, rid), out = { open: 0, loose: 0, goal: 0, way: 0, kept: 0 }, mine = function (id) { return rootIn(rows, id) === root; };
     Object.keys(c.stock).forEach(function (id) { if (!mine(id)) return; out.open += c.stock[id].avail * grams(rows[id]); out.loose += (c.stock[id].loose || 0) / 1000; });
-    s.holds.forEach(function (h) { if (h.issuerRole !== c.id || !K.aside(h) || !mine(h.resource)) return; out.way += h.claim && h.claim.kept ? shown(c, h.resource, now) ? grams(rows[h.resource]) : 0 : grams(h); });
+    s.holds.forEach(function (h) { if (h.issuerRole !== c.id || !K.aside(h) || !mine(h.resource)) return; out.way += h.claim && h.claim.kept && h.over.to !== 'loose' && !h.over.size ? shown(c, h.resource, now) ? grams(rows[h.resource]) : 0 : grams(h); });
     s.goals.forEach(function (g) { if (g.role === c.id && !g.done) g.parts.forEach(function (p) { if (p.rid && p.lot && mine(p.rid)) out.goal += (p.lot.plan - (p.lot.use || 0) - (p.lot.back || 0)) / 1000; }); });
     s.keeps.forEach(function (k) { if (k.role === c.id && mine(k.res)) out.kept += k.n * grams(k); }); out.all = r3(out.open + out.loose + out.goal + out.way + out.kept); return out;
   };

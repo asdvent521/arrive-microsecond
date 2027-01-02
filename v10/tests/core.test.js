@@ -1072,7 +1072,7 @@ ok('種類：每樣東西是訊息、行為、物質之一，新加的、改種�
   var a = C.addSlot(s2, J1, T0 + 60e6, 5, T0); C.book(s2, J2, a.id, T0); C.setWants(s2, a.id, J2, J1, ['x']); C.setWants(s2, a.id, J1, J2, [E]); C.judge(s2, T0 + 60e6);
   assert.ok(s2.dockings[0].traded && s2.dockings[0].itemsA[0].kind === '' && s2.dockings[0].itemsA[0].deliver === '一張圖', '還沒選種類的東西照樣成交，紀錄裡記著種類和交什麼');
 });
-ok('條件限種類：「對方要給的東西種類」那一微秒才判，看對方這一筆選給我的（「空的」不算）；不符合整對不成交、原因寫只收什麼；「跟我同一種」看我自己給的；預約、找人不看這條；條件關著不判', function () {
+ok('條件限種類：「對方要給的東西種類」看對方這一筆選給我的（「空的」不算）：送出、按好就擋，到時間再判一次；不符合整對不成交、原因寫只收什麼；「跟我同一種」看我自己給的；找人還不知道要換什麼，不看這條；條件關著不判', function () {
   // 甲：x 畫一張圖（行為）、y 一杯茶（物質）；乙：p 一首歌（訊息）
   var s0 = base(); C.setRules(s0, J1, { conditions: [{ field: 'giveKind', op: '=', value: 'thing' }] }, T0 - DAY);
   var a0 = C.addSlot(s0, J1, T0 + 60e6, 5, T0); C.book(s0, J2, a0.id, T0); C.setWants(s0, a0.id, J2, J1, ['y']); C.setWants(s0, a0.id, J1, J2, ['p']); C.judge(s0, T0 + 60e6);
@@ -1081,7 +1081,8 @@ ok('條件限種類：「對方要給的東西種類」那一微秒才判，看�
   C.setRules(s, J1, { conditions: [{ field: 'giveKind', op: '=', value: 'thing' }] }, T0 - DAY); C.setCond(s, J1, true, T0 - DAY);
   assert.strictEqual(C.condText({ field: 'giveKind', op: '=', value: 'thing' }), '只收物質'); assert.strictEqual(C.condText({ field: 'giveKind', op: '=', value: 'same' }), '對方要給的東西跟我同一種');
   throws(function () { C.setRules(s, J1, { conditions: [{ field: 'giveKind', op: '=', value: 'gold' }] }, T0); }, /種類只有/);
-  assert.ok(C.passes(s, ch(s, J1), s.roles[1], T0).ok && C.eligible(s, ch(s, J1), ch(s, J2), T0).ok, '預約、找人不看這條（那一微秒才判）');
+  assert.ok(C.passes(s, ch(s, J1), s.roles[1], T0).ok && C.eligible(s, ch(s, J1), ch(s, J2), T0).ok, '找人的時候還不知道要換什麼，不看這條');
+  throws(function () { C.sendOffer(s, J2, { to: J1, give: ['p'], get: ['y'], at: T0 + 300e6 }, T0); }, /條件不通：.*只收物質/, '送出的時候看得到要給什麼，就先擋'); assert.strictEqual((s.offers || []).length, 0, '擋下來，沒有留一半的');
   // 乙選了甲的 x（行為）、甲選了乙的 p（行為）：甲只收物質 → 不成交
   var a = C.addSlot(s, J1, T0 + 60e6, 5, T0); C.book(s, J2, a.id, T0); C.setWants(s, a.id, J2, J1, ['x']); C.setWants(s, a.id, J1, J2, ['p']); C.judge(s, T0 + 60e6);
   var d = s.dockings[0]; assert.ok(!d.traded && d.fail === 'cond' && d.who === J1 && /甲 的條件：只收物質/.test(d.reason) && /乙 給的是行為/.test(d.reason), '不符合：不成交，原因寫只收物質：' + d.reason);

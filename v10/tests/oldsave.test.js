@@ -29,7 +29,7 @@ function asks(P, s, who, get, due, t) { return P.C.sendOffer(s, who, { to: W, ge
 function facts(s) {
   var o = {}; each(s.roles, function (r) { each(r.chars, function (c) { var vs = c.versions[c.versions.length - 1]; each(vs.resources, function (x) { if (!x.empty) o[r.name + '「' + x.name + '」每份'] = [x.per || null, x.unit || null]; }); Object.keys(c.stock).forEach(function (id) { o[r.name + c.n + ' ' + id] = [c.stock[id].avail, c.stock[id].reserved, c.stock[id].loose || 0]; }); }); o[r.name + '的時段'] = r.slots.map(function (x) { return [x.id, x.atUs, !!x.judged, x.bookings]; }); });
   each(s.dockings, function (d, i) { o['成交 ' + i] = [d.id, d.a, d.b, d.traded, d.atUs, d.itemsA.map(function (x) { return [x.id, x.per || null]; }), d.itemsB.map(function (x) { return [x.id, x.per || null]; })]; if (d.left) each(d.left.batches, function (b) { each(b.items, function (x) { o['剩料 ' + x.name] = [x.actual, x.got, x.supplied, (x.log || []).length]; o['剩料 ' + x.name + ' 去向'] = x.fates.map(function (f) { return [f.by, f.q, f.how, !!f.off]; }); }); }); });
-  each(s.holds, function (h, i) { o['背包 ' + i] = [h.id, h.issuer, h.holder, h.resource, h.status, h.atUs]; if (!h.empty) o['背包 ' + i + ' 每份'] = [h.per == null ? null : h.per, h.unit || null]; }); each(s.entries, function (e) { if (e.status !== 'booked') o['事件簿 ' + e.id] = [e.a, e.b, e.status, e.atUs]; }); o['事件簿還沒到的'] = s.entries.filter(function (e) { return e.status === 'booked'; }).map(function (e) { return [e.a, e.b, e.atUs]; }); o['兌現過'] = s.redeems.length;
+  each(s.holds, function (h, i) { o['背包 ' + i] = [h.id, h.issuer, h.holder, h.resource, h.status, h.atUs]; if (!h.empty) o['背包 ' + i + ' 每份'] = [h.per == null ? null : h.per, h.unit || null]; }); each(s.entries || [], function (e) { if (e.status !== 'booked') o['事件簿 ' + e.id] = [e.a, e.b, e.status, e.atUs]; }); o['事件簿還沒到的'] = (s.entries || []).filter(function (e) { return e.status === 'booked'; }).map(function (e) { return [e.a, e.b, e.atUs]; }); o['兌現過'] = s.redeems.length;
   each(s.goals, function (g) { o['目標 ' + g.name] = g.parts.map(function (p) { return [p.name, p.need, p.own, p.lot ? p.lot.plan : null]; }); }); o['需要'] = s.notices.map(function (n) { return [n.id, n.need]; }); each(s.circles || [], function (c, i) { o['圈 ' + i] = [c.status, c.members, c.edges.length]; });
   o['送出還沒按'] = (s.offers || []).map(function (x) { return x.id; }); o['另外留的'] = (s.keeps || []).map(function (k) { return [k.res, k.n]; }); each(s.standings || [], function (x, i) { o['固定約 ' + i] = [x.active]; }); return o;
 }
@@ -37,13 +37,13 @@ var diff = function (a, b) { var out = []; Object.keys(Object.assign({}, a, b)).
 // 讀進來可以變的，一份一份列出來；沒列的一個字都不能變。取消時另外留的那一份，正式版當時就放開了，後來兩版沒有放
 var MAY = {
   '圈，都按好了，小林又取消': ['圈 0', '事件簿還沒到的', '小陳的時段'], '圈，都按好了，照原來的給，小林又取消': ['圈 0', '事件簿還沒到的', '另外留的', '小陳的時段'],
-  '人情，小林收下一份白米': ['背包 2 每份'], '人情，收下以後工坊改成每份 2 公斤': ['背包 2 每份'], '固定約，說好會剩東西，今天的已經排好': ['固定約 0'], '收掉，阿華約好照原來的給以後收掉角色': ['另外留的', '工坊的時段']
+  '人情，小林收下一份白米': ['背包 2 每份'], '人情，收下以後工坊改成每份 2 公斤': ['背包 2 每份'], '人情，到期加回，那一行已經改成每份 2 公斤': ['工坊1 rice', '背包 2 每份'], '固定約，說好會剩東西，今天的已經排好': ['固定約 0'], '收掉，阿華約好照原來的給以後收掉角色': ['另外留的', '工坊的時段']
 }, UNDONE = ['剩料，說加錯了，中間收下 2 公斤', '剩料，說加錯了，中間收下 5 公斤'];
 function read(C) {
   var n = 0; each(OLD, function (v) { each(Object.keys(v.cases), function (k) {
     var P = T.phone(C.SRC, v.now), step = v.version + '「' + k + '」'; P.put(v.cases[k]); var s = P.open(), may = (MAY[k] || []).filter(function (x) { return x !== '另外留的' || v.cases[k].keeps && v.cases[k].keeps.length; }); if (v.version === '試用版-fe94a18' && UNDONE.indexOf(k) >= 0) may.push('剩料 木屑 去向');   // 說加錯了以後收過、用過的：那一版把換回直接接回來，要補放開
     eq(diff(facts(v.cases[k]), facts(s)), may.sort(), step + '讀進來以後變的'); twice(P, s, step); n++;
-  }); var P = T.phone(C.SRC, v.now); P.put(v.raw); var full = facts(P.open()); eq(diff(facts(v.cases[v.rawOf]), full), MAY[v.rawOf] || [], v.version + '沒拿掉房子的原文（壓縮過的），讀起來一樣'); }); eq(n, 49, '舊檔一共幾份');
+  }); var P = T.phone(C.SRC, v.now); P.put(v.raw); var full = facts(P.open()); eq(diff(facts(v.cases[v.rawOf]), full), MAY[v.rawOf] || [], v.version + '沒拿掉房子的原文（壓縮過的），讀起來一樣'); }); eq(n, 54, '舊檔一共幾份');
 }
 
 /* ---------- 接成一圈 ---------- */
@@ -112,6 +112,26 @@ function unclear(C0) {
   });
 }
 
+// 在舊版就已經加回、那時候算成每份 2 公斤的：真的只有 1 公斤，先停住請工坊核對。三種回答各走一次，小林後來才說收到也一樣
+function sized(C0) {
+  each(['還在', '說加錯了', '還在，小林後來才說收到，再核對還在', '還在，小林後來才說收到，工坊說加錯了', '小林先說收到了，工坊說還在', '小林先說收到了，工坊說加錯了'], function (how) {
+    open(C0, '人情，到期加回，那一行已經改成每份 2 公斤', function (P, s, step) {
+      var C = P.C, id = hold(s, '白米')[0].id, h = function () { return hold(s, '白米')[0]; }, n = 1, next = function () { P.at(at(n++)); s = twice(P, s, step + how); }, kg = function () { var p = C.poolOf(s, RW, 'rice', P.now()); return [p.free / 1e6, p.total / 1e6, rice(P, s) / 1000]; }, free = function (fn) { can(fn, step + how); next(); }; step += '，';
+      eq([kg(), C.holdAsks(s, W, P.now()).filter(function (a) { return a.h.id === id; }).map(function (a) { return a.kind; })], [[0, 1, 1], ['size']], step + '剛打開：能分幾公斤、畫面寫一共、自己加起來，問工坊什麼'); blocked(s, function () { C.repack(s, RW, 'rice', { n: 1, qty: 1, unit: KG }, P.now()); }, /只|核對|不夠|沒有|最多/, step + '還沒核對就拿去分');
+      if (/^小林先/.test(how)) { free(function () { C.redeem(s, L, id, P.now()); }); eq(kg(), [0, 1, 1], step + how + '：小林說收到了，還沒核對'); }
+      if (/說還在$|^還在/.test(how)) { free(function () { C.stillHere(s, W, id, P.now()); }); eq(kg(), [1, 1, 1], step + how + '：核對還在，能分 1 公斤'); }
+      if (/後來才/.test(how)) { free(function () { C.redeem(s, L, id, P.now()); }); eq(kg(), [0, 1, 1], step + how + '：小林後來說收到，又先停住'); if (/再核對/.test(how)) { free(function () { C.stillHere(s, W, id, P.now()); }); eq(kg(), [1, 1, 1], step + how); } }
+      if (/加錯了$/.test(how)) { free(function () { C.undoBack(s, W, id, P.now()); }); eq([kg(), h().status === 'redeemed'], [[0, 0, 0], /小林/.test(how)], step + how + '：不在工坊這裡了、小林算不算收到'); }
+    });
+  });
+}
+// 做好的木箱寫成「幫人釘木箱」，舊版把 6 公斤也算成放進資源表了：還在自己這裡，能拿去下一步，寫一句更正
+function wasAct(C0) {
+  open(C0, '目標，做好的木箱寫成行為', function (P, s, step) {
+    var C = P.C, g = s.goals[0]; s = twice(P, s, step); g = s.goals[0]; eq([C.prodFree(s, g) / 1e6, (g.corrections || []).map(function (x) { return x.text; })], [6, ['「木箱」寫成行為，不會用掉做出來的東西：6 公斤改回還在你這裡']], step + '：木箱還有幾公斤、更正寫幾句'); can(function () { C.saveGoal(s, RW, { name: '木櫃', parts: [{ name: '木箱', kind: '物質件', need: 1, own: 1, source: g.id, qty: 6, unit: KG }] }, at(1)); }, step + '，木箱拿去做木櫃');
+  });
+}
+
 /* ---------- 固定約、收掉角色、關著的角色 ---------- */
 function daily(C0) {
   open(C0, '固定約，說好會剩東西，今天的已經排好', function (P, s, step) {
@@ -159,7 +179,7 @@ function onward(C0) {
 }
 
 U.C.SRC = U.SRC; var wrong = function (name, edits, fn, re) { U.wrong(name, edits, function (C) { C.SRC = T.broken(U.SRC, edits); fn(C); }, re); };
-U.ok('01 三個版本、49 份舊檔都讀得進來：可以變的列得出來，其他一個字都沒變；再讀一次不會再改一次（R14）', read);
+U.ok('01 三個版本、54 份舊檔都讀得進來：可以變的列得出來，其他一個字都沒變；再讀一次不會再改一次（R14）', read);
 U.ok('02 圈：按好的那一份在舊版被自己拿去用，不會補出一份來，改正以後換得成；換版本以後才拿就擋下來（R05、R06、R14）', ringUse);
 U.ok('03 圈：在舊版取消的、換版本以後取消的，最後一樣：時段拿掉、留著的放開一次、白米還是 1 公斤（R05、R06、R14）', ringCancel);
 U.ok('04 圈：舊版讓外面的人坐進來的，圈裡最後一個照樣按得下去，兩邊都換得成（R06、R14）', ringSeat);
@@ -171,6 +191,10 @@ U.ok('09 對方收掉角色以後還鎖著的、關著的角色約好的和沒�
 U.ok('10 壞掉的存檔：說讀不出來、原件一個字都不動、這時候不給存；換回好的照樣打得開（R14）', damaged);
 U.ok('11 每一份舊檔都接著另約、取消、再約、兌現、到期加回、封存還原，每一步關掉再開，木板一塊都沒有多出來、少掉（R05、R07、R14）', onward);
 wrong('讀舊檔把整筆換回直接接回來', [['settlePends(out); mendBacks(out, nowUs()); trackBacks(out);', 'settlePends(out); trackBacks(out);'], ['      mendBacks(state,nowUs());   // 讀檔會補做的，存以前先做，讀回來核對才會一樣\n', '']], mended, /：一共、收到、自己用、等木板換回、還沒交接（公斤）：實際/);
+U.ok('09 舊版已經加回、算成每份 2 公斤的那一份：真的只有 1 公斤，先停住請本人核對，三種回答和後來才說收到的都對得起來（R07、R08、R14）', sized);
+U.ok('10 舊版把做好的木箱寫成行為，量也跟著算掉了：讀進來改回還在自己這裡（R10、R14）', wasAct);
+wrong('核對還在以後，不再記得是哪一份', [["delete h.over; sank(state, null, now); h.over = v;", "sank(state, null, now);"]], sized, /小林後來說收到，又先停住/);
+wrong('寫成行為的沒改回來', [["freeActGoods(out);", ""]], wasAct, /木箱還有幾公斤/);
 wrong('讀舊檔沒補人情每份多少', [['          fillFavors(out); out.alloc', '          out.alloc']], favor, /收下那時候每份多少.*：實際 \[null/);
 wrong('讀舊檔留著取消過的那個時段', [["if (s.cancelledRing || s.circle && !(ring && ring.status === 'slotted')) { dropSlot(state, s, '有人取消了'); return; }", '']], ringCancel, /：時段、圈、另外留的、白米.*：實際 \[1/);
 U.end();
