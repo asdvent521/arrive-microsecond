@@ -9,7 +9,9 @@ if (file) {
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } }
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function blocked(s, fn, re, why) { var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); assert.strictEqual(JSON.stringify(s), was, '擋下來就什麼都不能變 ' + (why || '')); }
 var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), D = J(3), E = J(5), F = J(6), DAY = C.DAY_US, MIN = 60e6, AT = new Date(2026, 11, 2, 9, 0, 0).getTime() * 1000, T = AT - 60 * MIN, X = C.EMPTY_ID;
 var TH = function (id, name, f) { return Object.assign({ id: id, name: name, kind: 'thing', avail: 3 }, f || {}); };
@@ -66,8 +68,12 @@ ok('09 同一樣只剩一份、兩個人都要：按的時候就擋下、說合�
 });
 ok('10 同一刻好幾筆搶最後一份：只有一邊換到，一起的那一組不會只換一半', function () {
   [true, false].forEach(function (groupFirst) {
-    var s = world({ board: { avail: 2 } }), mk = function () { var o = C.sendOffer(s, E, { to: A, get: ['board'], give: ['shaft2'], at: AT }, T - 9); C.acceptOffer(s, A, o.id, T - 8); return o; }, sl; if (!groupFirst) mk(); sl = open(s); send(s, B, sl, 'motor'); send(s, D, sl, 'shaft'); press(s, sl); if (groupFirst) mk(); go(s);
+    // 答應的時候有 3 份，都夠；後來甲自己減掉 1 份，剩 2 份分不過來：先答應的先有
+    var s = world({ board: { avail: 3 } }), mk = function (t) { var o = C.sendOffer(s, E, { to: A, get: ['board'], give: ['shaft2'], at: AT }, t); C.acceptOffer(s, A, o.id, t + 1); return o; }, sl; if (!groupFirst) mk(T - 9); sl = open(s); send(s, B, sl, 'motor'); send(s, D, sl, 'shaft'); press(s, sl); if (groupFirst) mk(T + 20); C.restock(s, A, 'board', -1, T + 30); go(s);
     var g = result(s, sl).map(function (x) { return x[1]; }), other = s.dockings.filter(function (d) { return d.slot !== sl; }).map(function (d) { return d.traded; }), st = C.stockOf(C.firstChar(C.roleOf(s, A)), 'board'); same([g, other, [st.avail, st.reserved]], groupFirst ? [[true, true], [false], [0, 2]] : [[false, false], [true], [1, 1]]);
+    // 一開始就只有 2 份：後來的那一邊按不下去，什麼都不變
+    s = world({ board: { avail: 2 } }); if (!groupFirst) mk(T - 9); sl = open(s); send(s, B, sl, 'motor'); send(s, D, sl, 'shaft'); if (groupFirst) { press(s, sl); var o = C.sendOffer(s, E, { to: A, get: ['board'], give: ['shaft2'], at: AT }, T + 20); blocked(s, function () { C.acceptOffer(s, A, o.id, T + 21); }, /可換 2 份，已經答應乙.*1 份、丙.*1 份/); } else blocked(s, function () { press(s, sl); }, /可換 2 份，已經答應丁.*1 份/);
+    go(s); same(s.dockings.filter(function (d) { return d.traded; }).length, groupFirst ? 2 : 1);
   });
 });
 ok('11 沒勾一起成交的照舊：一筆一筆按好、各換各的', function () {

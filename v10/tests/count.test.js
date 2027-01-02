@@ -79,10 +79,10 @@ ok('自己換 100 次（互換、單方面給、空換空都有）：次數還�
   var sl = C.addSlot(s, D, at + 900e6, 1, at + 130e6); C.book(s, A, sl.id, at + 130e6); assert.deepStrictEqual(sl.bookings, [A], '約得到丙了');
 });
 ok('兩個人互相空換空 100 次：兩邊都還是 0', function () { var s = world(); for (var i = 0; i < 100; i++) swap(s, A, B, [E], [E], T0 + i * 120e6); check(s, [0, 0], T0 + 101 * 120e6, '互相空換空'); });
-ok('排序看跟幾個不同的人完成交換：自己換 20 次的，排在跟 1 個人換完的後面', function () {
+ok('排序不看跟幾個人換過、也不看次數：自己換 20 次的、跟 1 個人換完的，照原本的順序', function () {
   var s = world(), i; for (i = 0; i < 20; i++) swap(s, A, A2, ['a'], ['a2'], T0 + i * 120e6); var d = swap(s, B, F, ['b'], ['f'], T0 + 3000e6); s.holds.filter(function (h) { return h.docking === d.id; }).forEach(function (h) { C.redeem(s, h.holder, h.id, T0 + 3050e6); });
   var at = T0 + 3100e6, names = function (l) { return l.map(function (r) { return r.name; }); }, f = C.roleOf(s, F);
-  assert.deepStrictEqual([names(C.canVisit(s, f, at)), names(C.canCome(s, f, at))], [['乙', '甲', '丙'], ['乙', '甲', '丙']]);
+  assert.deepStrictEqual([names(C.canVisit(s, f, at)), names(C.canCome(s, f, at))], [['甲', '乙', '丙'], ['甲', '乙', '丙']]);
 });
 
 /* ---------- 別的都照舊 ---------- */

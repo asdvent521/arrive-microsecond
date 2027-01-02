@@ -9,7 +9,9 @@ if (file) {
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } }
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function blocked(s, fn, re, why) { var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); assert.strictEqual(JSON.stringify(s), was, '擋下來就什麼都不能變 ' + (why || '')); }
 var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), RA = A + '-1', DAY = C.DAY_US, G = 1000;   // G：1 公克
 var T0 = new Date(2026, 11, 1, 9, 0, 0).getTime() * 1000, T = T0 + DAY, clock;

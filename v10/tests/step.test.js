@@ -8,7 +8,9 @@ if (file) {
   C = vm.runInNewContext(src.slice(i0, j0 + 6) + '\n;CORE', { localStorage: { getItem: function () { return null; }, setItem: function () {} } });
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0, notes = [];
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function say(t) { notes.push(t); }
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; notes = []; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } notes.forEach(function (t) { console.log('     實際：' + t); }); }
 function throws(fn, re, why) { var hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); return hit.message; }

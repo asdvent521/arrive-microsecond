@@ -145,7 +145,7 @@ var SHEETS = (function () {
       var redeemCell = '';
       if (e.status === 'traded' && gotItems.length) {
         var done = holds.filter(function (h) { return h.status === 'redeemed'; }), open = holds.filter(function (h) { return CORE.holdStatus(h, t) === 'held'; }), late = holds.filter(function (h) { return CORE.holdStatus(h, t) === 'expired' && !h.claim; });
-        if (open.length || late.length) redeemCell = btn('redeem', '兌現', ' data-id="' + (open[0] || late[0]).id + '"') + (open.length ? '' : '<small class="dim">期限過了，收到了照樣可以按</small>');
+        if (open.length || late.length) redeemCell = btn('redeem', '兌現', ' data-id="' + (open[0] || late[0]).id + '"') + (open.length ? '' : '<small class="dim">' + lateText(late[0]) + '</small>');
         else if (holds.some(function (h) { return h.claim; })) redeemCell = '<span class="warn">你說收到了，' + (holds.some(function (h) { return h.claim && !h.claim.no; }) ? '等他核對' : '他說還在他那裡') + '</span>';
         else if (done.length) redeemCell = hhmm(done[done.length - 1].redeemedAt) + ' ' + sig(onPlain); else redeemCell = '<span class="dim">' + (holds.length ? '作廢' : '不用交') + '</span>';
         redeemCell += problemCell(holds, gaveHolds, m);
@@ -161,7 +161,7 @@ var SHEETS = (function () {
     trs = slice.join('') + pad(PAGE_ROWS - slice.length, 8, 9.6);
     // 下面那張：以前收到、還沒兌現的（背包；今天兌現的也留著，簽名變紅字）。空的不進來；人情鏈收下的標「人情」
     var held = bagList(m, dn, t);
-    var trs2 = held.slice(0, 3).map(function (h) { var d2 = h.docking ? CORE.dockingOf(S(), h.docking) : null; return '<tr data-row data-id="' + h.id + '"' + rowH(8.6) + '><td>' + md(CORE.dayNum(h.atUs)) + '</td><td>' + lk(h.issuer, h.issuerRole) + ' ' + esc(nameW(h.issuer, h.issuerRole, h.atUs)) + '</td><td>' + esc(h.name) + (h.favor ? '<span class="cd">人情' + (h.because ? '・因為' + esc(h.because) : '') + '</span>' : '') + sm([h.energy ? h.energy : h.deliver ? '交：' + h.deliver : '', h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay) + (h.status !== 'redeemed' && CORE.holdStatus(h, t) === 'expired' ? '，期限過了' : '')].filter(Boolean).join('・')) + '</td><td>' + (d2 && !h.favor ? byMark(d2.by, sideKey(d2, m.serial, h.holderRole)) : '') + '</td><td>' + (h.status === 'redeemed' ? hhmm(h.redeemedAt) + ' ' + sig(nameOf(h.issuer)) : btn('redeem', '兌現', ' data-id="' + h.id + '"')) + '</td><td>' + problemBtn(h, m) + (d2 ? favorCell(d2, m) : '') + '</td></tr>'; }).join('') + pad(Math.max(0, 3 - held.length), 6, 8.6) + (held.length > 3 ? '<tr' + rowH(6) + '><td colspan="6" class="dim">還有 ' + (held.length - 3) + ' 筆' + btn('bagAll', '全部看', '', 'o') + '</td></tr>' : '');
+    var trs2 = held.slice(0, 3).map(function (h) { var d2 = h.docking ? CORE.dockingOf(S(), h.docking) : null; return '<tr data-row data-id="' + h.id + '"' + rowH(8.6) + '><td>' + md(CORE.dayNum(h.atUs)) + '</td><td>' + lk(h.issuer, h.issuerRole) + ' ' + esc(nameW(h.issuer, h.issuerRole, h.atUs)) + '</td><td>' + esc(h.name) + (h.favor ? '<span class="cd">人情' + (h.because ? '・因為' + esc(h.because) : '') + '</span>' : '') + sm([h.energy ? h.energy : h.deliver ? '交：' + h.deliver : '', h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay) + (h.status !== 'redeemed' && CORE.holdStatus(h, t) === 'expired' ? (h.over && h.over.ret ? '，他說你還回去了' : '，期限過了') : '')].filter(Boolean).join('・')) + '</td><td>' + (d2 && !h.favor ? byMark(d2.by, sideKey(d2, m.serial, h.holderRole)) : '') + '</td><td>' + (h.status === 'redeemed' ? hhmm(h.redeemedAt) + ' ' + sig(nameOf(h.issuer)) : btn('redeem', '兌現', ' data-id="' + h.id + '"')) + '</td><td>' + problemBtn(h, m) + (d2 ? favorCell(d2, m) : '') + '</td></tr>'; }).join('') + pad(Math.max(0, 3 - held.length), 6, 8.6) + (held.length > 3 ? '<tr' + rowH(6) + '><td colspan="6" class="dim">還有 ' + (held.length - 3) + ' 筆' + btn('bagAll', '全部看', '', 'o') + '</td></tr>' : '');
     var remind = reminders(m);
     var sub = btn('prevDay', '‹ 前一天', '', 'o') + btn('nextDay', '後一天 ›', '', 'o') + (isToday ? '' : btn('today', '今天', '', 'o')) + '　一天一張・照時間往下寫・點日期到日曆紙' + (pages > 1 ? '　' + btn('pagePrev', '‹', UI.page ? '' : ' disabled', 'o') + ' 第 ' + (UI.page + 1) + '／' + pages + ' 張 ' + btn('pageNext', '›', UI.page < pages - 1 ? '' : ' disabled', 'o') : '');
     var fields = '<span>日期 ' + ln('<button type="button" class="lk" data-act="pickDay">' + esc(dayText(dn)) + '</button>') + '</span><span>名字 ' + ln(esc(m.name) + '（' + esc(CORE.abbrev(m.serial)) + '）') + '</span>';
@@ -169,6 +169,7 @@ var SHEETS = (function () {
       '<div class="lab">以前收到、還沒兌現的（背包；今天去換）</div><table>' + cols([11, 18, 29, 10, 16, 16]) + th([['哪天收到的'], ['誰的', '哪個角色'], ['什麼東西', '交什麼'], ['誰約的'], ['兌現・對方簽名'], ['出問題', '一句話，兩個人看得到']]) + '<tbody>' + trs2 + '</tbody></table>';
     return page('log', '事件簿', sub, fields, body, '<b>約</b>：勾他的、再勾你的一樣多，選時間送出，他按「好」才約好；送你的在這裡按「好」「改」「不要」，時間到沒按好就算了。<b>成交</b>：約好的時間到，兩邊都給得出才算。<b>誰約的</b>：圈先勾的人，只是紀錄。<b>取消</b>：約了就是會到，不去就在時間到以前取消。<b>兌現</b>：東西交到你手上再按，空的不用；保留的期限過了，收到了照樣可以按。<b>出問題</b>：收的人寫一句話，只有你們兩個看得到。<b>送他一樣</b>：換得滿意，可以再送他一樣，他可以收下或不用。');
   }
+  function lateText(h) { return (h.over && h.over.ret ? '他說你還回去了，收到過' : '期限過了，收到了') + '照樣可以按'; }
   // 背包：還沒按收到的（舊的在前面）、今天按的，接著是期限過了還沒按的。dn 那一天自己那幾行已經看得到的不重複；dn 空的＝全部
   function bagList(m, dn, t) {
     var here = function (h) { return h.favor || dn == null || CORE.dayNum(h.atUs) !== dn; };
@@ -176,19 +177,19 @@ var SHEETS = (function () {
   }
   function bagPop() {
     var m = me(), t = now(), xs = bagList(m, null, t);
-    pop('背包：還沒按收到的', { html: xs.length ? xs.map(function (h) { return '<div class="opt"><span>' + esc(h.name) + '<small>' + esc(md(CORE.dayNum(h.atUs)) + ' ' + nameOf(h.issuer) + ' 給的' + (h.favor ? '（人情）' : '') + '・' + (h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay) + (CORE.holdStatus(h, t) === 'expired' ? '，期限過了，收到了照樣可以按' : ''))) + '</small></span><button type="button" class="mini" data-bag="' + h.id + '">兌現</button></div>'; }).join('') : '沒有。' }, [{ label: '關起來', pri: true }]);
+    pop('背包：還沒按收到的', { html: xs.length ? xs.map(function (h) { return '<div class="opt"><span>' + esc(h.name) + '<small>' + esc(md(CORE.dayNum(h.atUs)) + ' ' + nameOf(h.issuer) + ' 給的' + (h.favor ? '（人情）' : '') + '・' + (h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay) + (CORE.holdStatus(h, t) === 'expired' ? '，' + lateText(h) : ''))) + '</small></span><button type="button" class="mini" data-bag="' + h.id + '">兌現</button></div>'; }).join('') : '沒有。' }, [{ label: '關起來', pri: true }]);
     $('popBody').querySelectorAll('[data-bag]').forEach(function (b) { b.onclick = function () { KIT.close(); ACT.redeem({ dataset: { id: b.dataset.bag } }); }; });
   }
   // 期限過了，問給的人：這一份還在手上嗎（晚一點再回也可以）；他說收到了、我卻加回去了：請我核對
   function askWhat(q) { var h = q.h, n = '「' + h.name + '」'; return h.kind === 'act' ? '這一次' + n + '沒做的話，要加回可換嗎？' : n + '這一份還在你手上嗎？'; }
   function askWhy(q) {
     var h = q.h, p = q.place, w = nameOf(h.holder);
-    return md(CORE.dayNum(h.atUs)) + ' 跟' + w + '換的，' + (h.status === 'voided' ? w + '不玩了' : '保留到 ' + md(h.untilDay) + '，他還沒按收到') + (!p ? '' : p.to === 'row' ? '；那一行' + (p.row.name !== h.name ? '現在寫「' + p.row.name + '」' : '的寫法改過了') + '，按了會加到那一行' : p.to === 'loose' ? '；按了會回到自己留著的' : p.to === 'none' ? '；那一行下架了，按了只記下還在你這裡' : '');
+    return md(CORE.dayNum(h.atUs)) + ' 跟' + w + '換的，' + (h.status === 'voided' ? w + '不玩了' : '保留到 ' + md(h.untilDay) + '，他還沒按收到') + (!p ? '' : p.to === 'row' ? '；那一行' + (p.row.name !== h.name ? '現在寫「' + p.row.name + '」' : '的寫法改過了') + '，按了會加到那一行' : p.to === 'loose' ? '；按了會回到自己留著的' : p.to === 'none' ? '；那一行下架了，按了只記下還在你這裡' : '') + (q.plus > 0 ? '；' + md(CORE.dayNum(q.plus)) + ' 你自己補過，就是那一份的話按「已經加過了」' : q.plus ? '；那以後自己補過的話，按「已經加過了」' : '');
   }
   function askLine(q) {
     var d = ' data-id="' + q.h.id + '"';
     if (q.kind === 'check') return '<span data-ask="' + q.h.id + '">' + esc(nameOf(q.h.holder) + '說收到了「' + q.h.name + '」，可是你已經加回可換，請核對') + '</span> ' + btn('goods', '去核對', ' data-id="' + q.h.docking + '"');
-    return '<span data-ask="' + q.h.id + '">' + esc(askWhat(q) + '（' + askWhy(q) + '）') + '</span> ' + btn('holdBack', '加回可換', d) + btn('holdGone', q.h.kind === 'act' ? '不加了' : '不在了', d, 'o');
+    return '<span data-ask="' + q.h.id + '">' + esc(askWhat(q) + '（' + askWhy(q) + '）') + '</span> ' + btn('holdBack', '加回可換', d) + (q.plus ? btn('holdIn', '已經加過了', d, 'o') : '') + btn('holdGone', q.h.kind === 'act' ? '不加了' : '不在了', d, 'o');
   }
   function askPop() {
     var xs = CORE.holdAsks(S(), me().serial, now()); if (!xs.length) { pop('還在手上嗎', '都說過了。'); return; }
@@ -200,12 +201,14 @@ var SHEETS = (function () {
     var g = CORE.dockGoods(S(), dk.id, m.serial, now()); if (!g.rows.length || (g.all && !g.said)) return '';
     return '<small>' + btn('goods', [g.get ? '我收 ' + g.got + '／' + g.get : '', g.give ? '他收 ' + g.took + '／' + g.give : ''].filter(Boolean).join('・'), ' data-id="' + dk.id + '"', g.rows.some(function (x) { return x.key === 'check'; }) ? 'warn' : 'o') + '</small>';
   }
-  var HOLD_ACT = { redeem: ['兌現', ''], back: ['加回可換', ''], gone: ['不在了', 'o'], undo: ['是我加錯了', 'o'], keep: ['還在我這裡', 'o'], unclaim: ['我按錯了，收回', 'o'] };
-  // 這一筆交了什麼：一樣一行，誰給誰、現在到哪、期限過了以後誰說了什麼；輪到我說的才有鈕
+  var HOLD_ACT = { redeem: ['兌現', ''], back: ['加回可換', ''], 'in': ['已經加過了', 'o'], ret: ['他還回來了', 'o'], gone: ['不在了', 'o'], undo: ['是我加錯了', 'o'], cut: ['是我加錯了，已經減掉了', 'o'], keep: ['還在我這裡', 'o'], unclaim: ['我按錯了，收回', 'o'] };
+  // 加回去以後自己按過 −1 的，「加錯了」分成兩顆：減掉的是不是這一份，只有本人知道
+  function holdLabel(x, a) { var cut = x.acts.indexOf('cut') >= 0, own = !x.h.claim; return a === 'undo' ? (own ? '加錯了' : '是我加錯了') + (cut ? '，還沒減掉' : '') : a === 'cut' && own ? '加錯了，已經減掉了' : a === 'gone' && x.h.kind === 'act' ? '不加了' : HOLD_ACT[a][0]; }
+  // 這一筆交了什麼：一樣一行，誰給誰、現在到哪、期限過了以後誰說了什麼；要我核對的多寫加回去的那一份現在在哪；輪到我說的才有鈕
   function goodsPop(dkId) {
     var m = me(), t = now(), dk = CORE.dockingOf(S(), dkId); if (!dk) return; var g = CORE.dockGoods(S(), dkId, m.serial, t), other = CORE.partyOf(dk.a) === m.serial ? CORE.partyOf(dk.b) : CORE.partyOf(dk.a), on = nameOf(other);
     var part = function (title, side) { var xs = g.rows.filter(function (x) { return x.side === side || x.side === 'both'; }); return xs.length ? '<div class="lab">' + esc(title) + '</div>' + xs.map(function (x) {
-      return '<div class="goods"><b>' + esc(x.h.name) + '</b><small' + (x.key === 'check' ? ' class="warn"' : '') + '>' + esc(x.text) + '</small>' + (x.log.length ? '<small class="dim">' + x.log.map(esc).join('<br>') + '</small>' : '') + (x.acts.length ? '<span class="gact">' + x.acts.map(function (a) { return '<button type="button" class="mini' + (HOLD_ACT[a][1] ? ' ' + HOLD_ACT[a][1] : '') + '" data-hold="' + x.h.id + '" data-do="' + a + '">' + (a === 'undo' && !x.h.claim ? '加錯了' : a === 'gone' && x.h.kind === 'act' ? '不加了' : HOLD_ACT[a][0]) + '</button>'; }).join('') + '</span>' : '') + '</div>';
+      return '<div class="goods"><b>' + esc(x.h.name) + '</b><small' + (x.key === 'check' ? ' class="warn"' : '') + '>' + esc(x.text) + '</small>' + (x.acts.length && x.facts.length ? '<small class="fact">' + x.facts.map(esc).join('<br>') + '</small>' : '') + (x.log.length ? '<small class="dim">' + x.log.map(esc).join('<br>') + '</small>' : '') + (x.acts.length ? '<span class="gact">' + x.acts.map(function (a) { return '<button type="button" class="mini' + (HOLD_ACT[a][1] ? ' ' + HOLD_ACT[a][1] : '') + '" data-hold="' + x.h.id + '" data-do="' + a + '">' + holdLabel(x, a) + '</button>'; }).join('') + '</span>' : '') + '</div>';
     }).join('') : ''; };
     pop('這一筆交了什麼', { html: '<div class="small">' + esc(md(CORE.dayNum(dk.atUs)) + ' ' + hhmm(dk.atUs) + ' 跟' + on) + '。成交是說好了，收到要收的人自己按；沒按就是還沒確認。</div>' + (g.rows.every(function (x) { return x.side === 'both'; }) ? part('自己的兩個角色', 'both') : part('我收的', 'in') + part('我給的', 'out')) + groupGoods(dk, m, t) + '<div class="small warn" id="lfErr" hidden></div>' }, [{ label: '關起來', pri: true }]);
     $('popBody').onclick = function (e) {
@@ -220,10 +223,36 @@ var SHEETS = (function () {
     return '<div class="lab">同一組一起換的 ' + ds.length + ' 筆</div><div class="small">' + (left.length ? '你還沒收到：' + esc(left.join('、')) + '。收到的照算收到，沒到的還是等他交' : '你要收的都收到了') + '</div>';
   }
   function holdDo(act, id) {
-    var h = S().holds.find(function (x) { return x.id === id; }), had = !!(h && h.claim), me0 = me().serial, fn = { back: CORE.addBack, gone: CORE.notHere, undo: CORE.undoBack, keep: CORE.stillHere, unclaim: CORE.dropClaim }[act];
-    var r = run(function () { return fn(S(), me0, id, now()); }, { back: '加回去了', gone: '記下了，不再問；他收到了照樣可以按', undo: had ? '照他說的，算收到了' : '拿回來了，還是等他按收到', keep: '記下了，兩邊說的都留著', unclaim: '收回了' }[act]);
+    var h = S().holds.find(function (x) { return x.id === id; }), had = !!(h && h.claim), why = h && h.over && h.over.off ? h.over.off.why : '', me0 = me().serial, fix = function (cut) { return function (s, m, i, t) { return CORE.undoBack(s, m, i, t, { cut: cut }); }; }, fn = { back: CORE.addBack, gone: CORE.notHere, undo: fix(false), cut: fix(true), keep: CORE.stillHere, unclaim: CORE.dropClaim, 'in': CORE.alreadyIn, ret: function (s, m, i, t) { return CORE.cameBack(s, m, i, t); } }[act];
+    var r = run(function () { return fn(S(), me0, id, now()); }, { back: '加回去了', gone: '記下了，不再問；他收到了照樣可以按', undo: had ? '照他說的，算收到了' : '拿回來了，還是等他按收到', cut: (had ? '照他說的，算收到了。' : '記下了，那一份不在手上；他收到了照樣可以按。') + '可換的份數不用再減', keep: '記下了，兩邊說的都留著', unclaim: '收回了', 'in': '記下了，份數沒有再加', ret: '算他收到過了。' + (why ? '加回去的那一份早就不在這一行了，可換的份數沒有動；還回來的那一份還沒算進去的話，按「補」' : '還回來的那一份算在可換裡，沒有多加') }[act]);
     if (r.ok && act === 'back' && h.over.to !== 'avail') msg({ row: '加到現在那一行了', loose: '回到自己留著的了', none: '記下了：還在你這裡' }[h.over.to]);
-    if (r.ok && act === 'undo' && had && r.value && r.value.moved === false) msg('算他收到了。那一份已經又約給別人或分掉，可換的份數沒有動：跟後來約好的人核對一下'); return r;
+    if (r.ok && act === 'undo' && had && r.value && r.value.moved === false) msg('算他收到了。' + (r.value.later ? '那一份現在還答應著別人，或放在自己的目標裡，先不動；空出來就會拿掉，不會再換給別人' : why === 'split' || why === 'row' ? '加回去的那一份已經分掉了，分出來的份數請自己核對' : '加回去的那一份早就不在這一行了，可換的份數沒有動' + (why === 'out' ? '：跟後來換到的人核對一下' : '')));
+    if (r.ok && act === 'undo' && !had && h.over && h.over.st === 'gone') msg('記下了，那一份不在手上；每份的量改過了，所以不另外留一份'); return r;
+  }
+  // 自己加減一份（資源表那一行的「補」「減」）。減到不夠給已經答應的，說出是誰那一筆
+  function bump(x, n) {
+    var c = myChar(), r = run(function () { CORE.restock(S(), c.id, x.id, n, now()); }, x.per != null ? (n > 0 ? '多了 1 份新的（' : '少了 1 份（') + CORE.fmtQty(x.per, x.unit) + '）。只是想留著自己用或改大小，按「重新分份」' : n > 0 ? '多一格' : '少一格'), few = r.ok && n < 0 ? CORE.lacking(S(), c.id, x.id) : [];
+    if (few.length) msg('少一格。剩的不夠給已經答應的：' + few.slice(0, 2).map(agreedName).join('、') + (few.length > 2 ? '，還有 ' + (few.length - 2) + ' 筆' : '') + '會換不到。補回來，或先跟他說好');
+  }
+  function agreedName(x) { return nameOf(x.to) + '（' + CORE.shortTime(x.at) + (x.auto ? ' 的固定約' : '') + '）'; }
+  // 已經答應的：給誰、什麼時候、幾份；不夠分的寫出會換不到的是哪幾筆
+  function agreedPop(rid) {
+    var c = myChar(), x = CORE.lastRow(c, rid), xs = CORE.agreedOn(S(), c.id, rid), few = CORE.lacking(S(), c.id, rid), id = function (y) { return y.slot + '|' + y.to + '|' + y.at; }, no = few.map(id); if (!xs.length) { msg('現在沒有答應誰'); render(); return; }
+    pop('「' + (x ? x.name : '') + '」已經答應的', { html: '<div class="small">按好就算答應了，到時間成交才從可換扣掉；同一份不會再答應別人。取消了就放出來。</div>' + xs.map(function (y) { var d = CORE.dayNum(y.at); return '<div class="askrow"><span' + (no.indexOf(id(y)) >= 0 ? ' class="warn"' : '') + '>' + esc(CORE.shortTime(y.at) + ' 給' + nameOf(y.to) + ' ' + y.n + ' 份' + (y.auto ? '（固定約）' : '') + (no.indexOf(id(y)) >= 0 ? '・現在不夠，會換不到' : '')) + '</span> ' + btn('goLog', '去看', ' data-day="' + d + '" data-id="' + esc(y.slot || '') + '"', 'o') + '</div>'; }).join('') }, [{ label: '關起來', pri: true }]);
+    $('popBody').onclick = function (e) { var b = e.target.closest('[data-act]'); if (!b) return; e.stopPropagation(); KIT.close(); ACT[b.dataset.act](b); };
+  }
+  // 按「補」：換出去、還沒確認收到的，可能就是手上這一份回來了。先問是另外多的、還是哪一份；關掉就是先不補
+  function plusPop(x, asks) {
+    var t = now(), act = x.kind === 'act', show = asks.slice(0, 20), held = asks.some(function (q) { return q.kind === 'held'; });
+    var why = function (q) { var h = q.h, v = h.over; return q.kind === 'held' ? (h.untilDay == null ? '一直替他留著' : '保留到 ' + md(h.untilDay)) + '，他還沒按收到' : q.kind === 'check' ? '他說收到了，' + (h.claim.no ? '你說還在你這裡' : '你加回去過，還沒核對') : q.kind === 'back' ? md(CORE.dayNum(v.at)) + ' 已經加回去過' + (v.off ? '，後來你自己減掉了' : '') : (h.status === 'voided' ? '他不玩了' : '期限過了，他還沒按收到') + (act ? '' : '，你也還沒說在不在'); };
+    pop('補 1 份「' + x.name + '」', { html: '<div class="small">' + (act ? '是多做得了一次，還是下面哪一次沒做、要加回來？' : '這一份是另外多的，還是下面哪一份回來了？同一份不要算兩次。') + '</div>' + show.map(function (q) {
+      return '<div class="askrow"><span>' + esc(md(CORE.dayNum(q.h.atUs)) + (act ? ' 跟' + nameOf(q.h.holder) + '的那一次' : (q.h.favor ? ' 送給' : ' 換給') + nameOf(q.h.holder) + '的') + '（' + why(q) + '）') + '</span> <button type="button" class="mini" data-came="' + esc(q.h.id) + '">' + (act ? '那一次沒做' : q.kind === 'held' || q.kind === 'check' ? '他還回來了' : '就是這一份') + '</button></div>'; }).join('') +
+      (asks.length > show.length ? '<div class="small muted">還有 ' + (asks.length - show.length) + ' 份更早的，到那一天的事件簿說。</div>' : '') + (held && !act ? '<div class="small muted">還沒交給他的，已經算在替他留的那一格裡，不用補。</div>' : '') + '<div class="small warn" id="lfErr" hidden></div>' }, [{ label: '先不補' }, { label: act ? '多做得了一次' : '另外多的', pri: true, fn: function () { bump(x, 1); } }]);
+    $('popBody').onclick = function (e) {
+      var b = e.target.closest('[data-came]'); if (!b) return; e.stopPropagation(); var q = asks.find(function (y) { return y.h.id === b.dataset.came; }), at = q.h.over ? q.h.over.at : 0, w = nameOf(q.h.holder), r = run(function () { return CORE.cameBack(S(), me().serial, q.h.id, t, true); }, ''); if (!r.ok) { lfErr(r.msg); return; }
+      var to = q.h.over ? q.h.over.to : 'avail', v = r.value; KIT.close(); render();
+      msg(v.same ? (v.got ? '算' + w + '收到過了；' : '') + md(CORE.dayNum(at)) + ' 已經加回去過，份數沒有再加，現在可換 ' + CORE.stockOf(myChar(), x.id).avail + ' 份' : (v.got ? '算' + w + '收到過了；' : '') + ({ row: '加到現在那一行了', loose: '回到自己留著的了', none: '記下了：還在你這裡' }[to] || '加回去了') + '，接回跟' + w + '的那一筆');
+    };
   }
   // 人情鏈（收下那一刻才留貨）：成交的那一筆旁邊。輪到誰就是誰的鈕（「送他一樣」「回送一樣」）；送出去還沒被收下的旁邊「收回」；他送我的「收下」「不用了」；旁邊寫這條鏈到哪了（點了看每一次）
   function favorCell(dk, m) {
@@ -399,7 +428,7 @@ var SHEETS = (function () {
       '<div class="lab">選時間</div>' + (opts.length ? '' : '<div class="small dim">他這個角色沒開時段，自己寫一個時間</div>') + opts.map(function (x) { return '<label class="opt tw' + (x.off ? ' off' : '') + '"><input type="radio" name="tw" value="' + x.v + '"' + (x.off ? ' disabled' : '') + (def === x ? ' checked' : '') + '><span>' + x.label + '</span></label>'; }).join('') +
       '<label class="opt tw"><input type="radio" name="tw" value="at"' + (def ? '' : ' checked') + '><span>自己寫一個時間<small>寫到分，至少 1 分鐘以後；他按好就開一個只給你們兩個的時段</small><input type="datetime-local" id="twAt" value="' + localAt(atDef) + '" aria-label="自己寫一個時間"></span></label>' +
       (canKey ? '<label class="opt tw"><input type="radio" name="tw" value="key"><span>見面的時候（打招呼密鑰）<small>兩個人見面時都在上面的框輸入，1 分鐘內都輸入了就當場換</small><input type="text" id="twKey" autocapitalize="off" autocomplete="off" maxlength="' + CORE.KEY_MAX + '" value="' + esc(t0k.key || '') + '" placeholder="例如：早安（不能像序號）" aria-label="打招呼密鑰"></span></label>' : '') +
-      '<div class="small muted">送出以後等他按「好」才算約好；勾了不留貨，到那一微秒成交才留。</div>';
+      '<div class="small muted">送出以後等他按「好」才算約好。還沒按好的不占誰的份數；按好了，那一份就算答應了，不會再答應別人。</div>';
     var rx = t0k.re ? CORE.slotOf(S(), t0k.re.slot) : null, rp = rx ? CORE.pactOf(rx.slot, m.serial, o.serial) : null, lf0 = orig ? orig.left : rp ? rp.left : null, on = CORE.noticeOf(S(), t0k.origin || ''), lock = on && (on.owner === m.serial || on.owner === o.serial) ? on.owner : null;
     var lctx = { me: m.serial, other: o.serial, first: orig ? orig.by || orig.from : rx ? CORE.pairBy(S(), rx.slot, m.serial, o.serial) || m.serial : m.serial, lock: lock };
     html += lfBox(lf0) + '<div class="small warn" id="twErr" hidden></div>';
@@ -563,12 +592,13 @@ var SHEETS = (function () {
         out.push(line(c.known ? '照約定' : '照目前累計', esc(an) + '接手 ' + esc(q(c.due, u)) + '・' + esc(pn) + '處理 ' + esc(q(c.pShare, u)) + (c.owe ? '<br>' + esc(pn) + '要補 ' + esc(q(c.owe, u)) + '，已補 ' + esc(q(c.supplied, u)) + '（補的不算這次產生的）' : '')));
         if (x.fixed) out.push(line('改過', esc(x.fixed.text + '（' + at(x.fixed.at) + '）')));   // 總量改過就直接寫出來，不用點開歷程才知道
         out.push(line('還在手上', esc(x.hand.who) + ' ' + esc(q(x.hand.q, u)) + '（這一批累計產生 ' + esc(q(c.total, u)) + '）'));
+        if (c.spare) out.push(line('補多的', esc(pn) + '補了 ' + esc(q(c.supplied, u)) + '，現在' + (c.owe ? '只要補 ' + esc(q(c.owe, u)) : '不用補') + '，多出 ' + esc(q(c.spare, u)) + '，不算' + esc(an) + '的。' + (c.spareOpen ? '<span class="warn">還有 ' + esc(q(c.spareOpen, u)) + '等' + esc(pn) + '說在哪裡</span>' : esc(pn) + '都說了在哪裡')));
       }
       if (x.run && x.run.steps.some(function (r) { return r.name; })) out.push(line('各步驟', x.run.steps.map(function (r) { return esc((r.name || '沒分步驟的') + ' ' + q(r.q, u)); }).join('、')));
       if (say) out.push(line('說法不同', say.by === m ? '我看到的是 ' + esc(q(say.q, u)) + (c.live ? '，差 ' + esc(q(say.diff, u)) + '；' + esc(b.makerName) + '記的照算 ' : '，等' + esc(b.makerName || '在做的人') + '記 ') + btn('lfUnsay', '收回', k, 'o') :
         esc(say.byName) + '看到的是 ' + esc(q(say.q, u)) + (c.live ? '，差 ' + esc(q(say.diff, u)) + '；' + esc(nm(m)) + '記的照算 ' : '，還沒算進來 ') + (mk && !(x.run && x.run.steps.some(function (r) { return r.goal; })) ? btn('lfSame', c.live ? '照他說的改' : '照他說的記', k, c.live ? 'o' : '') : '')));
       if (x.fates.length) out.push(line('去向', x.fates.map(function (f) {
-        var st = f.back, txt = !st ? f.alt ? '（原約由' + esc(c.own ? pn : an) + '接手，沒有交給' + esc(c.own ? pn : an) + '・自行填報）' : '（自行填報）' : st.st === 'done' ? '・兩邊都交了，結清' : st.st === 'void' ? '・<span class="warn">' + esc(pn) + '給的「' + esc(st.name) + '」作廢或到期，這一筆換回算了，保留的量放開</span>' : st.st === 'broken' ? '・<span class="warn">' + esc(x.name + '已交，' + st.name + st.end + '未兌現') + '</span>' : '・<span class="warn">' + (st.pOk ? esc(pn) + '收到剩料了' : '等' + esc(pn) + '按收到剩料') + '；「' + esc(st.name) + '」' + (st.hOk ? '兌現了' : '還沒兌現') + '，兩邊都交了才結清</span>';
+        var st = f.back, txt = !st ? f.spare ? '（補多的・自行填報）' : f.alt ? '（原約由' + esc(c.own ? pn : an) + '接手，沒有交給' + esc(c.own ? pn : an) + '・自行填報）' : '（自行填報）' : st.st === 'done' ? '・兩邊都交了，結清' : st.st === 'void' ? '・<span class="warn">' + esc(pn) + '給的「' + esc(st.name) + '」作廢或到期，這一筆換回算了，保留的量放開</span>' : st.st === 'broken' ? '・<span class="warn">' + esc(x.name + '已交，' + st.name + st.end + '未兌現') + '</span>' : '・<span class="warn">' + (st.pOk ? esc(pn) + '收到剩料了' : '等' + esc(pn) + '按收到剩料') + '；「' + esc(st.name) + '」' + (st.hOk ? '兌現了' : '還沒兌現') + '，兩邊都交了才結清</span>';
         var canUn = f.by === m && (!st || st.st === 'void' || (!st.pOk && !st.hOk));
         return '<div>' + esc(nm(f.by)) + ' ' + esc(f.howText) + ' ' + esc(q(f.q, u)) + (f.note ? '（' + esc(f.note) + '）' : '') + txt + (st && st.st === 'wait' && !st.pOk && !iAct ? ' ' + btn('lfBackOk', '收到剩料了', ' data-f="' + f.id + '"', '') : '') + (canUn ? ' ' + btn('lfUnfate', '撤回', ' data-f="' + f.id + '"', 'o') : '') + '</div>';
       }).join('')));
@@ -577,13 +607,14 @@ var SHEETS = (function () {
       if (mk && !c.known) out.push(b.run ? num('lfRun', '記累計', split ? '沒分步驟的到現在一共' : '到現在一共產生', { val: plain ? plain.q : null }) : num('lfActual', '記下來', '這一批一共產生', { more: fresh ? btn('lfRun', '還在做，先記累計', k, 'o') : '' }));
       else if (mk) out.push(num('lfActual', '改', '這一批一共產生', { val: c.total, o: true }));
       if (!iAct && c.oweLeft) out.push(num('lfSupply', '補了', '這次補', { ph: '還要補 ' + CORE.fmtQty(c.oweLeft, '').trim() }));
+      if (!iAct && c.spareOpen) out.push(fate('lfSpare', '補多的在哪裡', '還有 ' + CORE.fmtQty(c.spareOpen, '').trim(), false) + '<div class="small dim">還留著就選「自己用」。其實沒有補那麼多，就按下面「按錯了」把「補的一共」改少。</div>');
       var can = iAct ? (b.own && !c.owe ? 0 : Math.min(c.toGive, c.avail)) : b.own ? c.pGive : 0, mine = iAct ? c.aOpen : c.pOpen, backOk = iAct && backs.length > 0 && (c.own ? c.aOpen : c.toGive) > 0;
       if (c.live && can > 0) out.push(num('lfGot', '收到了', iAct ? '這次收到' : '這次收到超過的', { ph: '最多 ' + CORE.fmtQty(can, '').trim() }));
       if (mine > 0 || backOk) out.push(fate('lfFate', '去向', mine > 0 ? '還有 ' + CORE.fmtQty(mine, '').trim() : '多少', backOk));
       if (iAct && c.live && (mine > 0 || c.toGive > 0)) out.push(more('想換回給' + esc(pn) + '？', '<div class="small dim">先另開一筆交換，他給你一樣東西、你只給「空的」；成交後在「去向」選「換給對方」和那一筆。' + (backs.length ? '' : '現在還沒有這樣的一筆。') + '</div>'));
       if (mk && c.altMax > 0) out.push(more(esc(on) + '沒收，' + esc(nm(m)) + '自己處理掉了？', '<div class="small dim">原約由' + esc(on) + '接手、還在' + esc(nm(m)) + '手上的有 ' + esc(q(c.altMax, u)) + '。真的自己處理掉了才記，不算' + esc(on) + '收到。</div>' + fate('lfAlt', '去向', '最多 ' + CORE.fmtQty(c.altMax, '').trim(), false)));
       // 按錯了自己改（寫一共多少）；不是在做的人可以留一句看到的不一樣
-      if (iAct ? c.got : c.pgot) fix += num('lfFixGot', '改', '收到一共', { val: iAct ? c.got : c.pgot, o: true }); if (!iAct && c.supplied) fix += num('lfFixSup', '改', '補的一共', { val: c.supplied, o: true });
+      if (iAct ? c.got : c.pgot) fix += num('lfFixGot', '改', '收到一共', { val: iAct ? c.got : c.pgot, o: true }); if (!iAct && c.supplied) fix += num('lfFixSup', '改', '補的一共', { val: c.supplied, o: true, more: '<small>' + (c.owe > c.supplied ? '最多 ' + esc(q(c.owe, u)) : '只能改少') + '</small>' });
       var canSay = b.maker && !mk, sayRow = canSay ? num('lfSay', '留一句', '我看到一共產生', { o: true }) + '<div class="small dim">' + esc(b.makerName) + '記的照算，這裡只標出差多少，不擋誰記收到和去向。</div>' : '';
       if (fix || sayRow) out.push(more(fix && sayRow ? '按錯了，或看到的不一樣' : fix ? '按錯了要改' : '我看到的不一樣', fix + sayRow));
       if (x.log.length) out.push(more('歷程（' + x.log.length + ' 筆）', x.log.map(function (l) { return '<div class="small">' + esc(at(l.at) + ' ' + l.text) + '</div>'; }).join('')));
@@ -602,7 +633,7 @@ var SHEETS = (function () {
     var body = $('popBody'), val0 = function (sel) { var el = body.querySelector(sel); return el ? el.value : ''; }; body.oninput = function (e) { if (e.target.dataset.a) lfLive($('lfMore'), 'a', an, pn); };
     body.onclick = function (e) {
       var b = e.target.closest('[data-act^="lf"]'); if (!b) return; e.stopPropagation(); var bid = b.dataset.b, i = +b.dataset.i, k = '[data-b="' + bid + '"][data-i="' + b.dataset.i + '"]', t = now(), act = b.dataset.act, bt = v.batches.find(function (y) { return y.id === bid; }), it = bt && b.dataset.i != null ? bt.items[i] : null;
-      var qty = function (a) { return val0('[data-lq="' + a + '"]' + k); }, fate = function (a, alt) { return CORE.leftFate(S(), m, dockId, bid, i, { qty: qty(a), how: val0('[data-lh="' + a + '"]' + k), hold: alt ? '' : val0('[data-ld]' + k), note: val0('[data-ln="' + a + '"]' + k), alt: alt }, t); };
+      var qty = function (a) { return val0('[data-lq="' + a + '"]' + k); }, fate = function (a, alt, spare) { return CORE.leftFate(S(), m, dockId, bid, i, { qty: qty(a), how: val0('[data-lh="' + a + '"]' + k), hold: alt || spare ? '' : val0('[data-ld]' + k), note: val0('[data-ln="' + a + '"]' + k), alt: alt, spare: spare }, t); };
       var fn = {
         lfActual: function () { return CORE.leftActual(S(), m, dockId, bid, i, qty('lfActual'), null, t); },
         lfRun: function () { return CORE.leftProgress(S(), m, dockId, bid, i, qty(bt.run ? 'lfRun' : 'lfActual'), null, t); },
@@ -617,6 +648,7 @@ var SHEETS = (function () {
         lfFixSup: function () { return CORE.leftFix(S(), m, dockId, bid, i, 'supply', qty('lfFixSup'), null, t); },
         lfFate: function () { return fate('lfFate', false); },
         lfAlt: function () { return fate('lfAlt', true); },
+        lfSpare: function () { return fate('lfSpare', false, true); },
         lfBackOk: function () { return CORE.leftBackOk(S(), m, dockId, b.dataset.f, t); },
         lfUnfate: function () { return CORE.leftUnfate(S(), m, dockId, b.dataset.f, t); },
         lfExtra: function () { return CORE.leftExtra(S(), m, dockId, bid, { name: val0('[data-xn="' + bid + '"]'), qty: val0('[data-xq="' + bid + '"]'), unit: val0('[data-xu="' + bid + '"]') }, t); },
@@ -625,7 +657,7 @@ var SHEETS = (function () {
         lfDrop: function () { return CORE.leftDrop(S(), m, dockId, bid); }
       }[act]; if (!fn) return;
       var r = APP.run(fn, ''); if (!r.ok) { lfErr(r.msg); return; }
-      leftPop(dockId); msg({ lfRun: '記下目前累計了，做完再結算', lfEnd: '做完了，照約定算好了', lfClaim: '好，這一批由你記產生多少', lfSay: '留下了，' + (bt ? bt.makerName : '') + '看得到；他記的照算', lfUnsay: '收回了', lfSame: '照他說的記了', lfBackOk: '記下收到剩料了', lfActual: '記下產生多少了', lfSupply: '記下補了', lfGot: '記下收到了', lfFixGot: '改好了', lfFixSup: '改好了', lfFate: '記下去向了', lfAlt: '記下去向了，不算他收到', lfUnfate: '撤回了', lfExtra: bt && bt.maker === m ? '補登了' : '留下了，等' + (bt ? bt.makerName : '') + '記', lfAsk: '送出了，等他同意', lfAgree: '同意了，這一批另外算', lfDrop: '拿掉了' }[act]);
+      leftPop(dockId); msg({ lfRun: '記下目前累計了，做完再結算', lfEnd: '做完了，照約定算好了', lfClaim: '好，這一批由你記產生多少', lfSay: '留下了，' + (bt ? bt.makerName : '') + '看得到；他記的照算', lfUnsay: '收回了', lfSame: '照他說的記了', lfBackOk: '記下收到剩料了', lfActual: '記下產生多少了', lfSupply: '記下補了', lfGot: '記下收到了', lfFixGot: '改好了', lfFixSup: '改好了', lfFate: '記下去向了', lfAlt: '記下去向了，不算他收到', lfSpare: '記下補多的在哪裡了', lfUnfate: '撤回了', lfExtra: bt && bt.maker === m ? '補登了' : '留下了，等' + (bt ? bt.makerName : '') + '記', lfAsk: '送出了，等他同意', lfAgree: '同意了，這一批另外算', lfDrop: '拿掉了' }[act]);
     };
   }
   // 事件簿那一筆旁邊：剩下的（處理完了／還差什麼）
@@ -662,10 +694,10 @@ var SHEETS = (function () {
     '拿過來（每公里，只算為了它多跑的）：走路 30、腳踏車 20、機車 200、汽車 800、捷運每人 50、公車每人 150；當面交、順路是 0。\n' +
     '表是 60 公斤的人估的參考，怎麼算都可以。五條基本觀念：照體重調（90 公斤乘 1.5）、食物看成分、車照自己的油耗、只算多花的、順路不算。跟真實的差三成以內算合理。';
   function condSummary(v) { return v.rules.conditions.map(CORE.condText).join('；'); }
-  // 已和幾個不同的人完成交換：示範的人另外寫；有以前的紀錄看不出收到了沒的，寫「僅計可核對紀錄」
-  function peopleField(serial, own) {
-    var x = CORE.peopleCount(S(), serial, now());
-    return '<span id="peopleField">已和 ' + ln(String(x.n), 's') + ' 人完成交換' + (x.demo ? '<small>示範對象 ' + x.demo + ' 位</small>' : '') + (x.unsure ? '<small>僅計可核對紀錄' + (own ? '（另外 ' + x.unsure + ' 人看不出收到了沒，沒算）' : '') + '</small>' : '') + '<small class="dim">' + CORE.PEOPLE_NOTE + '</small></span>';
+  // 已和幾個不同的人完成交換：只寫給自己看，別人的資源表上沒有。示範的人另外寫；有以前的紀錄看不出收到了沒的，寫「僅計可核對紀錄」
+  function peopleField() {
+    var x = CORE.peopleCount(S(), me().serial, now());
+    return '<span id="peopleField">已和 ' + ln(String(x.n), 's') + ' 人完成交換' + (x.demo ? '<small>示範對象 ' + x.demo + ' 位</small>' : '') + (x.unsure ? '<small>僅計可核對紀錄（另外 ' + x.unsure + ' 人看不出收到了沒，沒算）</small>' : '') + '<small class="dim">' + CORE.PEOPLE_NOTE + '</small></span>';
   }
   // 展示和家規兩個勾：明天起算
   function ecoField(todayV, ed) {
@@ -748,7 +780,7 @@ var SHEETS = (function () {
       if (x.kind !== 'act') defCell += perLine(x, own, c);
       if ((x.def || '').length > 24) defCell += btn('fullDef', '全部', ' data-id="' + r.serial + '" data-res="' + x.id + '"', 'o');
       defCell += (own ? ed.emode : todayV.emode) ? deliverLine(x, own) : x.deliver ? '<small class="dim">舊的交：' + esc(x.deliver) + '</small>' : '';
-      return '<tr data-row data-id="' + r.serial + ':' + x.id + '"' + rowH(12.5) + '><td class="k">' + first + '</td><td>' + (own ? inp(' data-ed="resName" data-id="' + x.id + '" aria-label="東西"', x.name) : esc(x.name) + '<small>' + esc(CORE.areaText(CORE.itemArea(todayV, x)) || '') + '</small>') + (chg ? '<small class="warn">' + esc(chg) + '</small>' : '') + '</td><td class="k">' + kindBoxes(x, own) + '</td><td class="k">' + (own ? catSel(' data-ed="resCat" data-id="' + x.id + '" aria-label="類別"', x.cat) + '<input type="text" class="tg sh" data-ed="resTags" data-id="' + x.id + '" value="' + esc((x.tags || []).join(' ')) + '" placeholder="標籤" aria-label="標籤" maxlength="64"> ' + itemAreaSel(x, ed) : (x.cat ? catChip(x.cat) : '<span class="dim">（沒掛）</span>') + tagChips(x.tags)) + '</td><td>' + defCell + '</td><td>' + (own ? '<input type="number" class="w" data-ed="resKeep" data-id="' + x.id + '" value="' + (x.keepDays == null ? '' : x.keepDays) + '" placeholder="一直" min="1" aria-label="保留幾天">' : esc(keepText(x))) + '</td><td>' + (x._new ? dash : boxes(st.avail, st.reserved, 8) + (own ? ' ' + btn('stock', '補', ' data-id="' + x.id + '" data-n="1"', 'o') + btn('stock', '減', ' data-id="' + x.id + '" data-n="-1"', 'o') + btn('resMore', '…', ' data-id="' + x.id + '"', 'o') : '<small>可換 ' + st.avail + '</small>')) + '</td></tr>';
+      return '<tr data-row data-id="' + r.serial + ':' + x.id + '"' + rowH(12.5) + '><td class="k">' + first + '</td><td>' + (own ? inp(' data-ed="resName" data-id="' + x.id + '" aria-label="東西"', x.name) : esc(x.name) + '<small>' + esc(CORE.areaText(CORE.itemArea(todayV, x)) || '') + '</small>') + (chg ? '<small class="warn">' + esc(chg) + '</small>' : '') + '</td><td class="k">' + kindBoxes(x, own) + '</td><td class="k">' + (own ? catSel(' data-ed="resCat" data-id="' + x.id + '" aria-label="類別"', x.cat) + '<input type="text" class="tg sh" data-ed="resTags" data-id="' + x.id + '" value="' + esc((x.tags || []).join(' ')) + '" placeholder="標籤" aria-label="標籤" maxlength="64"> ' + itemAreaSel(x, ed) : (x.cat ? catChip(x.cat) : '<span class="dim">（沒掛）</span>') + tagChips(x.tags)) + '</td><td>' + defCell + '</td><td>' + (own ? '<input type="number" class="w" data-ed="resKeep" data-id="' + x.id + '" value="' + (x.keepDays == null ? '' : x.keepDays) + '" placeholder="一直" min="1" aria-label="保留幾天">' : esc(keepText(x))) + '</td><td>' + (x._new ? dash : boxes(st.avail, st.reserved, 8) + (own ? ' ' + btn('stock', '補', ' data-id="' + x.id + '" data-n="1"', 'o') + btn('stock', '減', ' data-id="' + x.id + '" data-n="-1"', 'o') + btn('resMore', '…', ' data-id="' + x.id + '"', 'o') + agreedLine(c, x) : '<small>可換 ' + st.avail + '</small>')) + '</td></tr>';
     });
     // 空白那一行：寫名字、再勾種類就加上去（種類一定要勾；能量模式打開的還要先寫能量）。打到一半的名字記在 UI.newRes，畫面重畫也不會不見
     if (own) all.push('<tr class="addrow" data-row data-id="resNew"' + rowH(12.5) + '><td class="k">' + (list.length + 1) + '</td><td>' + inp(' id="resNewName" aria-label="寫一樣東西"', UI.newRes || '', '寫一樣東西') + '</td><td class="k">' + ['act','thing'].map(function (k) { return '<button type="button" class="box" data-act="addRes" data-k="' + k + '" aria-label="加一樣' + CORE.KINDS[k] + '"></button>' + CORE.KINDS[k] + '　'; }).join('') + '</td><td class="k"><span class="dim">照名字自動選</span></td><td>' + (ed.emode ? '<small class="dl">能量<input type="number" class="kc" id="resNewUse" min="0" step="1" inputmode="numeric" placeholder="用上" aria-label="用上要多花多少大卡">＋<input type="number" class="kc" id="resNewBring" min="0" step="1" inputmode="numeric" placeholder="拿過來" aria-label="拿過來要多花多少大卡"><span class="tot">大卡</span></small>' : '') + '<span class="dim">' + (ed.emode ? '寫名字和能量，再勾種類就加上去' : '寫名字，再勾種類（行為、物質）就加上去') + '</span></td><td></td><td></td></tr>');
@@ -767,7 +799,7 @@ var SHEETS = (function () {
       (own ? ecoField(todayV, ed) : '') +
       '<span>從 ' + ln(esc(fromDay.slice(5).replace('-', ' 月 ') + ' 日'), 's') + ' 起</span>' +
       (own ? (cdEd ? '<span id="condField">只跟這樣的人換 ' + ln(esc(condSummary(ed) || '還沒寫條件') + (cdEd !== cdNow ? '<small class="warn">明天起</small>' : '') + ' ' + btn('open', '改', ' data-s="rules"', 'o'), 'l') + '</span>' : '')
-        : peopleField(r.serial) + (cdNow ? '<span id="condField">只跟這樣的人換 ' + ln(esc(condSummary(todayV) || '（沒寫條件）'), 'l') + '</span>' : ''));
+        : cdNow ? '<span id="condField">只跟這樣的人換 ' + ln(esc(condSummary(todayV) || '（沒寫條件）'), 'l') + '</span>' : '');
     var et = mine() ? '' : eligTag(CORE.canBook(S(), r, m, t, c ? c.id : null, APP.isBlank() ? null : myChar().id));
     if (tkg) fields = '<span>名字 ' + ln(esc(r.name)) + '</span><span>角色編號 ' + ln(esc(CORE.abbrevChar(c.id)), 's') + '</span>' + (todayV.area ? '<span>地區 ' + ln(esc(CORE.areaText(todayV.area)), 's') + '</span>' : '');
     var sub = (tkg ? (t0k.self ? '自己的角色之間換：' + (t0k.stage === 'a' ? '先勾這個角色要給另一個角色的' : '再勾這個角色要給前一個角色的，一樣多') : '勾我的：跟 ' + esc(nameOf(t0k.to)) + ' 換，勾一樣多') + '（這時候不能打字改；要改資源表先按「不換了」）' : (own ? (tabs || APP.isBlank() || myChars().length >= CORE.CHAR_MAX ? '' : btn('newChar', '＋開新角色', '', 'o') + '　') + '一個角色一張・改了隔天才算（份數馬上算）' : esc(r.name) + ' 的資源表（不能改）' + (et ? '・' + et : ''))) + (pages > 1 ? '　' + btn('pagePrev', '‹', UI.page ? '' : ' disabled', 'o') + ' 第 ' + (UI.page + 1) + '／' + pages + ' 張 ' + btn('pageNext', '›', UI.page < pages - 1 ? '' : ' disabled', 'o') : '');
@@ -780,16 +812,18 @@ var SHEETS = (function () {
         var q=z.pool, desc=[];
         if(q.loose)desc.push('自己留 '+CORE.fmtBase(q.loose,q.unit));
         if(q.unknown)desc.push('用量未填 '+CORE.fmtBase(q.unknown,q.unit));
-        if(q.way)desc.push('已約定或待交付 '+CORE.fmtBase(q.way,q.unit));
+        if(q.way-q.stop)desc.push('已約定或待交付 '+CORE.fmtBase(q.way-q.stop,q.unit)); if(q.stop)desc.push('先停住、等你核對 '+CORE.fmtBase(q.stop,q.unit));
         return '<div>'+esc(z.row.name+'・'+desc.join('、'))+' '+(q.loose?btn('per','重新分份',' data-id="'+esc(z.row.id)+'"','o'):'')+'</div>';
       }).join('')+'</div>';
     }
     if (side) body += tickBar(side, c);
     if (!mine()) body += theirSlots(r, m, t, c);
-    var foot = own ? '<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。' + (emEd ? '<b>能量</b>：每樣東西都要寫用上它要多花多少大卡＝用上（食物抓熱量的 1 成）＋拿過來（走路每公里約 30），按' + btn('kcalHelp', '怎麼算', '', 'o') + '看表，差三成內都算合理。' : '<b>能量模式</b>：想寫生產背景（能量源・工具）和每樣東西的大卡，按上面的「打開」；不打開也能換。') + '<b>地區</b>：角色一個預設地區，每樣東西可以另外選，線上就能做的行為可以不限地區；別人篩地區照東西的地區。<b>一樣換一樣</b>：資源表不寫價錢，兩邊勾的樣數要一樣多。<b>空的</b>：第一行固定，什麼都不給；想只給不收就勾對方的「空的」，樣數不夠也用它補。<b>有幾份</b>：成交了替對方留著的劃掉一格；按「補」多一格。<b>每天最多給幾樣、條件</b>：在「更多」。' : '<b>勾</b>：先勾他的（同一樣可以勾好幾份，不超過可換的份數），按「下一步：勾我的」勾一樣多，再選時間送出；他按「好」才算約好。勾了不留貨，到那一微秒成交才留。<b>只給不收</b>：勾他的「空的」；不夠的也勾「空的」補。<b>看他的規則</b>：出問題怎麼辦、家規和家規頁；換成了就照他按好那一刻那一版。';
+    var foot = own ? '<b>不能寫</b>：錢、禮券、儲值卡這些等同錢的東西，和違法的東西。' + (emEd ? '<b>能量</b>：每樣東西都要寫用上它要多花多少大卡＝用上（食物抓熱量的 1 成）＋拿過來（走路每公里約 30），按' + btn('kcalHelp', '怎麼算', '', 'o') + '看表，差三成內都算合理。' : '<b>能量模式</b>：想寫生產背景（能量源・工具）和每樣東西的大卡，按上面的「打開」；不打開也能換。') + '<b>地區</b>：角色一個預設地區，每樣東西可以另外選，線上就能做的行為可以不限地區；別人篩地區照東西的地區。<b>一樣換一樣</b>：資源表不寫價錢，兩邊勾的樣數要一樣多。<b>空的</b>：第一行固定，什麼都不給；想只給不收就勾對方的「空的」，樣數不夠也用它補。<b>有幾份</b>：成交了替對方留著的劃掉一格；按好答應了、還沒到時間的寫「已答應」；按「補」多一格。<b>每天最多給幾樣、條件</b>：在「更多」。' : '<b>勾</b>：先勾他的（同一樣可以勾好幾份，不超過可換的份數），按「下一步：勾我的」勾一樣多，再選時間送出；他按「好」才算約好。還沒按好的不占份數；按好了，那一份就算答應你了。<b>只給不收</b>：勾他的「空的」；不夠的也勾「空的」補。<b>看他的規則</b>：出問題怎麼辦、家規和家規頁；換成了就照他按好那一刻那一版。';
     if (tkg) foot = '<b>勾我的</b>：勾一樣多（同一樣勾 2 份算 2 樣，「空的」也算 1 樣）；一樣多了才能' + (t0k.self ? '送出' : '選時間') + '。今天新加的東西明天才勾得到。這時候資源表不能打字改，要改先按「不換了」。';
     return page('res', '資源表', sub, fields, body, foot);
   }
+  // 有答應出去、還沒到時間的才寫；不夠分的變紅
+  function agreedLine(c, x) { var n = CORE.agreedOn(S(), c.id, x.id).reduce(function (k, y) { return k + y.n; }, 0); return n ? '<small>' + btn('agreed', '已答應 ' + n + ' 份', ' data-id="' + x.id + '"', CORE.lacking(S(), c.id, x.id).length ? 'warn' : 'o') + '</small>' : ''; }
   // 每份多少：寫了才有（要寫在那一行的「…」）。別人只看到每份多少；自己多看到留用、保留給目標的，和「重新分份」
   function perLine(x, own, c) {
     if (x.per == null) return ''; if (!own) return '<small class="per">' + esc(CORE.perText(x)) + '</small>';
@@ -1033,7 +1067,6 @@ var SHEETS = (function () {
   }
   function back() { return btn('open', '‹ 更多', ' data-s="more"', 'o') + '　'; }
   function kv(rows, ws) { return '<table>' + cols(ws || [22, 58, 20]) + '<tbody>' + rows.map(function (r) { return '<tr data-row data-id="' + esc(r.id) + '"' + rowH(r.h || 10) + '><td class="k">' + r.cells[0] + '</td><td>' + r.cells[1] + '</td><td>' + (r.cells[2] || '') + '</td></tr>'; }).join('') + '</tbody></table>'; }
-  var PEOPLE_COND = '兩邊都按了兌現才算，同一人換很多次也只算一人；單機版的示範對象也算，才試得出來';
   // 規則表（一個角色一份）：出問題怎麼辦、家規、家規頁；打開條件的多一格對接條件（含對方要給的東西種類）。改了明天起（家規頁馬上）
   function rulesPage() {
     var r = me(), todayV = cver(r), ed = cpend(r) || todayV, ru = ed.rules, rows = [];
@@ -1050,9 +1083,9 @@ var SHEETS = (function () {
     // 對接條件：打開條件的角色才有這幾格；關著的不顯示，寫過的留著
     if (ed.cond) {
       ru.conditions.forEach(function (c, i) {
-        // 以前寫的「對接過幾次」：照舊單位算，不能改成別的次數；自己決定要不要換成人數
-        if (CORE.COND_FIELDS[c.field].old) { rows.push({ id: 'c' + i, cells: ['對接條件<small>舊制</small>', '<b>' + esc(CORE.condText(c)) + '</b><small>以前寫的，照舊：成交一次算一次。現在新寫的都用人數，同一個人換很多次也只算一人；要不要改由你決定</small>', st(todayV.rules.conditions[i], c) + ' ' + btn('condPeople', '改成人數', ' data-id="' + i + '"') + btn('delCond', '刪', ' data-id="' + i + '"', 'o')], h: 14 }); return; }
-        rows.push({ id: 'c' + i, cells: ['對接條件', condSel(i, c) + '<small>' + esc(CORE.condText(c)) + (c.field === 'people' ? '。' + PEOPLE_COND : '') + '</small>', st(todayV.rules.conditions[i], c) + ' ' + btn('delCond', '刪', ' data-id="' + i + '"', 'o')] });
+        // 以前寫的「跟幾個人換過」「對接過幾次」：照舊算，不能改成別的數字；留著還是刪掉自己決定
+        if (CORE.COND_FIELDS[c.field].old) { rows.push({ id: 'c' + i, cells: ['對接條件<small>舊制</small>', '<b>' + esc(CORE.condText(c)) + '</b><small>以前寫的，照舊算。這個數字現在只留給自己看，不能再寫成新的條件；這一條要留著還是刪掉，由你決定</small>', st(todayV.rules.conditions[i], c) + ' ' + btn('delCond', '刪', ' data-id="' + i + '"', 'o')], h: 14 }); return; }
+        rows.push({ id: 'c' + i, cells: ['對接條件', condSel(i, c) + '<small>' + esc(CORE.condText(c)) + '</small>', st(todayV.rules.conditions[i], c) + ' ' + btn('delCond', '刪', ' data-id="' + i + '"', 'o')] });
       });
       rows.push({ id: 'c-add', cells: ['加條件', condSel('new', { field: 'avail', op: '>=', value: 1 }).replace(/data-ed="cond(\w+)" data-id="new"/g, 'id="addCond$1"'), btn('addCond', '加一條', '', 'o')] });
     }
@@ -1141,7 +1174,7 @@ var SHEETS = (function () {
       { id: 'contact', cells: ['聯絡方式', inp(' data-ed="contact" aria-label="聯絡方式"', r.contact, '電話、LINE、Email，或不填') + '<small>只有預約成功的人看得到</small>'] },
       { id: 'gender', cells: ['性別', '<select data-ed="gender" aria-label="性別">' + opt('', '不填', r.gender || '') + Object.keys(CORE.GENDERS).map(function (k) { return opt(k, CORE.GENDERS[k], r.gender || ''); }).join('') + '</select><small>選填；只給別人看需要篩選用，卡片上不顯示</small>'] },
       { id: 'age', cells: ['年齡', ageSel(' data-ed="age" aria-label="年齡"', r.age) + '<small>選填，每 10 歲一格；只給篩選用，卡片上不顯示</small>'] },
-      { id: 'dock', cells: ['跟幾個人換過', peopleField(r.serial, true)] },
+      { id: 'dock', cells: ['跟幾個人換過', peopleField()] },
       { id: 'quit', cells: ['不玩了', btn('quit', '不玩了' + (bl.length ? '（' + bl.length + ' 筆會作廢）' : ''), ' data-id="' + r.serial + '"', 'o')] },
       { id: 'switch', cells: ['換人（測試用）', '<select data-ed="me" aria-label="我是誰">' + S().roles.map(function (x, i) { return opt(String(i), CORE.abbrev(x.serial) + ' ' + x.name, String(S().me)); }).join('') + '</select>'] },
       { id: 'reset', cells: ['全部還原', btn('resetAll', '全部還原成預設', '', 'o')] }];
@@ -1156,17 +1189,17 @@ var SHEETS = (function () {
     ['每天最多給幾樣', '一個人一天最多給出去幾樣東西，所有角色共用，預設 ' + CORE.DEFAULT_DAILY + ' 樣，大部分的人不用改（更多→每天最多給幾樣，寫整數、隔天生效）。成交給出去的、人情鏈被收下的都算，「空的」不算；給滿了那一天後面的就不成交。沒用完的不會留到明天。'],
     ['地區', '每個角色選一個預設地區：縣市從清單選，區自己打（最多 6 個字，可以不寫）。資源表每樣東西可以另外選地區，線上就能做的行為可以選「不限地區」。別人篩地區照東西的地區。改了隔天才算。'],
     ['能量模式', '想認真算能量的人才打開（更多→能量模式，或資源表上面），照角色、隔天起算，預設關。打開以後：名字後面寫括弧（能量源・工具），例如「東恆（自己・鑿刀）」「阿澄（瓦斯・鍋）」「阿春（太陽・曬穀場）」，能量源一定要寫、工具可以空，各最多 6 個字；每樣東西要寫用上＋拿過來幾大卡。關著就不寫括弧、不寫大卡，照樣能換。'],
-    ['條件', '想挑對象的人才打開（更多→條件），照角色、隔天起算，預設關。打開以後在規則表寫對接條件（「欄位、比較、數值」，例如對方可換的東西至少 1 份、只收物質）；送出、按好和那一微秒各判一次，兩邊打開條件的都要通。關著的角色誰都可以換，畫面上也不寫條件通不通。「對方和幾個不同的人完成交換」照那一刻以前兩邊都按了兌現的算，之後才按的不倒回去改。以前寫的「對接過幾次」標著舊制，照舊單位（成交一次算一次）算，要改成人數在規則表那一條按「改成人數」，明天起算。'],
+    ['條件', '想挑對象的人才打開（更多→條件），照角色、隔天起算，預設關。打開以後在規則表寫對接條件（「欄位、比較、數值」，例如對方可換的東西至少 1 份、只收物質）；送出、按好和那一微秒各判一次，兩邊打開條件的都要通。關著的角色誰都可以換，畫面上也不寫條件通不通。跟幾個人換過、對接過幾次只留給自己看，不能寫成新的條件；以前寫的標著舊制、照舊算，要留著或刪掉由你決定。'],
     ['頭像', '每個角色可以放一張，選填，可以不是本人（畫、寵物、作品都行）；縮小以後存。之後連線時只擋色情和暴力。'],
     ['家規頁', '設家規的人可以在更多→家規頁寫一頁給想通過的人看：標題、一段文字、圖片（最多 6 張）、分隔線、問答題、請對方寫一段話，最多 20 塊，四種底色。只能是這幾種積木，不能放程式、不能放外部連結。有問答題的全答對馬上通過，答錯明天才能再答；請對方寫一段話的、或沒有問答題的，你看完按通過。改了馬上生效；勾「要大家重新通過」，以前通過的人要再通過一次。'],
     ['看需要和交友簿', '資源圖的「看需要」大鈕，或公告欄那張紙打開就是。同一個目標的缺件是同一張卡，寫他想做什麼、還缺哪幾件、名字、地區、上次確認。名字一樣的寫「你的「白米」對得上」，名字接近的寫「可能對得上」，同類的寫「看看合不合」；用途合不合你自己看。卡片沒有頭像。往左滑（或按「翻頁」）看下一張，往右滑（或按「撕下來」）存進交友簿；不會通知他，也不配對。點卡片或按「跟他換」到他的資源表勾。可以篩地區、他需要的我有、性別、年齡（對方有填才篩得到）、能量源；找的框和大類的鈕跟列表共用。交友簿最多 100 張，可以丟掉。達秒不會叫你匯款、買點數或加外部群組。'],
 
     ['序號或密鑰框', '最上面的框輸入序號（例如 J2）或角色編號（J2-1）按「去」就到那個人的資源表；輸入打招呼密鑰就跟配對的人當場換一次（等對方 1 分鐘）。'],
     ['事件簿', '一天一張，一行一次見面：時間、跟誰、我給他、我收到、誰約的、結果、對方簽名、兌現。送出、還沒按好的寫「等他按好」（旁邊「改」「收回」）或「等你按好」（旁邊「好」「改」「不要」）；約好了寫「約好了」（旁邊「改」「取消」），淡黃、有倒數。在空白那一行的時間格寫時間就開了一個時段。下面一小張是以前收到、還沒兌現的（就是背包），每一筆旁邊可以寫「出問題」。點日期到日曆紙的那個月。'],
-    ['約了就是會到', '他按好就算約好、算會到，不用另外確認，也不用守在那一刻：時間到平台自動判。不去就在那一微秒以前在那一行按「取消」，兩邊都可以；開時段的人可以在更多→我開的時段取消整個時段，有人約了也可以。對方會在事件簿最上面看到「小李取消了 12/20 19:00」。取消不留紀錄。結果只有成交和沒成。'],
+    ['約了就是會到', '他按好就算約好、算會到，不用另外確認，也不用守在那一刻：時間到平台自動判。按好也等於把要給的那幾份答應出去了：份數不夠就按不下去，會寫已經答應誰；有多的先在資源表按「補」。不去就在那一微秒以前在那一行按「取消」，兩邊都可以，答應的份數跟著放出來；開時段的人可以在更多→我開的時段取消整個時段，有人約了也可以。對方會在事件簿最上面看到「小李取消了 12/20 19:00」。取消不留紀錄。結果只有成交和沒成。'],
     ['誰約的', '事件簿那一格印好「我／他」，圈先勾、先送出的那個人，改了也不變；只是紀錄，不決定照誰的規則，也不影響成不成交。接成一圈、打招呼密鑰、固定約，那一格空著。'],
     ['照哪一版規則', '沒有「接受」這個鈕。送出的框和按好的框上面，列著他那一版的出問題怎麼辦和家規；換成了，這一筆就照他按好那一刻那一版，他之後改了只管新的。「好」是答應這一份換什麼、什麼時間，不是答應規則。固定約、打招呼密鑰會一直帶下去：對方改了出問題怎麼辦或家規，事件簿最上面會提醒「小李改了出問題怎麼辦，明天起照新的」，旁邊「看」和「停掉」；不按也照樣換。'],
-    ['資源表', '一行一樣東西：東西、種類（行為／物質）、類別、怎樣算給到了（能量模式打開的下面一行「能量：用上＋拿過來」）、保留幾天、有幾份（小格子，被選走的劃掉）。第一行固定是「空的」。直接在格子裡打字就是改，明天起算；在空白那一行寫名字、再勾種類就是加；「…」裡可以下架。上面一塊「需要」寫這個角色需要什麼。最下面一格是「出問題怎麼辦」。不能寫錢和違法的東西。'],
+    ['資源表', '一行一樣東西：東西、種類（行為／物質）、類別、怎樣算給到了（能量模式打開的下面一行「能量：用上＋拿過來」）、保留幾天、有幾份（小格子，被選走的劃掉；已經答應、還沒到時間的寫「已答應 N 份」，點了看是誰）。按「補」多一格；換出去還沒確認收到的，會先問這一份是另外多的、還是哪一份回來了。第一行固定是「空的」。直接在格子裡打字就是改，明天起算；在空白那一行寫名字、再勾種類就是加；「…」裡可以下架。上面一塊「需要」寫這個角色需要什麼。最下面一格是「出問題怎麼辦」。不能寫錢和違法的東西。'],
     ['能量', '能量模式打開的角色，每樣東西都要寫能量：收的人用上它、加上把它拿過來，比坐著不動多花多少大卡（不是東西本身的熱量）。食物抓熱量的 1 成，走路每公里約 30，開車約 800；資源表那一行按「怎麼算」看整張表。怎麼算都可以，跟真實的差三成以內算合理；大卡只記錄，不影響換。兌現＝拿到、可以開始用。'],
     ['出問題怎麼辦、出問題', '規則表裡一定要有一段「出問題怎麼辦」：東西送不到、壞掉、遲到時怎麼處理（最多 200 字）。照給那樣東西的人寫的：你給的東西出問題照你的，他給的照他的。真的出了問題，收東西的人在背包那一筆按「出問題」寫一句話（最多 40 字），只有你們兩個看得到，可以改、清掉；不改成交的結果、不動貨。'],
     ['人情鏈', '換成以後，覺得換得滿意的一方可以無償送對方一樣東西：在事件簿那一行（或背包那一筆、成交結果）按「送他一樣」，選因為這一筆的哪一樣，再從自己的資源表挑一樣（「空的」不行）。對方在事件簿最上面看到提醒，按「收下」或「不用了」，沒有期限；收下那一刻才替他留貨、才算進你那天給的樣數，還沒收下以前可以「收回」。收下的人可以「回送一樣」，也可以就停；按「不用了」這條鏈就結束。只在這兩個人之間，一次一份、輪流；收下的東西進背包，標「人情」。人情另外記，不會讓「已和幾人完成交換」變多。'],
@@ -1179,7 +1212,7 @@ var SHEETS = (function () {
 
     ['新手教學', '扮演阿禾，跟阿明換一次：你拿到便當缺的雞蛋，他拿到飯糰缺的白米。橘框是下一步，旁邊可以「幫我按這步」「上一步」「重練」「離開」。練習有自己的資料和時鐘，不存檔、不算跟人換過；在更多裡隨時可以再練。']
   ];
-  function helpPage() { return page('help', '說明', back() + '每個字是什麼意思', '', '<div class="help">' + [['目標和組件','資源圖上寫一個想做的東西，再把要的一件一件寫上去：物質件（材料、補充）、能量件（讓人或工具能動的）、空間件（放東西或工作的地方），每一件寫給誰用、要幾份、自己有幾份。缺的可以勾「刊登」，公告欄上就找得到；整張組件圖要不要公開是另一個勾。'],['已有、已產生','成交只是約好的東西換到了：拿到手按「兌現」，用在哪個目標按「確認已有」，真的做出來按「確認已產生」。都是你自己按，別人不能替你確認。'],['每份多少、重新分份','選填。要記重量、容量或個數的東西，按那一行的「…」寫每份多少；換的時候還是照份數。用在目標的，做完記實際用了多少，沒用到的回到自己留著的，要不要再分、每份多大、開放幾份由你決定。'],['一步一步','一個目標就是一步，做出來的可以直接當下一個目標的組件。整體只算最前面的原料用到哪裡，中間做出來的不重複算；沒寫的只寫「去向未記錄」。自己拆幾步都不是交換，不會多出交換對象。'],['剩下的東西（自己的）','選填，沒寫就是「沒記」。寫了可以自己用、處理掉、用在新的目標、放進資源表，或刊登找人幫忙；刊登不等於有人拿走。跟別人約好的剩料在那一筆交換裡記，還沒做完先記累計，做完才結算。'],['跟幾個人完成交換',CORE.PEOPLE_NOTE+'同一筆兩邊都真的給了東西，而且每一份都由收的人按了兌現，才算完成；只有成交、只有一邊收到、少一份都還不算。接成一圈的，算你直接給過、收過的那兩位，這兩位在這一圈的東西也要都按了兌現。教學、自己的角色之間、只有一邊給、人情、剩料的處理不算。每一筆明細都留著，在事件簿和資源圖查得到。認的是帳號：擋不住一個人開好幾個帳號，也擋不住幾個人講好一起按。'],['照送出那一刻的寫法','送出時記下兩邊看到的品名、種類、份數、怎樣算給到了、地區、保留幾天，之後照記下來的換。改到談好的東西時會問你還能不能照原來的給：能，那幾份另外留著；要改成新的，對方再按一次好才算。'],['以前寫的訊息','種類只剩行為和物質。以前寫的「訊息」留著看，不能拿來換新的；改成一件做得到的行為就能換，例如「線上教吉他 1 小時」。'],['單機版','示範的人由程式操作。存檔只在這個瀏覽器裡，換手機以前到資源圖右上角的「存檔」匯出。']].concat(HELP).map(function (h) { return '<h3>' + esc(h[0]) + '</h3><p>' + esc(h[1]) + '</p>'; }).join('') + '</div>', '', true); }
+  function helpPage() { return page('help', '說明', back() + '每個字是什麼意思', '', '<div class="help">' + [['目標和組件','資源圖上寫一個想做的東西，再把要的一件一件寫上去：物質件（材料、補充）、能量件（讓人或工具能動的）、空間件（放東西或工作的地方），每一件寫給誰用、要幾份、自己有幾份。缺的可以勾「刊登」，公告欄上就找得到；整張組件圖要不要公開是另一個勾。'],['已有、已產生','成交只是約好的東西換到了：拿到手按「兌現」，用在哪個目標按「確認已有」，真的做出來按「確認已產生」。都是你自己按，別人不能替你確認。'],['每份多少、重新分份','選填。要記重量、容量或個數的東西，按那一行的「…」寫每份多少；換的時候還是照份數。用在目標的，做完記實際用了多少，沒用到的回到自己留著的，要不要再分、每份多大、開放幾份由你決定。'],['一步一步','一個目標就是一步，做出來的可以直接當下一個目標的組件。整體只算最前面的原料用到哪裡，中間做出來的不重複算；沒寫的只寫「去向未記錄」。自己拆幾步都不是交換，不會多出交換對象。'],['剩下的東西（自己的）','選填，沒寫就是「沒記」。寫了可以自己用、處理掉、用在新的目標、放進資源表，或刊登找人幫忙；刊登不等於有人拿走。跟別人約好的剩料在那一筆交換裡記，還沒做完先記累計，做完才結算。'],['跟幾個人完成交換',CORE.PEOPLE_NOTE+'同一筆兩邊都真的給了東西，而且每一份都由收的人按了兌現，才算完成；只有成交、只有一邊收到、少一份都還不算。接成一圈的，算你直接給過、收過的那兩位，這兩位在這一圈的東西也要都按了兌現。教學、自己的角色之間、只有一邊給、人情、剩料的處理不算。別人看你的資源表看不到，誰排前面也不看它。每一筆明細都留著，在事件簿和資源圖查得到。認的是帳號：擋不住一個人開好幾個帳號，也擋不住幾個人講好一起按。'],['照送出那一刻的寫法','送出時記下兩邊看到的品名、種類、份數、怎樣算給到了、地區、保留幾天，之後照記下來的換。改到談好的東西時會問你還能不能照原來的給：能，那幾份另外留著；要改成新的，對方再按一次好才算。'],['以前寫的訊息','種類只剩行為和物質。以前寫的「訊息」留著看，不能拿來換新的；改成一件做得到的行為就能換，例如「線上教吉他 1 小時」。'],['單機版','示範的人由程式操作。存檔只在這個瀏覽器裡，換手機以前到資源圖右上角的「存檔」匯出。']].concat(HELP).map(function (h) { return '<h3>' + esc(h[0]) + '</h3><p>' + esc(h[1]) + '</p>'; }).join('') + '</div>', '', true); }
   // 他的規則（這個角色的）：出問題怎麼辦、家規、家規頁；他打開條件的再列條件（我通不通）。換成了就照按好那一刻那一版
   function orulesPage() {
     var r = view(), m = me(), t = now(), c = vchar(), v = cver(r, c), ru = v.rules, rows = [], p = c ? CORE.pending(c, t) : null;
@@ -1480,7 +1513,7 @@ var SHEETS = (function () {
     offerBack: function (b) { run(function () { CORE.withdrawOffer(S(), me().serial, b.dataset.id); }, '收回了'); },
     offerNo: function (b) { var id = b.dataset.id; pop('不要這一份', '他事件簿最上面會看到一句「' + me().name + '不要…那一份」；不留紀錄、不算沒成。', [{ label: '先不要動', pri: true }, { label: '不要', warn: true, fn: function () { run(function () { CORE.declineOffer(S(), me().serial, id, now()); }, '不要了'); } }]); },
     noteBack: function (b) { run(function () { return CORE.takeBack(S(), me().serial, b.dataset.id); }, '加回去了'); },
-    holdBack: function (b) { holdDo('back', b.dataset.id); }, holdGone: function (b) { holdDo('gone', b.dataset.id); }, askAll: askPop, bagAll: bagPop, goods: function (b) { goodsPop(b.dataset.id); },
+    holdBack: function (b) { holdDo('back', b.dataset.id); }, holdGone: function (b) { holdDo('gone', b.dataset.id); }, holdIn: function (b) { holdDo('in', b.dataset.id); }, askAll: askPop, bagAll: bagPop, goods: function (b) { goodsPop(b.dataset.id); },
     // 改了談好的東西：能照原來的給（那幾份另外留著）／改成新的（等對方按好）；對方改成新的：好／不要
     dealKeep: function (b) { var d = b.dataset; run(function () { return CORE.decideDeal(S(), d.me, d.kind, d.id, d.other, true, now()); }, '照原來的給，那幾份另外留著了'); },
     dealNew: function (b) { var d = b.dataset; run(function () { return CORE.decideDeal(S(), d.me, d.kind, d.id, d.other, false, now()); }, '改成新的，等他按好；他沒按好那一筆就不成交'); },
@@ -1540,21 +1573,17 @@ var SHEETS = (function () {
     // 取消這個時段：有人約了也能取消，約了的人在事件簿最上面看到「小李取消了 12/20 19:00」；先問一次
     delSlot: function (b) { var x = CORE.slotOf(S(), b.dataset.id); if (!x) return; var who = x.slot.bookings.map(function (k) { return nameOf(CORE.partyOf(k)); }), go = function () { run(function () { CORE.deleteSlot(S(), me().serial, b.dataset.id, now()); }, who.length ? '取消了，約了的人會在事件簿最上面看到' : '取消了這個時段'); }; if (!who.length) { go(); return; } pop(x.slot.standing ? '取消這一天' : '取消這個時段', '已經有人約了：' + who.join('、') + '。取消以後他們會在事件簿最上面看到「' + me().name + '取消了 ' + CORE.shortTime(x.slot.atUs) + '」；取消不留紀錄。' + (x.slot.standing ? '固定約照舊，明天照常。' : ''), [{ label: '不取消', pri: true }, { label: '取消', warn: true, fn: go }]); },
     stopDaily: function (b) { pop('停固定約', '停了以後不再每天自動約；已經成交的紀錄留著。', [{ label: '停', fn: function () { run(function () { CORE.stopStanding(S(), me().serial, b.dataset.id); }, '固定約停了'); } }, { label: '不要', pri: true }]); },
-    redeem: function (b) { var h = S().holds.find(function (x) { return x.id === b.dataset.id; }); if (!h) return; var late = CORE.holdStatus(h, now()) === 'expired', back = late && h.over && h.over.st === 'back'; pop('兌現', '跟 ' + nameOf(h.issuer) + ' 換到「' + h.name + '」了嗎？按了對方就會在兌現那格簽名。' + (back ? '他已經把那一份加回可換了：先記下你說的，等他核對完才算。' : late ? '保留的期限過了也照樣可以按。' : ''), [{ label: '還沒' }, { label: '換到了', pri: true, fn: function () { var r = run(function () { return CORE.redeem(S(), me().serial, b.dataset.id, now()); }, '換到了'), a = r.ok && r.value && r.value.ask; if (r.ok && r.value && r.value.claim) msg(r.value.no ? '記下了：你說收到了。' + nameOf(h.issuer) + '核對過說還在他那裡，兩邊說的都留著，不算兌現' : '記下了：你說收到了。等' + nameOf(h.issuer) + '核對，核對完以前不算兌現'); if (a) setTimeout(function () { pop('這條需要做到了嗎？', '你的需要「' + a.need + '」，你拿到的是「' + a.got + '」。', [{ label: '還沒' }, { label: '做到了', pri: true, fn: function () { run(function () { return CORE.needMet(S(), me().serial, a.id, now()); }, '需要收起來了'); } }]); }, 0); } }]); },
+    redeem: function (b) { var h = S().holds.find(function (x) { return x.id === b.dataset.id; }); if (!h) return; var late = CORE.holdStatus(h, now()) === 'expired', ret = late && h.over && h.over.ret, back = late && !ret && h.over && h.over.st === 'back'; pop('兌現', '跟 ' + nameOf(h.issuer) + ' 換到「' + h.name + '」了嗎？按了對方就會在兌現那格簽名。' + (back ? '他已經把那一份加回可換了：先記下你說的，等他核對完才算。' : ret ? '他說你已經還回去了；收到過的話照樣可以按。' : late ? '保留的期限過了也照樣可以按。' : ''), [{ label: '還沒' }, { label: '換到了', pri: true, fn: function () { var r = run(function () { return CORE.redeem(S(), me().serial, b.dataset.id, now()); }, '換到了'), a = r.ok && r.value && r.value.ask; if (r.ok && r.value && r.value.claim) msg(r.value.no ? '記下了：你說收到了。' + nameOf(h.issuer) + '核對過說還在他那裡，兩邊說的都留著，不算兌現' : '記下了：你說收到了。等' + nameOf(h.issuer) + '核對，核對完以前不算兌現'); if (a) setTimeout(function () { pop('這條需要做到了嗎？', '你的需要「' + a.need + '」，你拿到的是「' + a.got + '」。', [{ label: '還沒' }, { label: '做到了', pri: true, fn: function () { run(function () { return CORE.needMet(S(), me().serial, a.id, now()); }, '需要收起來了'); } }]); }, 0); } }]); },
     quit: function (b) { var bl = CORE.quitBlockers(S(), b.dataset.id, now()); pop('不玩了', '刪掉 ' + me().name + '。' + (bl.length ? '還有 ' + bl.length + ' 筆你的東西沒被換走，會作廢；單機版持有人都在本機，視為同意。' : '沒有人收著你的東西。'), [{ label: '確定不玩了', fn: function () { run(function () { APP.quit(b.dataset.id); }, '角色刪掉了'); } }, { label: '不要', pri: true }]); },
     problem: function (b) { problemPop(b.dataset.id); },
     addCond: function () { run(function () { var f = val('addCondField'), F = CORE.COND_FIELDS[f]; var c = F.kinds ? { field: f, op: '=', value: val('addCondValue') || 'same' } : { field: f, op: val('addCondOp'), value: Math.floor(+val('addCondValue')) || 0 }; CORE.addCond(S(), myChar().id, c, now()); }, '加了，明天起'); },
-    condPeople: function (b) {
-      var i = +b.dataset.id, c = (cpend(me()) || cver(me())).rules.conditions[i]; if (!c) return;
-      pop('改成人數', { html: '<div class="small">現在寫的是「' + esc(CORE.condText(c)) + '」。次數不能直接當成人數：跟同一個人換 10 次，只算 1 人。所以要幾個人由你重新寫。</div><p>對方和幾個不同的人完成交換<br><select id="cpOp" aria-label="比較">' + Object.keys(CORE.OPS).map(function (o) { return opt(o, CORE.OPS[o], c.op); }).join('') + '</select> <input type="number" class="kc" id="cpN" style="width:6em" min="0" step="1" inputmode="numeric" placeholder="幾人" aria-label="幾個人"> 人</p><div class="small muted">明天起照人數算，今天還是照舊制。' + PEOPLE_COND + '。</div><div class="small warn" id="cpErr" hidden></div>' },
-        [{ label: '不改了' }, { label: '改成人數', pri: true, keep: true, fn: function () { var v = val('cpN').trim(), r = v === '' ? { ok: false, msg: '寫要幾個人' } : run(function () { CORE.condToPeople(S(), myChar().id, i, val('cpOp'), +v, now()); }, '改了，明天起照人數算'); if (r.ok) { KIT.close(); return; } var e = $('cpErr'); if (e) { e.hidden = false; e.textContent = r.msg; } } }]);
-    },
     delCond: function (b) { run(function () { tmr().rules.conditions.splice(+b.dataset.id, 1); }, '刪了，明天起'); },
     // 種類一定要勾一個：點已經勾著的那一個不會變成沒勾
     kind: function (b) { var x = CORE.resourceOf(cpend(me()) || cver(me()), b.dataset.id) || CORE.resourceOf(cver(me()), b.dataset.id); if (x && x.kind === b.dataset.k) { msg('種類一定要勾一個；要換就點另一個'); return; } var r = run(function (keep) { CORE.setResource(S(), myChar().id, b.dataset.id, { kind: b.dataset.k }, now(), keep); }, '改了，明天起算'); if (!r.ok && /要寫能量/.test(r.msg)) msg(r.msg + '：先在「能量」寫用上、拿過來幾大卡'); },
     // 加一樣：在空白那一行寫名字、再勾種類就加上去（能量模式打開的還要寫能量）；先放 1 份
     addRes: function (b) { var name = val('resNewName').trim(); if (!name) { msg('先在「東西」那一格寫名字，再勾種類'); var el = $('resNewName'); if (el) el.focus(); return; } var em = !!(cpend(me()) || cver(me())).emode; var r = run(function () { var f = { name: name, kind: b.dataset.k }; if (em) { f.eUse = val('resNewUse'); f.eBring = val('resNewBring'); } var c = CORE.addResource(S(), myChar().id, f, now()); CORE.restock(S(), myChar().id, c.id, 1); UI.newRes = ''; UI.focus = me().serial + ':' + c.id; }, '加了一樣（明天起算，先放 1 份）：再寫怎樣算給到了'); if (!r.ok && /要寫能量/.test(r.msg)) msg(r.msg + '：先在空白那一行寫用上、拿過來幾大卡，再勾種類'); },
-    stock: function (b) { var x = CORE.resourceOf(cpend(me()) || cver(me()), b.dataset.id), up = +b.dataset.n > 0; run(function () { CORE.restock(S(), myChar().id, b.dataset.id, +b.dataset.n); }, x && x.per != null ? (up ? '多了 1 份新的（' : '少了 1 份（') + CORE.fmtQty(x.per, x.unit) + '）。只是想留著自己用或改大小，按「重新分份」' : up ? '多一格' : '少一格'); },
+    stock: function (b) { var x = CORE.resourceOf(cpend(me()) || cver(me()), b.dataset.id), n = +b.dataset.n; if (!x) return; var asks = n > 0 ? CORE.plusAsks(S(), myChar().id, x.id, now()) : []; if (asks.length) plusPop(x, asks); else bump(x, n); },
+    agreed: function (b) { agreedPop(b.dataset.id); },
     per: function (b) { ATLAS.perPop(b.dataset.id); },
     resMore: function (b) { var x = CORE.resourceOf(cpend(me()) || cver(me()), b.dataset.id); if (!x) return; pop('「' + x.name + '」', (x.kind === 'act' ? '' : x.per == null ? '每份多少：要記重量、容量或個數才寫，平常不用。\n' : '') + '下架：明天起資源表上沒有這一樣；已經替人留著的照舊。', (x.kind === 'act' ? [] : [{ label: x.per == null ? '寫每份多少' : '重新分份', fn: function () { ATLAS.perPop(x.id); } }]).concat([{ label: '下架', fn: function () { run(function (keep) { CORE.removeResource(S(), myChar().id, b.dataset.id, now(), keep); }, '明天起下架'); } }, { label: '不要', pri: true }])); },
     fullDef: function (b) { var r = roleOf(b.dataset.id), x = r ? (CORE.resourceOf(r === me() ? (cpend(r) || cver(r)) : cver(r), b.dataset.res)) : null; if (x) pop(x.name, '怎樣算給到了：' + (x.def || '（沒寫）') + '\n' + (CORE.isEmptyItem(x) ? '不用交' : '能量：' + CORE.deliverText(x) + (CORE.energyDetail(x) ? '（' + CORE.energyDetail(x) + '）' : '')) + (x.deliver ? '\n舊的交：' + x.deliver : '')); },

@@ -188,7 +188,7 @@ function editor(g,initial='',part='',seed=null,previous=null,parent=null){
    showQty(sources[idx]);
    if(q('Source'))q('Source').onchange=()=>{
      const x=sources[q('Source').value];row.info.rid=x?.rid;row.info.source=x?.source;row.info.item=x?.item;row.info.step=x?.step;q('Qty').value='';showQty(x);
-     if(x){q('Name').value=x.name;if(!(+q('Own').value))q('Own').value=Math.min(+q('Need').value||1,x.step?0:x.source?1:C.stockOf(c,x.rid).avail+(p.rid===x.rid&&p.took||0)||(x.rest?1:0));if(x.rest&&!C.stockOf(c,x.rid).avail)q('Qty').value=C.baseIn(x.rest,x.unit)}update();   // 先填資源表上真的還有的份數，不照要的份數填
+     if(x){q('Name').value=x.name;if(!(+q('Own').value))q('Own').value=Math.min(+q('Need').value||1,x.step?0:x.source?1:C.freeOf(S(),c.id,x.rid,A.now())+(p.rid===x.rid&&p.took||0)||(x.rest?1:0));if(x.rest&&!C.freeOf(S(),c.id,x.rid,A.now()))q('Qty').value=C.baseIn(x.rest,x.unit)}update();   // 先填資源表上真的還能用的份數（答應給人的不算），不照要的份數填
    };
    q('Name').oninput=()=>{row.info.rid=null;row.info.source=null;row.info.item=null;row.info.step=null;showQty(null);if(q('Source'))q('Source').value='';update()};
    ['Need','Own'].forEach(k=>q(k).oninput=update);q('Post').onchange=update;q('Kind').onchange=update;q('Name').addEventListener('input',update);
@@ -254,7 +254,7 @@ function poolLines(q){
  const f=b=>C.fmtBase(b,q.unit),out=q.rows.filter(r=>r.avail&&r.base!=null).map(r=>[r.avail+' 份開放中','每份 '+C.fmtQty(r.per,r.unit)+(r.promised?'，其中 '+r.promised+' 份答應給人了，不能動':'')+(r.today?'':'，明天起可以換')]);
  if(q.loose)out.push([f(q.loose)+' 自己留著','沒有開放給人換']);
  q.uses.filter(x=>!x.done).forEach(x=>out.push([f(x.lot.plan-(x.lot.use||0))+' 保留給'+quote(x.name),x.lot.use?'已經用了 '+f(x.lot.use):'還沒用']));
- if(q.way)out.push([f(q.way)+' 已約定或待交付','不能再拿來分']);if(q.unknown)out.push([f(q.unknown)+' 用在做好的目標','實際用了多少沒記']);return out;
+ if(q.way-q.stop)out.push([f(q.way-q.stop)+' 已約定或待交付','不能再拿來分']);if(q.stop)out.push([f(q.stop)+' 先停住','他說收到了，可是你加回可換了：到事件簿核對完才能動']);if(q.unknown)out.push([f(q.unknown)+' 用在做好的目標','實際用了多少沒記']);return out;
 }
 const poolText=rid=>{const q=C.poolOf(S(),roleId,rid,T());return `<ul class="a-from">${poolLines(q).map(x=>fact(x[0],x[1])).join('')}</ul>`};
 // 每份多少：第一次寫；寫過以後是重新分份（只動自己還能決定的量，答應、保留、用掉的不動）
@@ -961,7 +961,7 @@ function act(a,b){
  case 'history':dialog(n.name+'・'+n.logs.length+' 筆',note(metTitle(n)+'。點一筆看那天的事件簿。')+records(n,true));break;
  case 'day':SHEETS.ui.page=0;go('log');SHEETS.ui.day=C.dayNum(+id);SHEETS.render();break;
  case 'storage':storage();break;
- case 'info':dialog('人數怎麼算？',note(C.PEOPLE_NOTE)+note('同一筆兩邊都真的給了東西，而且每一份都由收的人按了兌現，才算跟這個人完成交換。只有成交、只有一邊收到、少一份，都還不算。')+note('接成一圈的，算你直接給過和收過的那兩位；這兩位在這一圈的東西也要都按了兌現。')+note('教學、「空的」、自己的角色之間、只有一邊給、人情送的、剩料的處理都不算。示範對象是單機版的虛擬人物，另外寫。以前的紀錄看不出收到了沒的，不算。')+note('每一樣東西跟幾個人換過，只有自己看得到。認的是帳號，擋不住一個人開好幾個帳號，也擋不住幾個人講好一起按。'));break;
+ case 'info':dialog('人數怎麼算？',note(C.PEOPLE_NOTE)+note('同一筆兩邊都真的給了東西，而且每一份都由收的人按了兌現，才算跟這個人完成交換。只有成交、只有一邊收到、少一份，都還不算。')+note('接成一圈的，算你直接給過和收過的那兩位；這兩位在這一圈的東西也要都按了兌現。')+note('教學、「空的」、自己的角色之間、只有一邊給、人情送的、剩料的處理都不算。示範對象是單機版的虛擬人物，另外寫。以前的紀錄看不出收到了沒的，不算。')+note('這個人數、每一樣東西跟幾個人換過，別人都看不到；誰排前面、新寫的條件也不看它。認的是帳號，擋不住一個人開好幾個帳號，也擋不住幾個人講好一起按。'));break;
  case 'help':dialog('怎麼看這張圖',note('先寫一個想做的東西，再把要的一件一件寫上去：已有的、還缺的，每一件給誰用。')+note('作用有三種：物質件（給人或物用的材料、補充）、能量件（讓人或工具能動的）、空間件（放東西或讓人工作的地方）。例如米是便當的物質件，瓦斯是爐具的能量件，廚房是廚師的空間件。')+note('缺件用「缺件」兩個字加紅色虛線。點一件就能找人換。小標記是用它的人或工具，不算一件。')+note('拿到了，去兌現。用在哪裡，確認已有。真的做出來，確認已產生。')+`<div class="a-suite">${btn('practice','新手教學','check','line')}${btn('sheet','每個字是什麼意思','log','line','help')}</div>`);break;
  }
 }

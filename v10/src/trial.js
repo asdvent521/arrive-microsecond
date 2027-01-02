@@ -20,12 +20,69 @@
   var when = function (us) { return C.fmtUs(us).slice(11, 16); };
 
   /* ---------- 情境 ---------- */
-  // who＝第幾個人、go＝看哪裡、see＝該看到什麼；tip＝另外可以試的、note＝要先知道的
+  // who＝第幾個人、go＝看哪裡（of＝看第幾個人的那一張）、see＝該看到什麼；tip＝另外可以試的、note＝要先知道的
   var CASES = [
+    { id: 'two', name: '兩份都忘了按', sub: '乙的 2 份木板給了甲、丙，兩個人都忘了按收到；過了期限，乙兩份都加回可換', make: function (now) {
+      var s = world([['甲', [thing('tea', '熱茶', 9)]], ['乙', [thing('board', '木板', 2, { keepDays: 2 })]], ['丙', [thing('bun', '麵包', 9)]], ['丁', [thing('cake', '蛋糕', 9)]]], now), t = now - 4 * DAY, d = [swap(s, P1, P2, ['board'], ['tea'], t), swap(s, P3, P2, ['board'], ['bun'], t + HOUR)];
+      d.forEach(function (x) { got(s, x, t + 2 * HOUR, '木板'); }); walk(s, t + 3 * HOUR, now); C.expire(s, now); s.holds.filter(function (h) { return h.name === '木板'; }).forEach(function (h, i) { C.addBack(s, P2, h.id, now - 30 * MIN + i * MIN); }); return { s: s, at: t };
+    }, steps: function () { return [
+      { who: 1, go: 'res', see: '木板可換 2 份：乙都加回去了，還沒有人說收到。' },
+      { who: 0, go: 'log', see: '背包裡的木板按「兌現」，再按「換到了」。' },
+      { who: 2, go: 'log', see: '丙也一樣，把木板按「兌現」「換到了」。' },
+      { who: 1, go: 'res', see: '可換 0 份，2 份都先停住（劃掉的格子）。' },
+      { who: 3, go: 'res', of: 1, see: '丁來看乙的木板：可換 0 份，換不到。' },
+      { who: 1, go: 'log', see: '最上面兩件請你核對的，都按「去核對」「是我加錯了」。' },
+      { who: 1, go: 'res', see: '可換 0、停住 0：兩份都算交出去了。把網頁關掉再打開，還是一樣。' }]; },
+      tip: '按「重做」，換成丙先按、甲後按，或先核對丙那一筆：數字都一樣。' },
+
+    { id: 'supply', name: '補料的上限', sub: '約好木屑至少給 5、最多接手 10 公斤；乙只產生 2，已經補了 1，還差 2', make: function (now) {
+      var s = world([['甲', [thing('bento', '便當', 9)]], ['乙', [act('cut', '加工木材', 9)]]], now), at = now - 2 * DAY, o = C.sendOffer(s, P1, { to: P2, get: ['cut'], give: ['bento'], at: at, left: { need: [P1] } }, at - 20 * MIN);
+      C.leftOffer(s, P2, o.id, Object.assign({}, o.left, { items: [{ name: '木屑', unit: '公斤', min: 5, max: 10 }] }), at - 15 * MIN); C.acceptOffer(s, o.to, o.id, at - 10 * MIN); C.judge(s, at + 1); var d = s.dockings[0];
+      got(s, d, at + HOUR); C.leftActual(s, P2, d.id, 'b1', 0, 2, null, at + 2 * HOUR); C.leftSupply(s, P2, d.id, 'b1', 0, 1, null, at + 3 * HOUR); return { s: s, at: at };
+    }, steps: function (m) { return [
+      { who: 1, go: 'log', day: m.at, see: '打開「剩下的」，點「按錯了要改」，把「補的一共」改成 100：會擋下來，寫最多 3 公斤，數字不變。再改成 3：可以。' },
+      { who: 0, go: 'log', day: m.at, see: '打開同一筆，按收到 5，去向記自己用 5：寫都處理完了。' },
+      { who: 1, go: 'log', day: m.at, see: '乙發現算錯，把一共產生從 2 改成 9：改得動，補過 3 的紀錄還在。甲一共負責 9，還有 4 待交接；多補的 3 公斤等乙說在哪裡，不再寫都處理完了。' }]; },
+      tip: '最後那一步以後，乙把補多的 3 公斤記成「自己用」，甲再收 4、記 4，才會寫都處理完了。' },
+
+    { id: 'renew', name: '後來補的新貨、改過的份量', sub: '乙把加回去的木板減掉、補了 1 份新的；鐵板加回去以後，每份從 500 改成 1000 公克', make: function (now) {
+      var s = world([['甲', [thing('tea', '熱茶', 9)]], ['乙', [thing('board', '木板', 1, { keepDays: 2 }), thing('plate', '鐵板', 1, { keepDays: 2, per: 500, unit: '公克' })]]], now), t = now - 6 * DAY, R = P2 + '-1', d = [swap(s, P1, P2, ['board'], ['tea'], t), swap(s, P1, P2, ['plate'], ['tea'], t + HOUR)], back = now - 2 * DAY;
+      got(s, d[0], t + 2 * HOUR, '木板'); got(s, d[1], t + 2 * HOUR, '鐵板'); walk(s, t + 3 * HOUR, back); C.expire(s, back); s.holds.filter(function (h) { return h.name === '木板' || h.name === '鐵板'; }).forEach(function (h, i) { C.addBack(s, P2, h.id, back + i * MIN); });
+      C.restock(s, P2, 'board', -1, back + 10 * MIN); C.restock(s, P2, 'board', 1, back + HOUR); C.setResource(s, R, 'plate', { per: 1000, unit: '公克' }, back + 2 * HOUR); walk(s, back + 3 * HOUR, now); return { s: s };
+    }, steps: function () { return [
+      { who: 1, go: 'res', see: '木板可換 1 份（後來補的新貨）；鐵板可換 1 份，每份 1000 公克。' },
+      { who: 0, go: 'log', see: '背包裡的木板、鐵板都按「兌現」「換到了」。' },
+      { who: 1, go: 'res', see: '木板還是可換 1 份，新貨沒有停住。鐵板那 1 份先停住；按「⋯」「重新分份」，庫存還是 1000 公克，沒有變成 500。' },
+      { who: 1, go: 'log', see: '最上面兩件都按「去核對」：木板寫加回去的那一份是你自己減掉的。兩件都按「是我加錯了」。' },
+      { who: 1, go: 'res', see: '木板可換 1 份還在；鐵板 0 份，那一份算交出去了。' }]; },
+      tip: '鐵板還停住的時候按「⋯」「下架」，會請你先核對完；木板和別樣照樣改得了。' },
+
+    { id: 'promise', name: '同一把電鑽答應兩個人', sub: '乙只有 1 把電鑽；小林約明天 10:00，阿華約明天 9:00，兩個人都在等乙按「好」', make: function (now) {
+      var s = world([['小林', [thing('tea', '熱茶', 9)]], ['乙', [thing('drill', '電鑽', 1, { keepDays: 2 })]], ['阿華', [thing('bun', '麵包', 9)]]], now), day = C.dayStartUs(C.dayNum(now) + 1);
+      C.sendOffer(s, P1, { to: P2, get: ['drill'], give: ['tea'], at: day + 10 * HOUR }, now - 2 * HOUR); C.sendOffer(s, P3, { to: P2, get: ['drill'], give: ['bun'], at: day + 9 * HOUR }, now - HOUR); return { s: s, at: day };
+    }, steps: function (m) { return [
+      { who: 1, go: 'log', day: m.at, see: '明天的事件簿：小林 10:00 那一筆按「好」。' },
+      { who: 1, go: 'log', day: m.at, see: '再按阿華 9:00 那一筆的「好」：按不下去，寫已經答應小林 1 份。' },
+      { who: 1, go: 'res', see: '電鑽寫「已答應 1 份」，可換還是 1：說好了，還沒有交出去。點「已答應」看得到答應誰、什麼時候。' },
+      { who: 1, go: 'res', see: '真的還有第二把才按「補」；再回到上面第 2 步，阿華那一筆就按得下去。' }]; },
+      tip: '按「重做」，先答應小林，再按小林那一筆的「取消」：電鑽放出來，阿華那一筆就按得下去。有兩把、都答應了以後按「減」：會寫誰那一筆會換不到，是後來才答應的那一筆，不是約得比較晚的。' },
+
+    { id: 'lent', name: '電鑽還回來了', sub: '電鑽換給小林，期限過了他還沒按收到，乙前天自己先按過「補」；梯子換給阿華，還在等他按收到', make: function (now) {
+      var s = world([['小林', [thing('tea', '熱茶', 9)]], ['乙', [thing('drill', '電鑽', 1, { keepDays: 2 }), thing('step', '梯子', 1, { keepDays: 9 })]], ['阿華', [thing('bun', '麵包', 9)]]], now), t = now - 3 * DAY - HOUR, d = swap(s, P1, P2, ['drill'], ['tea'], t);
+      got(s, d, t + 30 * MIN, '電鑽'); C.restock(s, P2, 'drill', 1, t + DAY); d = swap(s, P3, P2, ['step'], ['bun'], now - DAY); got(s, d, now - DAY + HOUR, '梯子'); walk(s, now - DAY + 2 * HOUR, now); C.expire(s, now); return { s: s };
+    }, steps: function () { return [
+      { who: 1, go: 'res', see: '電鑽可換 1 份（乙自己補的那一份），另外替小林留著 1 格；梯子可換 0，替阿華留著 1 格。' },
+      { who: 1, go: 'log', see: '最上面問「電鑽」這一份還在你手上嗎：補的就是還回來的這一把，按「已經加過了」。' },
+      { who: 1, go: 'res', see: '電鑽還是可換 1 份，沒有變成 2；替小林留的那一格放掉了。' },
+      { who: 1, go: 'res', see: '阿華用完梯子還回來了：按梯子的「補」，先問是另外多的還是哪一份回來了，按「他還回來了」。梯子可換 1 份，那一筆接得回去。' },
+      { who: 2, go: 'log', see: '阿華後來才按「兌現」「換到了」：算他收到過，梯子還是可換 1 份，沒有停住也沒有多。' }]; },
+      tip: '按「重做」，梯子那一題改按「另外多的」：可換 1、留著 1；真的是同一把的話，期限過了問你時再按「已經加過了」。' },
+
     { id: 'hold', name: '保留到期', sub: '最後一塊木板交給甲了，甲忘了按收到；丙有固定約', make: function (now) {
-      var s = world([['甲', [thing('tea', '熱茶', 9)]], ['乙', [thing('board', '木板', 2, { keepDays: 2 })]], ['丙', [thing('bun', '麵包', 9)]]], now), t = now - 4 * DAY - HOUR, d = swap(s, P3, P2, ['board'], ['bun'], t - DAY);
-      got(s, d, t - DAY + HOUR); C.wantDaily(s, P3, d.id, true, t - DAY + 2 * HOUR); C.wantDaily(s, P2, d.id, true, t - DAY + 3 * HOUR);
-      d = swap(s, P1, P2, ['board'], ['tea'], t - HOUR); got(s, d, t - 30 * MIN, '木板'); walk(s, t - 20 * MIN, now); C.runStandings(s, now); C.judge(s, now); return { s: s, last: now - HOUR };
+      var s = world([['甲', [thing('tea', '熱茶', 9)]], ['乙', [thing('board', '木板', 2, { keepDays: 2 })]], ['丙', [thing('bun', '麵包', 9)]]], now), t = now - 4 * DAY - HOUR, d = swap(s, P3, P2, ['board'], ['bun'], t - DAY), o;
+      // 乙先答應甲隔天那一塊，才跟丙約每天都換：剩一塊的時候，先答應的拿到
+      got(s, d, t - DAY + HOUR); o = C.sendOffer(s, P1, { to: P2, get: ['board'], give: ['tea'], at: t - HOUR }, t - DAY + 70 * MIN); C.acceptOffer(s, P2, o.id, t - DAY + 80 * MIN); C.wantDaily(s, P3, d.id, true, t - DAY + 2 * HOUR); C.wantDaily(s, P2, d.id, true, t - DAY + 3 * HOUR);
+      C.judge(s, t - HOUR + 1); d = s.dockings[s.dockings.length - 1]; if (!d.traded) throw Error('這個情境沒做成：' + d.reason); got(s, d, t - 30 * MIN, '木板'); walk(s, t - 20 * MIN, now); C.runStandings(s, now); C.judge(s, now); return { s: s, last: now - HOUR };
     }, steps: function (m) { return [
       { who: 1, go: 'log', day: m.last, see: '最上面問「木板」這一份還在你手上嗎。丙每天的固定約寫沒成，沒有自己拿走這一塊（按「前一天」看，天天都沒成）。' },
       { who: 0, go: 'log', see: '背包裡的木板寫期限過了，還是可以按「兌現」。按了就算收到，乙的木板不會多出來。' },
@@ -55,12 +112,13 @@
       var s = world([['甲', [thing('meal', '早餐', 30), thing('desk', '書桌', 1), thing('chair', '椅子', 1)]], ['乙', [act('carry', '搬一趟貨', 30)]], ['丙', [thing('motor', '馬達', 1), thing('shaft', '轉軸', 1)]]], now), i, d;
       for (i = 14; i > 2; i--) got(s, swap(s, P2, P1, ['meal'], ['carry'], now - i * DAY), now - i * DAY + HOUR);
       d = swap(s, P1, P3, ['motor', 'shaft'], ['desk', 'chair'], now - DAY); got(s, d, now - DAY + HOUR, '馬達');
-      var v = C.version(C.firstChar(C.roleOf(s, P1)), now); v.cond = true; v.rules.conditions = [{ field: 'dockCount', op: '>=', value: 10 }]; return { s: s };   // 舊單位的條件，新的畫面已經寫不出來，只能照舊存檔的樣子放進去
+      var v = C.version(C.firstChar(C.roleOf(s, P1)), now); v.cond = true; v.rules.conditions = [{ field: 'dockCount', op: '>=', value: 10 }]; return { s: s };   // 以前寫的條件，現在的畫面寫不出來，只能照舊存檔的樣子放進去
     }, steps: function () { return [
       { who: 0, go: 'items', see: '中間寫「已和 1 人完成交換」：跟乙 12 次只算一人。點書桌，明細寫還有 1 份沒按兌現。' },
       { who: 0, go: 'log', see: '背包裡的馬達按「兌現」。' },
       { who: 0, go: 'items', see: '變成「已和 2 人完成交換」。' },
-      { who: 0, go: 'rules', see: '「對方對接過幾次 至少 10 次」標舊制，照舊單位算。按「改成人數」寫幾個人，明天起才照人數。' }]; },
+      { who: 1, go: 'res', of: 0, see: '乙來看甲的資源表：沒有寫甲跟幾個人換過，只有甲自己看得到。' },
+      { who: 0, go: 'rules', see: '「對方對接過幾次 至少 10 次」標舊制，照舊算，可以留著或刪掉。下面「加條件」的選單裡沒有人數，也沒有次數。' }]; },
       note: '情境裡的甲、乙、丙是假帳號，照真的人算給你看；平常的示範人物（阿澄他們）另外寫「示範對象」。' },
 
     { id: 'ring', name: '四個人接成一圈', sub: '甲 → 乙 → 丙 → 丁 → 甲，只剩甲還沒按收到', make: function (now) {
@@ -107,7 +165,7 @@
   function leave() { var b = cur && cur.saved && raw(BEFORE); if (b) { var copy = C.readCopy(b); C.restore(copy, raw(C.KEY)); A.install(copy); } else A.resetAll(); cur = null; keep(null); shut(); A.goHouse(A.me().serial); }
   function show(st) {
     var i = A.state().roles.findIndex(function (r) { return r.serial === PEOPLE[st.who]; }); shut(); if (A.state().me !== i) A.becomeMe(i); var me = A.me().serial;
-    if (st.go === 'items') A.goHouse(me, { graphMode: 'items' }); else if (st.go === 'goal') A.goHouse(me, { graphMode: 'goals', graphGoal: st.id }); else { A.goTable(null, st.go); if (st.day) { SHEETS.ui.day = C.dayNum(st.day); SHEETS.render(); } }
+    if (st.go === 'items') A.goHouse(me, { graphMode: 'items' }); else if (st.go === 'goal') A.goHouse(me, { graphMode: 'goals', graphGoal: st.id }); else { A.goTable(st.of == null ? null : PEOPLE[st.of], st.go); if (st.day) { SHEETS.ui.day = C.dayNum(st.day); SHEETS.render(); } }
   }
 
   /* ---------- 那一頁 ---------- */

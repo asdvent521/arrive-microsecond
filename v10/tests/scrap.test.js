@@ -9,7 +9,9 @@ if (file) {
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 16).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } }
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function blocked(s, fn, re, why) { var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); assert.ok(JSON.stringify(s) === was, '擋下來就什麼都不能變 ' + (why || '')); return hit.message; }
 var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), RA = A + '-1', RB = B + '-1', DAY = C.DAY_US, T0 = new Date(2026, 11, 1, 9, 0, 0).getTime() * 1000, T = T0 + DAY, X = C.EMPTY_ID;
 function world() {
@@ -133,18 +135,74 @@ ok('18 亂數走：兩個人亂按記量、累計、補登、收到、補、去�
     var s = world(), kind = r % 4, d = deal(s, kind === 0 ? { items: [saw(6, 8)] } : kind === 1 ? { from: B, need: [A, B], get: ['log'], give: ['cut'], items: [saw(6, 8)] } : kind === 2 ? { from: B, need: [A, B], get: ['log'], give: ['wood'], items: [saw(1, 5), { name: '邊料', unit: '片', min: 0, max: 5 }] } : { items: [saw(0, 10)] }), gs = [step(s, RB, '鋸', d), step(s, RB, '刨', d)], at = T, hs = [];
     for (var k = 0; k < 3; k++) { var o = C.sendOffer(s, B, { to: A, get: [X], give: ['wood'], at: T + (k + 1) * 600e6 }, at += 1e3); C.acceptOffer(s, A, o.id, at += 1e3); } C.judge(s, T + 3 * 600e6 + 1); at = T + DAY; if (d.left.active === B || r % 8 < 4) gs = [];   // 一半的局不分步驟，總量才會改上改下
     for (var z = 0; z < 200; z++) {
-      at += 1e6; d = s.dockings[0]; var b = pickN(d.left.batches), i = Math.floor(rnd() * b.items.length), who = rnd() < .5 ? A : B, q = pickN([0, 1, 1, 1, 2, 2, 3, 4, 6, 9]), x = b.items[i], act = pickN(['actual', 'run', 'step', 'finish', 'got', 'supply', 'fate', 'alt', 'back', 'backok', 'unfate', 'fixgot', 'fixsup', 'say', 'unsay', 'extra', 'ask', 'agree', 'claim', 'redeem', 'save', 'supply', 'supply', 'supply', 'got', 'got', 'fate', 'unfate', 'finish', 'fixgot']), was = JSON.stringify(s), got0 = x ? [x.got, x.pgot || 0] : null;
+      at += 1e6; d = s.dockings[0]; var b = pickN(d.left.batches), i = Math.floor(rnd() * b.items.length), who = rnd() < .5 ? A : B, q = pickN([0, 1, 1, 1, 2, 2, 3, 4, 6, 9]), x = b.items[i], act = pickN(['actual', 'run', 'step', 'finish', 'got', 'supply', 'fate', 'alt', 'back', 'backok', 'unfate', 'fixgot', 'fixsup', 'say', 'unsay', 'extra', 'ask', 'agree', 'claim', 'redeem', 'save', 'supply', 'supply', 'supply', 'got', 'got', 'fate', 'unfate', 'finish', 'fixgot']), was = JSON.stringify(s), got0 = x ? [x.got, x.pgot || 0] : null, sup0 = x ? x.supplied : 0, need0 = x && x.listed && x.actual != null ? Math.max(0, Math.round((x.min - x.actual) * 1000) / 1000) : 0;
       try {
         if (act === 'actual') C.leftActual(s, who, d.id, b.id, i, q, null, at); if (act === 'run') C.leftProgress(s, who, d.id, b.id, i, q, null, at); if (act === 'step') { if (!gs.length) continue; C.leftProgress(s, B, d.id, 'b1', i, q, null, at, pickN(gs).id); } if (act === 'finish') C.leftFinish(s, who, d.id, b.id, at); if (act === 'got') C.leftReceive(s, who, d.id, b.id, i, q, null, at); if (act === 'supply') C.leftSupply(s, who, d.id, b.id, i, q, null, at); if (act === 'fate') C.leftFate(s, who, d.id, b.id, i, { qty: q, how: 'self' }, at); if (act === 'alt') C.leftFate(s, who, d.id, b.id, i, { qty: q, how: 'clean', alt: true }, at);
         if (act === 'back') { var h = C.leftBackChoices(s, d.left.active, d.id, at)[0]; if (!h) continue; C.leftFate(s, d.left.active, d.id, b.id, i, { qty: q, how: 'back', hold: h.id }, at); } if (act === 'backok') { var f = x.fates.find(function (y) { return y.how === 'back' && !y.pOk; }); if (!f) continue; C.leftBackOk(s, d.left.passive, d.id, f.id, at); } if (act === 'unfate') { if (!x.fates.length) continue; C.leftUnfate(s, who, d.id, pickN(x.fates).id, at); }
         if (act === 'fixgot') C.leftFix(s, who, d.id, b.id, i, 'got', q, null, at); if (act === 'fixsup') C.leftFix(s, who, d.id, b.id, i, 'supply', q, null, at); if (act === 'say') C.leftSay(s, who, d.id, b.id, i, q, null, at); if (act === 'unsay') C.leftUnsay(s, who, d.id, b.id, i, at); if (act === 'extra') { if (b.items.length > 3) continue; C.leftExtra(s, who, d.id, b.id, { name: '雜物' + q, unit: '個', qty: q }, at); } if (act === 'ask') { if (d.left.batches.length > 2) continue; C.leftAsk(s, who, d.id, [saw(3, 5)], at); } if (act === 'agree') C.leftAgree(s, who, d.id, b.id, at); if (act === 'claim') C.leftClaim(s, who, d.id, b.id, at);
         if (act === 'redeem') { var w = s.holds.find(function (y) { return y.holder === A && y.issuer === B && y.status === 'held' && y.docking !== d.id; }); if (!w) continue; C.redeem(s, A, w.id, at); } if (act === 'save') s = reopen(s); count[act] = (count[act] || 0) + 1;
         if (got0 && act !== 'got' && act !== 'fixgot' && act !== 'save') same([x.got, x.pgot || 0], got0, act + '：只有收的人按，收到的才會變');
+        if (got0 && act !== 'save' && x.supplied > sup0) assert.ok(x.supplied <= need0, '第 ' + (r + 1) + ' 趟第 ' + (z + 1) + ' 步（種子 7）' + act + '：應補 ' + need0 + '、原本補 ' + sup0 + '，卻變成 ' + x.supplied);   // 補的往上加的那一刻：標準答案只用約定和這一步以前的實產算，直接補和更正都一樣
       } catch (e) { if (e.code === 'ERR_ASSERTION') throw e; assert.ok(JSON.stringify(s) === was, act + ' 擋下來可是資料變了：' + e.message); }
       sound(s, s.dockings[0]);
     }
   }
   console.log('   走了 ' + Object.keys(count).map(function (k) { return k + count[k]; }).join(' ')); ['actual', 'run', 'step', 'finish', 'got', 'supply', 'fate', 'alt', 'back', 'backok', 'unfate', 'fixgot', 'fixsup', 'say', 'unsay', 'extra', 'ask', 'agree', 'claim', 'redeem', 'save'].forEach(function (k) { assert.ok(count[k] >= 10, k + ' 做到的次數太少，等於沒測：' + (count[k] || 0)); });
+});
+
+/* ---------- 補料的上限（東恆 2027-01-02 列的第二項）：直接補填的是這一次，更正填的是一共多少，上限同一個 ----------
+ * 標準答案只看約定和當時的實產：應補＝至少給－實產（不會是負的），跟程式怎麼算無關 */
+var OWE = function (min, actual) { return Math.max(0, Math.round((min - actual) * 1000) / 1000); };
+// mk：誰在做。B＝乙做給甲（一邊有需要）；A＝甲自己在做（兩邊都有需要、甲先邀請，甲按「是我在做」）
+function making(mk, item, actual) {
+  var s = world(), d = mk === B ? deal(s, { items: [item] }) : deal(s, { from: A, need: [A, B], items: [item] }), at = T, up = function () { return at += 1e6; };
+  assert.strictEqual(d.left.active, A); if (mk === A) C.leftClaim(s, A, d.id, 'b1', up()); C.leftActual(s, mk, d.id, 'b1', 0, actual, null, up());
+  return { s: s, d: d, up: up, add: function (q, u) { return C.leftSupply(s, B, d.id, 'b1', 0, q, u || null, up()); }, fix: function (q, u) { return C.leftFix(s, B, d.id, 'b1', 0, 'supply', q, u || null, up()); }, get: function (q) { return C.leftReceive(s, A, d.id, 'b1', 0, q, null, up()); }, real: function (q) { return C.leftActual(s, mk, d.id, 'b1', 0, q, null, up()); }, c: function (z) { return it(z || s, (z || s).dockings[0]).c; } };
+}
+// 全部都要說得出在哪裡：實產＋補的＝每一邊收到、處理、還沒記、等交接的加起來（收到和收到以後的去向是同一份，只算一次）
+function allThere(c, why) {
+  var sum = c.own ? c.aUse + c.back + c.aOpen + c.pgot + c.alt + c.pGive + (c.toGive - c.oweLeft) + c.spare : c.got + c.back + c.alt + (c.toGive - c.oweLeft) + c.pShare + c.spare;
+  assert.ok(Math.abs(sum - c.total - c.supplied) < 1e-9, '有 ' + r3(c.total + c.supplied - sum) + ' 說不出在哪裡 ' + (why || '') + ' ' + JSON.stringify(c)); assert.ok(!c.done || !c.spareOpen, '補多的還沒交代，不能算處理完 ' + (why || ''));
+}
+var r3 = function (n) { return Math.round(n * 1000) / 1000; };
+[[B, '乙在做'], [A, '甲自己在做']].forEach(function (w, wi) {
+  ok((19 + wi) + ' 補料上限，' + w[1] + '：至少 5、最多 10、實產 2，一共補 3。直接補 100、先補 1 再改成 100 都擋，說得出上限，存檔和歷程不變；補到剛好 3 可以，多 1 公克就不行；改少、換單位照樣', function () {
+    var m = making(w[0], saw(5, 10), 2), s = m.s, x = function () { return raw(m.d); }; assert.strictEqual(OWE(5, 2), 3);
+    blocked(s, function () { m.add(100); }, /只要補 3 公斤/); blocked(s, function () { m.add('3.001'); }, /只要補 3 公斤/); blocked(s, function () { m.add(0); }, /補的量要大於 0/); blocked(s, function () { m.fix(3); }, /還沒按過補了/);
+    m.add(1); var log = x().log.length, msg = blocked(s, function () { m.fix(100); }, /補的一共最多 3 公斤/); assert.ok(/實際產生 2 公斤/.test(msg) && /至少給 5 公斤/.test(msg), '說得出為什麼是 3：' + msg); blocked(s, function () { m.fix('3.001'); }, /補的一共最多 3 公斤/); blocked(s, function () { m.fix(3001, '公克'); }, /補的一共最多 3 公斤/); same([x().supplied, x().log.length], [1, log], '擋下來的不留紀錄');
+    var z = reopen(s); same(it(z, z.dockings[0]).supplied, 1, '重開還是 1'); blocked(z, function () { C.leftFix(z, B, m.d.id, 'b1', 0, 'supply', 100, null, m.up()); }, /補的一共最多 3 公斤/, '重開以後也擋');
+    blocked(s, function () { m.add('2.001'); }, /只要補 2 公斤/); blocked(s, function () { m.add(2001, '公克'); }, /只要補 2 公斤/); m.fix(3); same([x().supplied, m.c().oweLeft], [3, 0], '改到剛好 3'); m.fix(1); same(x().supplied, 1, '合法改少'); m.add(2000, '公克'); same([x().supplied, m.c().oweLeft], [3, 0], '換算以後剛好 3'); blocked(s, function () { m.add('0.001'); }, /不用補/); blocked(s, function () { m.fix('3.001'); }, /補的一共最多 3 公斤/);
+    m.get(w[0] === B ? 5 : 3); C.leftFate(s, A, m.d.id, 'b1', 0, { qty: 5, how: 'self' }, m.up()); same([m.c().done, view(s, m.d).done], [true, true], '正常補、收、用完就是處理完'); blocked(s, function () { m.fix(2); }, /先請甲改收到的量/, '已經收到的不能抽走'); allThere(m.c()); sound(s, m.d); reopen(s);
+  });
+});
+[[B, '乙在做'], [A, '甲自己在做']].forEach(function (w, wi) {
+  ok((21 + wi) + ' 補過 3 才把實產從 2 改成 9，' + w[1] + '：改得動，補 3 的歷史照留，甲只負責 9；多的 3 要乙說在哪裡才算處理完，說了還能撤；改回 2 以前要先撤', function () {
+    var m = making(w[0], saw(5, 10), 2), s = m.s, x = function () { return raw(m.d); }, todo = function () { return view(s, m.d).todo.map(function (t) { return t.text; }).join('；'); }; m.add(3); m.real(9); var c = m.c();
+    same([x().supplied, x().actual, c.due, c.owe, c.oweLeft, c.spare, c.spareOpen], [3, 9, 9, 0, 0, 3, 3]); same(x().log.map(function (l) { return [l.t, l.by === A ? '甲' : '乙', l.was == null ? null : l.was, l.q]; }).slice(-3), [['actual', w[0] === A ? '甲' : '乙', null, 2], ['supply', '乙', null, 3], ['actual', w[0] === A ? '甲' : '乙', 2, 9]], '當初補的、誰補的、改前改後都在'); allThere(c);
+    if (w[0] === B) m.get(9); C.leftFate(s, A, m.d.id, 'b1', 0, { qty: 9, how: 'self' }, m.up()); same([m.c().aOpen, m.c().wait, m.c().done, view(s, m.d).done], [0, 0, false, false], '甲的都好了，乙補多的還沒說'); assert.ok(/乙補多的「木屑」還有 3 公斤沒說在哪裡/.test(todo()), todo()); assert.ok(C.leftTodos(s, B).length === 1 && C.leftTodos(s, B)[0].mine && !C.leftTodos(s, A)[0].mine, '是乙要做的事');
+    blocked(s, function () { m.fix(4); }, /只能改少/); blocked(s, function () { C.leftFate(s, B, m.d.id, 'b1', 0, { qty: '3.001', how: 'self', spare: true }, m.up()); }, /補多的還沒說在哪裡的只有 3 公斤/); blocked(s, function () { C.leftFate(s, A, m.d.id, 'b1', 0, { qty: 1, how: 'self', spare: true }, m.up()); }, /補多的由乙記/);
+    var f = C.leftFate(s, B, m.d.id, 'b1', 0, { qty: 3, how: 'self', note: '留著生火', spare: true }, m.up()), z = reopen(s); same([m.c().spare, m.c().spareUse, m.c().spareOpen, view(s, m.d).done, view(z, z.dockings[0]).done], [3, 3, 0, true, true]); same(it(z, z.dockings[0]).fates.slice(-1).map(function (y) { return [y.q, y.how, y.spare, y.note]; }), [[3, 'self', true, '留著生火']]); allThere(m.c());
+    blocked(s, function () { m.fix(1); }, /乙已經記了補多的 3 公斤 的去向，這樣補多的只有 1 公斤：先撤回乙記的去向/); C.leftUnfate(s, B, m.d.id, f.id, m.up()); same([m.c().spareOpen, view(s, m.d).done], [3, false], '撤回就回到待核對'); m.fix(0); same([x().supplied, m.c().spare, view(s, m.d).done], [0, 0, true], '其實沒補出去：改成 0 就沒有多的'); sound(s, m.d); reopen(s);
+    var n = making(w[0], saw(5, 10), 2); n.add(3); n.real(9); C.leftFate(n.s, B, n.d.id, 'b1', 0, { qty: 2, how: 'clean', spare: true }, n.up()); blocked(n.s, function () { n.real(2); }, /乙已經記了補多的 2 公斤 的去向，這樣補多的只有 0 公斤：先撤回乙記的去向/); n.real(4); same([n.c().owe, n.c().spare, n.c().spareOpen, n.c().oweLeft], [1, 2, 0, 0], '改成 4：還要補 1，多的剛好是記過去向的 2'); allThere(n.c());
+  });
+});
+ok('23 往上改的兩個固定短例（約 6～8）：應補 4 已補 2、應補 5 已補 1，改到剛好可以，多了就擋；重開一樣', function () {
+  [[2, 2, 9], [1, 1, 6]].forEach(function (t) { [B, A].forEach(function (w) { var cap = OWE(6, t[0]), m = making(w, saw(6, 8), t[0]); m.add(t[1]); blocked(m.s, function () { m.fix(t[2]); }, /補的一共最多/); blocked(m.s, function () { m.fix(cap + 1); }, /補的一共最多/); var z = reopen(m.s); same(it(z, z.dockings[0]).supplied, t[1]); m.fix(cap); same([raw(m.d).supplied, m.c().oweLeft], [cap, 0]); }); });
+});
+ok('24 舊存檔已經補超過的：讀進來不改、不當成處理完，說得出還有 97 公斤待核對；往上改不行、改少可以，已經收到和記了去向的那些改不掉', function () {
+  [[B, 5], [A, 3]].forEach(function (w) {
+    var m = making(w[0], saw(5, 10), 2), s = m.s; m.add(3); m.get(w[1]); C.leftFate(s, A, m.d.id, 'b1', 0, { qty: 5, how: 'self' }, m.up()); raw(m.d).supplied = 100; raw(m.d).log.push({ t: 'supply', by: B, q: 100, at: m.up(), was: 3 }); var was = JSON.stringify(raw(m.d)), z = reopen(s), d = z.dockings[0], x = raw(d), c = it(z, d).c; assert.strictEqual(JSON.stringify(x), was, '讀檔不改數字、不補去向');
+    same([c.done, view(z, d).done, c.spare, c.spareOpen, c.got, c.aOpen], [false, false, 97, 97, w[1], 0]); assert.ok(/乙補多的「木屑」還有 97 公斤沒說在哪裡/.test(view(z, d).todo.map(function (t) { return t.text; }).join('；')), '97 公斤說得出在等誰'); allThere(c); assert.ok(/補多的 97 公斤/.test(view(z, d).totals[0].text), view(z, d).totals[0].text);
+    var fix = function (q) { return C.leftFix(z, B, d.id, 'b1', 0, 'supply', q, null, m.up()); }; blocked(z, function () { fix(101); }, /補的一共最多 3 公斤/); blocked(z, function () { fix(2); }, /先請甲改收到的量/, '甲收到的那些要保住'); fix(50); same([raw(d).supplied, it(z, d).c.spareOpen], [50, 47], '往下改一部分也可以'); C.leftFate(z, B, d.id, 'b1', 0, { qty: 7, how: 'clean', spare: true }, m.up()); blocked(z, function () { fix(9); }, /乙已經記了補多的 7 公斤 的去向/); fix(10); same([it(z, d).c.spare, it(z, d).c.spareOpen, view(z, d).done], [7, 0, true]); allThere(it(z, d).c); sound(z, d); reopen(z);
+  });
+});
+ok('25 甲自己在做、乙補的 3 已經收到，才發現自己做出 9：甲只負責 9，手上的 12 都要說得出來；把收到改成 0 就是還給乙，輪到乙說', function () {
+  var m = making(A, saw(5, 10), 2), s = m.s; m.add(3); m.get(3); m.real(9); same([m.c().due, m.c().aOpen, m.c().spare, view(s, m.d).done], [9, 12, 0, false]); assert.ok(/甲已收補的 3 公斤（現在不用補了，還給乙的話把「收到一共」改少）/.test(it(s, m.d).sum), it(s, m.d).sum); allThere(m.c());
+  C.leftFix(s, A, m.d.id, 'b1', 0, 'got', 0, null, m.up()); same([m.c().due, m.c().aOpen, m.c().spare, m.c().spareOpen], [9, 9, 3, 3]); allThere(m.c()); C.leftFate(s, B, m.d.id, 'b1', 0, { qty: 3, how: 'self', spare: true }, m.up()); blocked(s, function () { C.leftFix(s, A, m.d.id, 'b1', 0, 'got', 3, null, m.up()); }, /還沒按過收到|乙已經記了補多的/); C.leftFate(s, A, m.d.id, 'b1', 0, { qty: 9, how: 'self' }, m.up()); same(view(s, m.d).done, true); sound(s, m.d); reopen(s);
+});
+ok('26 零和不用補的：至少給 0、沒列到的、剛好產生到下限、還在做的，都補不進去，也沒有更正可以繞', function () {
+  var m = making(B, saw(0, 10), 0); blocked(m.s, function () { m.add(1); }, /不用補/); blocked(m.s, function () { m.fix(1); }, /還沒按過補了/); m = making(B, saw(5, 10), 5); blocked(m.s, function () { m.add('0.001'); }, /不用補/); m = making(B, saw(5, 10), '4.999'); blocked(m.s, function () { m.add('0.002'); }, /只要補 0.001 公斤/); m.add('0.001'); same([m.c().oweLeft, m.c().due], [0, 5]);
+  var s = world(), d = deal(s, { items: [saw(5, 10)] }); C.leftProgress(s, B, d.id, 'b1', 0, 2, null, T); blocked(s, function () { C.leftSupply(s, B, d.id, 'b1', 0, 1, null, T + 1); }, /還在做：做完才知道要不要補/); C.leftExtra(s, B, d.id, 'b1', { name: '繩子', unit: '個', qty: 2 }, T + 2); C.leftFinish(s, B, d.id, 'b1', T + 3); blocked(s, function () { C.leftSupply(s, B, d.id, 'b1', 1, 1, null, T + 4); }, /不用補/);
 });
 
 console.log('\n' + (nf ? nf + ' 項沒過，' : '全部通過：') + n + ' 項');
