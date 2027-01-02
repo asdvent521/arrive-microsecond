@@ -17,7 +17,7 @@ var RULES = [
   ['core.test.js', 134], ['goals.test.js', 40], ['count.test.js', 36], ['compare.test.js', 22], ['left.test.js', 28],
   ['step.test.js', 18, 'html'], ['revise.test.js', 11, 'html'], ['release.test.js', 22, 'html'], ['hold.test.js', 36, 'html'], ['gather.test.js', 24, 'html'], ['scrap.test.js', 26, 'html'], ['people.test.js', 25, 'html'],
   ['promise.test.js', 25, 'html'], ['plus.test.js', 15, 'html'], ['seven.test.js', 77, 'html'], ['mix.test.js', 7, 'html'], ['outside.test.js', 33, 'html'],
-  ['cross.test.js', 37, 'html']
+  ['cross.test.js', 44, 'html'], ['walk.test.js', 22, 'html']
 ];
 var SCREENS = [
   ['t_cases.js', 301, 'zones'], ['t_recheck.js', 228], ['t_steps.js', 190], ['t_release.js', 165], ['t_promise.js', 144], ['t_sheets.js', 124], ['t_scrap.js', 123], ['t_gather.js', 93], ['t_people.js', 87], ['t_revise.js', 84], ['t_hold.js', 75], ['t_sizes.js', 71], ['t_left.js', 64], ['t_parts.js', 56], ['t_chars.js', 52],
@@ -82,7 +82,7 @@ function main() {
     wrong.forEach(function (x) { console.log('✗ ' + x); });
     var all = jobs(kind, out, trial, zone), todo = all.filter(function (j) { return !only || only.test(j.name); }), queue = todo.slice().sort(function (a, b) { return b.min - a.min; }), busy = 0;   // 題數多的多半跑得久，先跑
     // 亂走那一支題數少、跑得久，排最前面
-    queue.sort(function (a, b) { return (b.name === 'mix.test.js') - (a.name === 'mix.test.js'); });
+    var slow = ['walk.test.js', 'mix.test.js']; queue.sort(function (a, b) { return slow.indexOf(b.name) - slow.indexOf(a.name); });
     (function next() {
       if (!queue.length && !busy) return finish(all, todo);
       while (busy < par && queue.length) (function (j) {
