@@ -2,12 +2,13 @@
 //   node v10/tests/walk.test.js                → 測 v10/src/core.js
 //   node v10/tests/walk.test.js 試用版.html     → 測那一份 HTML 裡的 CORE
 // SEED＝從哪個種子（預設 1）、RUNS＝走幾趟（預設 700）、RUN＝只走哪一趟、STEPS＝一趟幾步（預設 24）、ONLY＝只跑名字對得上的題
-// 每走一步核對五件事：
+// 每走一步核對六件事：
 //   一　擋下來的，資料一個字都不變
 //   二　電鑽一共幾把＝一開始的＋自己補減的（可換的、另外留著的、放開還沒按加回去的、換出去的，這裡自己加）
 //   三　「照這樣走下去」：在副本上把時間走完，看每一筆換不換得到。按成功的（好、就這些一起換），之後什麼都不變就要換得到；不相干的一步，不能讓本來換得到的變成換不到
 //   四　貨不夠的時候先答應的先有：這裡自己記誰先答應（重新加回那一組的，從加回來那一刻算；固定約排在按過好的後面，固定約之間看那一次從什麼時候開始算），不能後面的換到、前面要的一樣多或更少卻換不到
 //   五　還沒按好的邀請不能占著貨：已經答應的（固定約看下一次）不夠，就不能還替沒按好的留著
+//   六　網頁一直開著、關了四天才打開，每一筆換到了沒都一樣
 // 沒過的時候印：種子、第幾趟，把那一趟縮到最短，印出步驟和可以貼進 SHORT 的一串。抓到新的漏洞，修好以後貼進 SHORT，以後每次都跑。
 var T = require('./kit.js'), SRC = T.source(process.argv[2]), REAL = T.compile(SRC);
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, SEED = +(process.env.SEED || 1), RUNS = +(process.env.RUNS || 700), STEPS = +(process.env.STEPS || 24), RUN = process.env.RUN == null ? null : +process.env.RUN, n = 0, nf = 0;
@@ -42,15 +43,22 @@ function daily(C, w, d, now) { C.wantDaily(w.s, d.a, d.id, true, now); C.wantDai
 /* ---------- 看得到的東西：還沒判的時段、約好的每一對、照這樣走下去會怎樣 ---------- */
 function slots(s) { var out = []; s.roles.forEach(function (r) { r.slots.forEach(function (x) { if (!x.judged) out.push(x); }); }); return out; }
 function pairs(C, s) { var out = []; slots(s).forEach(function (x) { Object.keys(x.pacts || {}).forEach(function (k) { var p = k.split('|'); if (!C.wantsOf(x, p[0], p[1]).length && !C.wantsOf(x, p[1], p[0]).length) return; var who = party(p[0]) === W ? p[1] : p[0], own = who === p[0] ? p[1] : p[0]; out.push({ key: x.id + '|' + k, x: x, pact: x.pacts[k], at: x.atUs, who: who, n: C.wantsOf(x, who, own).filter(function (i) { return i === 'dr'; }).length, auto: !!(x.standing || x.greet) }); }); }); return out; }
-function tick(C, z, t) { C.judge(z, t); C.expire(z, t); C.runStandings(z, t); C.judge(z, t); }   // 跟網頁每 50 毫秒做的一樣
+function tick(C, z, t) { if (C.pass) { C.pass(z, t); return; } for (var i = 0; i < 9; i++) { C.judge(z, t); C.expire(z, t); C.runStandings(z, t); } }   // 跟網頁每 50 毫秒做的一樣（以前的版本沒有 pass，多走幾格）
 function keyOf(C, d) { return d.standing ? 'sd' + d.standing + '@' + C.dayNum(d.atUs) : d.slot + '|' + [d.a, d.b].sort().join('|'); }
+function idle(s) { return (s.keeps || []).reduce(function (m, x) { return m + (x.res === 'dr' && /^of:/.test(x.key) ? x.n : 0); }, 0); }   // 替還沒按好的邀請先留著幾把
 function other(d) { return NAME[party(d.a) === W ? party(d.b) : party(d.a)]; }
-// 副本上把時間走完（四天）：{ 哪一筆: { t 換到了沒, why, who, at } }。固定約一天一筆
+// 副本上把時間走完（四天）：{ 哪一筆: { t 換到了沒, why, who, at, free 那時候沒有人換走的：可換的加上替沒按好的邀請留著的 } }。固定約一天一筆
 function future(C, s, now) {
-  var z = copy(s), had = {}, out = {}, seen = {}, list = [], push = function (t) { if (t > now && !seen[t]) { seen[t] = true; list.push(t); list.sort(function (a, b) { return a - b; }); } }; s.dockings.forEach(function (d) { had[d.id] = true; });
-  slots(z).forEach(function (x) { push(x.atUs + 1); }); for (var d = 1; d <= 4; d++) push(C.dayStartUs(C.dayNum(now) + d) + 1);
-  while (list.length && list[0] <= now + 4 * DAY) { tick(C, z, list.shift()); slots(z).forEach(function (x) { push(x.atUs + 1); }); }
-  z.dockings.forEach(function (x) { if (!had[x.id]) out[keyOf(C, x)] = { t: !!x.traded, why: x.reason || '', who: other(x), at: x.atUs, sd: x.standing || null }; }); return out;
+  var z = copy(s), had = {}, free = {}, out = {}, seen = {}, list = [], push = function (t) { if (t > now && !seen[t]) { seen[t] = true; list.push(t); list.sort(function (a, b) { return a - b; }); } }; s.dockings.forEach(function (d) { had[d.id] = true; });
+  slots(z).forEach(function (x) { push(x.atUs + 1); }); z.offers.forEach(function (o) { if (o.at) push(o.at + 1); }); for (var d = 1; d <= 4; d++) push(C.dayStartUs(C.dayNum(now) + d) + 1);
+  while (list.length && list[0] <= now + 4 * DAY) { var n0 = z.dockings.length; tick(C, z, list.shift()); z.dockings.slice(n0).forEach(function (x) { free[x.id] = stock(z) + idle(z); }); slots(z).forEach(function (x) { push(x.atUs + 1); }); }
+  z.dockings.forEach(function (x) { if (!had[x.id]) out[keyOf(C, x)] = { t: !!x.traded, why: x.reason || '', who: other(x), at: x.atUs, sd: x.standing || null, free: free[x.id] }; }); return out;
+}
+
+// 網頁關著，四天後才打開：一次走到底。跟 future 比，三天以內的每一筆換到了沒要一樣
+function shut(C, s, now, open) {
+  var z = copy(s), had = {}, out = {}; s.dockings.forEach(function (d) { had[d.id] = true; }); tick(C, z, now + 4 * DAY); z.dockings.forEach(function (x) { if (!had[x.id]) out[keyOf(C, x)] = { t: !!x.traded, who: other(x), at: x.atUs, why: x.reason || '' }; });
+  return Object.keys(Object.assign({}, open, out)).filter(function (k) { var x = open[k], y = out[k]; return (x || y).at < now + 3 * DAY && (!x || !y || x.t !== y.t); }).map(function (k) { var x = open[k], y = out[k], say = function (q) { return !q ? '沒有這一筆' : q.t ? '換到' : '沒換到（' + q.why + '）'; }; return (x || y).who + ' ' + hhmm(C, (x || y).at) + ' 開著' + say(x) + '、關著' + say(y); });
 }
 
 /* ---------- 每一種動作 ----------
@@ -104,14 +112,14 @@ function one(C, w, a, hits, name) {
   var before = {}; pairs(C, w.s).forEach(function (p) { before[p.key] = p; }); var grp = a.group && C.slotOf(w.s, a.group).slot, set = grp && grp.set ? grp.set.pairs.map(function (q) { return a.group + '|' + [q.a, q.b].sort().join('|'); }) : [];
   try { out = a.run(w.s); } catch (e) { if (e.name !== 'Error') throw e; why = e.message; }
   if (why) { w.say[w.say.length - 1] += '：擋下（' + why + '）'; hit(name + '（擋）'); need(JSON.stringify(w.s) === was, '擋下來卻改了資料'); return; }
-  hit(name); if (a.after) a.after(); if (a.more) w.all += a.more; need(total(w.s) === w.all, '電鑽一共 ' + total(w.s) + ' 把，應該是 ' + w.all + ' 把');
+  hit(name); if (a.after) a.after(); tick(C, w.s, w.now); if (a.more) w.all += a.more; need(total(w.s) === w.all, '電鑽一共 ' + total(w.s) + ' 把，應該是 ' + w.all + ' 把');
   // 自己記先後：新答應的排最後；那一組裡一直都在的照原來，這次才算進來、算回來的排最後
   pairs(C, w.s).forEach(function (p) { if (p.auto || p.x.together) return; var old = before[p.key]; if (!old || !w.turn[p.key] || a.offer && a.offer.re && a.offer.re.slot === p.x.id) w.turn[p.key] = ++w.seq; });
   var sent = out && out.sent, pressed = a.group && !sent; if (pressed) { ++w.seq; a.picked.forEach(function (k) { if (set.indexOf(k) < 0 || a.fresh.indexOf(k) >= 0) w.turn[k] = w.seq; }); }
   var f1 = future(C, w.s, w.now), done = {}, firstDay = {}, live = {}; w.next = f1; w.seen = JSON.stringify(w.s); w.s.dockings.forEach(function (d) { done[keyOf(C, d)] = !!d.traded; }); pairs(C, w.s).forEach(function (p) { live[p.key] = p; });
-  // 三　本來換得到的還是要換得到。這一步本來就是要換掉它的不算：正在改約的那一筆、這一組沒勾到的、改成新的在等對方的。固定約只看下一次；新的那一筆約在下一次的前一天以前，可以先用（之後還補得到）
+  // 三　本來換得到的還是要換得到。這一步本來就是要換掉它的不算：正在改約的那一筆、這一組沒勾到的、改成新的在等對方的。固定約只看下一次；新的那一筆約在下一次的前一天以前，可以先用（之後還補得到），臨時的密鑰不行
   Object.keys(f0).forEach(function (k) { var x = f0[k]; if (x.sd && (!firstDay[x.sd] || x.at < f0[firstDay[x.sd]].at)) firstDay[x.sd] = k; });
-  var to = a.offer ? a.offer.slot && C.slotOf(w.s, a.offer.slot) ? C.slotOf(w.s, a.offer.slot).slot.atUs : a.offer.at : a.group ? C.slotOf(w.s, a.group).slot.atUs : a.meet ? now0 : null;
+  var to = a.offer ? a.offer.slot && C.slotOf(w.s, a.offer.slot) ? C.slotOf(w.s, a.offer.slot).slot.atUs : a.offer.at : a.group ? C.slotOf(w.s, a.group).slot.atUs : null;
   if (!a.free) Object.keys(f0).forEach(function (k) {
     var x = f0[k], p = live[k]; if (!x.t || f1[k] && f1[k].t || done[k]) return;
     if (x.sd) { var st = w.s.standings.find(function (y) { return y.id === x.sd; }), ready = slots(w.s).some(function (y) { return y.standing === x.sd && y.atUs === x.at; }); if (firstDay[x.sd] !== k || !ready && (!st || !st.active || st.asks) || to != null && C.dayNum(to) < C.dayNum(x.at)) return; }
@@ -126,15 +134,22 @@ function one(C, w, a, hits, name) {
   }
   // 更早答應的那一筆占著、到它的時間才沒成：份數那時候才空出來，後面撿得到，不算插隊
   var late = function (x, y) { return Object.keys(live).some(function (j) { var q = live[j]; return !q.auto && q.n && q.at > x.at && q.at <= y.at && !(f1[j] && f1[j].t); }); };
-  // 五　還沒按好的邀請先留著的，不能害已經答應的換不到
-  var idle = (w.s.keeps || []).reduce(function (m, x) { return m + (x.res === 'dr' && /^of:/.test(x.key) ? x.n : 0); }, 0), next = {}; Object.keys(f1).forEach(function (k) { var x = f1[k]; if (x.sd && (!next[x.sd] || x.at < f1[next[x.sd]].at)) next[x.sd] = k; });
-  if (idle) Object.keys(f1).forEach(function (k) { var x = f1[k], p = live[k], m = x.sd ? next[x.sd] === k ? daysN(w.s, x.sd) : 0 : p && !p.auto && !p.x.together ? p.n : 0; need(x.t || !m || m > idle || !/不夠/.test(x.why), '還沒按好的邀請占著 ' + idle + ' 把，已經答應的卻換不到：' + x.who + ' ' + hhmm(C, x.at) + '。' + x.why); });
+  // 五　還沒按好的邀請先留著的，不能害已經答應的換不到：扣掉排在它前面、還沒到時間的，可換的加上先留著的湊得到整份，就要換得到
+  var next = {}; Object.keys(f1).forEach(function (k) { var x = f1[k]; if (x.sd && (!next[x.sd] || x.at < f1[next[x.sd]].at)) next[x.sd] = k; });
+  var spare = Object.keys(f1).filter(function (k) {
+    var x = f1[k], p = live[k], m = x.sd ? next[x.sd] === k ? daysN(w.s, x.sd) : 0 : p && !p.auto && !p.x.together ? p.n : 0; if (x.t || !m || !/不夠/.test(x.why)) return false;
+    var ahead = Object.keys(live).reduce(function (n, j) { var q = live[j]; return n + (j !== k && !q.auto && q.n && q.at > x.at && (x.sd || !(w.turn[j] > w.turn[k])) ? q.n : 0); }, 0); if (x.sd) w.s.standings.forEach(function (st) { if (st.active && st.id !== x.sd) ahead += daysN(w.s, st.id); }); return x.free - ahead >= m;
+  }).map(function (k) { return f1[k].who + ' ' + hhmm(C, f1[k].at) + '。' + f1[k].why; });
+  need(!spare.length || !idle(w.s), '還沒按好的邀請占著 ' + idle(w.s) + ' 把，已經答應的卻換不到：' + spare[0]);
   // 四　先答應的先有。一起成交的那一組少一筆就整組不換，所以只拿「一個一個約的」當先答應的那一邊來比
   Object.keys(live).forEach(function (k) {
     var p = live[k], x = f1[k]; if (p.auto || p.x.together || !p.n || !x || x.t || !/不夠/.test(x.why)) return;
     Object.keys(f1).forEach(function (j) { var y = f1[j], q = live[j], m = y.sd ? daysN(w.s, y.sd) : q ? q.n : 0; if (y.t && (y.sd || q && !q.auto) && rank(w, j, y) > w.turn[k] && m >= p.n && !late(x, y)) need(false, '先答應的換不到，後答應的卻換到了：' + x.who + ' ' + hhmm(C, x.at) + ' 沒成，' + y.who + ' ' + hhmm(C, y.at) + ' 成了。' + x.why); });
   });
+  need(!spare.length, '剩著沒有人換走，答應過的卻換不到：' + spare[0]);
   Object.keys(f1).forEach(function (k) { var x = f1[k]; if (x.t || !x.sd || !/不夠/.test(x.why)) return; Object.keys(f1).forEach(function (j) { var y = f1[j]; if (y.t && y.sd && rank(w, j, y) > rank(w, k, x) && daysN(w.s, y.sd) >= daysN(w.s, x.sd) && !late(x, y)) need(false, '固定約先算答應的那一次換不到，後算的卻換到了：' + x.who + ' ' + hhmm(C, x.at) + '、' + y.who + ' ' + hhmm(C, y.at)); }); });
+  // 六　網頁一直開著、四天後才打開，每一筆換到了沒要一樣
+  if (w.seen !== was) { var odd = shut(C, w.s, w.now, f1); need(!odd.length, '網頁一直開著、四天後才打開，結果不一樣：' + odd[0]); }
 }
 function play(C, run, ops, hits) {
   var w = start(C, run); for (var i = 0; i < ops.length; i++) try { step(C, w, ops[i], hits); } catch (e) { return { n: i + 1, text: e instanceof Bad ? e.message : '程式自己壞掉：' + e.message + '\n' + e.stack, kind: (e instanceof Bad ? '' : '壞掉') + w.op + '｜' + e.message.replace(/[：。（].*/s, ''), say: w.say }; } return null;
@@ -150,24 +165,29 @@ function report(C, run, b, ops) { var sm = shrink(C, run, ops.slice(0, b.n), b.k
 
 /* ---------- 抓到過的：縮到最短留下來，每次都跑。[名字, 放錯的是哪一句, 抓到的是哪一條, 第幾趟的開頭, 步驟]
  * 那一串在放錯的副本上一定要沒過（動作的寫法改過、走不到同一個地方了，這裡會說），在真的規則上一定要過 ---------- */
+var NEVER = [["if (x) while (yieldOne(state, x.char, now)) n++; }); return n;", "}); return n;"]];   // 替後面留著的，從來不放回來給先答應的
+var CUTONLY = [["sweepKeeps(state, atUs) + yieldKeeps(state, atUs) + syncGoals(", "sweepKeeps(state, atUs) + syncGoals("], ["      yieldKeeps(state, at - 1); s.judged = true;", "      s.judged = true;"], ["ownCut(state, c, 'R' + resourceId); } else", "ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); } else"]];   // 只在自己減掉的時候看一次
 var SHORT = [
   ['改說明的時候，沒算進那一組的人也列進來，又替他留了一份', [["|| no && !all && !selfPair(p[0], p[1])) return;", ") return;"], ["if (d.kind !== 'slot' || d.out) return", "if (d.kind !== 'slot') return"]], /^本來換得到的變成換不到/, 107, ['改說明 95 85 46 9', '改說明 3 23 80 11']],
   ['有留的紀錄就當作留足了，整組照樣記下', [["var n = Object.assign({}, kept); return ids.map(function (id) { return n[id] > 0 ? !!n[id]-- : false; });", "return ids.map(function (id) { return kept[id] != null; });"]], /^本來換得到的變成換不到/, 25, ['改說明 54 86 90 10', '減 29 68 17 9', '一起按 5 2 27 43']],
   ['留得不夠的那幾份，沒有算進已經答應的', [["n = want[id] - (k ? k.n : 0); if (!(n > 0)) return;", "n = k ? 0 : want[id]; if (!(n > 0)) return;"]], /^按成功了，照這樣走下去卻換不到/, 27, ['邀請 59 15 48 40', '改說明 38 9 24 57', '按好 90 38 48 13']],
-  ['還沒按好的邀請，替它留的時候不看已經答應的和固定約', [["if (d.kind !== 'slot' || d.out) return spareOf(state, c, id);", "if (d.kind !== 'slot' || d.out) return stockOf(c, id).avail;"]], /^本來換得到的變成換不到.*固定約/, 51, ['改說明 82 51 44 1']],
+  ['還沒按好的邀請，替它留的時候不看已經答應的和固定約，之後也不放回來', [["if (d.kind !== 'slot' || d.out) return spareOf(state, c, id);", "if (d.kind !== 'slot' || d.out) return stockOf(c, id).avail;"]].concat(NEVER), /^本來換得到的變成換不到.*固定約/, 51, ['改說明 82 51 44 1']],
   ['一起按的時候，那一組還沒記下來就先收一次', [["if (!inGroup) sweepKeeps(state, now);", "sweepKeeps(state, now);"]], /^本來換得到的變成換不到.*還沒說好/, 429, ['改說明 77 56 18 9', '加入 1 8 24 9', '一起按 57 74 87 4']],
   ['前面那一筆本來就不夠，也照樣替它留一半', [["return n >= want ? n : takenBy(", "return n >= 0 ? n : takenBy("]], /^本來換得到的變成換不到/, 8, ['邀請 1 0 3 1', '按好 0 0 0 1', '邀請 2 1 4 1', '按好 0 0 0 1', '減 0 0 0 1', '減 0 0 0 1', '改說明 1 0 0 1']],
-  ['後來少一份，照原來的寫法留著的當作排在最前面', [["ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); }", "ownCut(state, c, 'R' + resourceId); }"]], /^先答應的換不到，後答應的卻換到了/, 16, ['邀請 2 1 2 1', '按好 0 0 0 1', '邀請 1 1 3 1', '按好 0 0 0 1', '改說明 1 0 0 1', '減 0 0 0 1']],
-  ['新成立固定約的時候，不看替還沒按好的邀請留著的', [["      yieldKeeps(state, now);\n      return st;", "      return st;"]], /^還沒按好的邀請占著/, 16, ['邀請 0 1 0 1', '按好 0 0 0 1', '等 1 0 0 1', '邀請 1 1 4 1', '改說明 1 0 0 1', '固定約 0 0 0 1', '答 0 1 0 1', '客答 0 0 0 1']],
-  ['固定約換完這一次，不看下一次夠不夠', [["sweepKeeps(state, now); yieldKeeps(state, now); syncGoals(", "sweepKeeps(state, now); syncGoals("]], /^還沒按好的邀請占著/, 6, ['邀請 1 1 4 1', '改說明 1 0 0 1', '客答 0 0 0 1', '等 1 0 0 1']],
+  ['後來少一份，照原來的寫法留著的當作排在最前面', NEVER, /^先答應的換不到，後答應的卻換到了/, 16, ['邀請 2 1 2 1', '按好 0 0 0 1', '邀請 1 1 3 1', '按好 0 0 0 1', '改說明 1 0 0 1', '減 0 0 0 1']],
+  ['新成立了固定約，不看替還沒按好的邀請留著的', CUTONLY, /^還沒按好的邀請占著/, 16, ['邀請 0 1 0 1', '按好 0 0 0 1', '等 1 0 0 1', '邀請 1 1 4 1', '改說明 1 0 0 1', '固定約 0 0 0 1', '答 0 1 0 1', '客答 0 0 0 1']],
+  ['固定約換完這一次，不看下一次夠不夠', CUTONLY, /^還沒按好的邀請占著/, 6, ['邀請 1 1 4 1', '改說明 1 0 0 1', '客答 0 0 0 1', '等 1 0 0 1']],
   ['兩個固定約搶同一份，照約的時間先後給', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || (x.auto ? 0 : x.ok - y.ok) || x.at - y.at"]], /^固定約先算答應的那一次換不到/, 63, ['邀請 30 57 44 8']],
   ['固定約之間只照成立的先後，不看那一次從什麼時候開始算', [["dayStartUs(st.fromDay) + st.tod, at - DAY_US); }", "dayStartUs(st.fromDay) + st.tod, 0); }"]], /^固定約先算答應的那一次換不到/, 63, ['補 80 18 75 43']],
   ['排除過又加回來的，還照原來的順位', [["Math.max(ruleTime(state, s, a, b, s.atUs), q && q.at || 0)", "ruleTime(state, s, a, b, s.atUs)"]], /^先答應的換不到，後答應的卻換到了/, 35, ['邀請 70 6 50 8', '按好 80 6 61 8', '一起按 28 55 45 1', '減 39 1 49 15', '減 83 50 91 5']],
-  ['打招呼密鑰不看已經答應別人的', [["slot.greet ? spareOf(state, gc, id, atUs) : turnOf(", "slot.greet ? stockOf(gc, id).avail : turnOf("]], /^本來換得到的變成換不到.*固定約/, 2, ['密鑰 63 69 76 9']],
+  ['打招呼密鑰不看已經答應別人的', [["slot.greet ? spareOf(state, gc, id) : turnOf(", "slot.greet ? stockOf(gc, id).avail : turnOf("]], /^本來換得到的變成換不到.*固定約/, 2, ['密鑰 63 69 76 9']],
   ['按「好」不算答應', [["function takenBy(state, c, at, skip) { return agreed(state, c)", "function takenBy(state, c, at, skip) { return []"]], /^本來換得到的變成換不到/, 7, ['一起按 16 55 63 12']],
   ['固定約的下一次不算答應', [["return standingsOf(state).filter(function (st) { return st.active; }).map(function (st) {\n      var a = st.ra === c.id", "return [].map(function (st) {\n      var a = st.ra === c.id"]], /^本來換得到的變成換不到.*固定約/, 274, ['邀請 83 75 83 24', '按好 82 56 17 46']],
   ['照約的時間先後給，不看誰先答應', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || x.at - y.at"]], /^先答應的換不到，後答應的卻換到了|^固定約先算答應的那一次換不到/, 63, ['改說明 74 12 68 9']],
-  ['一起按失敗，先按好的沒有放回去', [["var done = allOrNone(state, function () {", "var done = (function (a, f) { return f(); })(state, function () {"]], /^擋下來卻改了資料/, 27, ['一起按 27 61 50 10']]
+  ['一起按失敗，先按好的沒有放回去', [["var done = allOrNone(state, function () {", "var done = (function (a, f) { return f(); })(state, function () {"]], /^擋下來卻改了資料/, 27, ['一起按 27 61 50 10']],
+  ['打招呼密鑰只看今天排好的固定約，不看明天那一次', [["slot.greet ? spareOf(state, gc, id) : turnOf(", "slot.greet ? Math.max(0, takenBy(state, gc, atUs).reduce(function (n, x) { return n - (x.need[id] || 0); }, stockOf(gc, id).avail)) : turnOf("]], /^本來換得到的變成換不到.*固定約/, 131, ['密鑰 35 89 79 83']],
+  ['改過的固定約，對方按好以後沒有再看夠不夠', CUTONLY, /^還沒按好的邀請占著/, 655, ['改說明 21 59 7 44', '客答 0 88 40 39']],
+  ['網頁關著的那幾天，沒有一站一站停', [["at = nextStop(state, now, at);", "at = now;"]], /^網頁一直開著、四天後才打開，結果不一樣/, 1523, ['補 10 76 27 34', '改說明 42 94 82 16', '客答 93 24 94 12']]
 ];
 function unpack(x) { return x.map(function (t) { return t.split(' ').map(function (v, i) { return i ? +v : v; }); }); }
 SHORT.forEach(function (x, i) {
@@ -184,7 +204,7 @@ ok('01 亂走 ' + RUNS + ' 趟、每趟 ' + STEPS + ' 步（種子 ' + SEED + '�
 });
 
 // 檢查這支亂走：放一個錯，不給例子，自己走也要抓得到、縮得短
-[[3, 60, 3], [13, 60, 5], [1, 120, 5], [14, 300, 5]].forEach(function (q, i) {
+[[3, 60, 4], [13, 60, 5], [1, 120, 5], [14, 300, 5]].forEach(function (q, i) {
   var m = SHORT[q[0]]; ok('0' + (i + 2) + ' 亂走自己抓得到：' + m[0] + '（' + q[1] + ' 趟以內、縮到 ' + q[2] + ' 步以內）', function () {
     var C = T.compile(T.broken(SRC, m[1])), b = null, r = 0, ops; for (; r < q[1] && !b; r++) { ops = draw(21, r, STEPS); b = play(C, r, ops); } need(b, '走了 ' + q[1] + ' 趟都沒抓到'); ops = shrink(C, r - 1, ops.slice(0, b.n), b.kind); need(ops.length <= q[2], '縮得不夠短：' + ops.length + ' 步'); need(!play(REAL, r - 1, ops), '沒放錯的規則上，同一串也沒過'); console.log('     第 ' + r + ' 趟抓到，縮到 ' + ops.length + ' 步：' + play(C, r - 1, ops).say.join('／').slice(0, 300));
   });

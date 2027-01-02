@@ -20,7 +20,7 @@ var P = ['11', '12', '13', '14'].map(function (n) { return n.padStart(11, '0'); 
     var goods = "JSON.stringify([APP.state().holds.length,APP.state().roles.map(function(r){return CORE.firstChar(r).stock;})])";
 
     // 第一次打開就是這一頁；可以先不看
-    await H.ev('localStorage.clear()'); await pg.reload(); await pg.waitForTimeout(500); var t = await panel(); assert(/這是試用版/.test(t) && (await pg.$$('#casePop [data-k="load"]')).length === 12 && !(await pg.$('#aModal')), tag + '打開就是驗收情境，12 個可以選'); await fits('驗收情境'); await shot('0_list'); await H.click('#casePop .a-suite [data-k="close"]'); assert(!(await pg.$('#casePop')), tag + '先不看：關掉');
+    await H.ev('localStorage.clear()'); await pg.reload(); await pg.waitForTimeout(500); var t = await panel(); assert(/這是試用版/.test(t) && (await pg.$$('#casePop [data-k="load"]')).length === 18 && !(await pg.$('#aModal')), tag + '打開就是驗收情境，18 個可以選'); await fits('驗收情境'); await shot('0_list'); await H.click('#casePop .a-suite [data-k="close"]'); assert(!(await pg.$('#casePop')), tag + '先不看：關掉');
     // 自己先建一個角色：選情境以前會備份
     await H.ev("(function(){APP.createPlayer({name:'我自己',area:{city:'臺南市'},show:true});ATLAS.close();})()");
 

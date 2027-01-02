@@ -151,7 +151,7 @@ var SHEETS = (function () {
         redeemCell += problemCell(holds, gaveHolds, m);
       }
       if (e.status === 'traded' && dk && mk === m.serial) redeemCell += goodsCell(dk, m);
-      if (e.status === 'traded' && mk === m.serial) redeemCell += favorCell(dk, m) + leftCell(dk, m);
+      if (e.status === 'traded' && mk === m.serial) redeemCell += favorCell(dk, m) + leftCell(dk, m) + dailyCell(dk, m);
       var result = e.status === 'traded' ? '成交' : '沒成', reason = dk ? (CORE.reasonFor(S(), dk, mk) || e.reason) : e.reason;
       var gotText = gotItems.length ? gotItems.map(function (it) { var h = holds.find(function (y) { return y.resource === it.id; }); return itm(esc(it.name) + sm([dlvText(it), h ? (h.untilDay == null ? '一直留' : '留到 ' + md(h.untilDay)) : ''].filter(Boolean).join('・'))); }).join('') : dash;
       all.push('<tr data-row data-id="' + e.id + '" class="' + e.status + '"' + rowH(9.6) + '><td>' + hhmm(e.atUs) + tag + '</td>' + who + '</td><td>' + (gaveItems.length ? gaveItems.map(itemLine).join('') : dash) + '</td><td>' + gotText + '</td><td>' + byMark(dk ? dk.by : null, mk) + '</td><td>' + result + (e.status !== 'traded' && reason ? btn('why', '？', ' data-why="' + esc(reason) + '"', 'o') : '') + '</td><td>' + (e.status === 'traded' ? sig(onPlain) : '') + '</td><td>' + redeemCell + '</td></tr>');
@@ -255,6 +255,11 @@ var SHEETS = (function () {
     };
   }
   // 人情鏈（收下那一刻才留貨）：成交的那一筆旁邊。輪到誰就是誰的鈕（「送他一樣」「回送一樣」）；送出去還沒被收下的旁邊「收回」；他送我的「收下」「不用了」；旁邊寫這條鏈到哪了（點了看每一次）
+  // 只有一邊在成交結果勾了「以後每天」：還沒勾的在那一行補勾（換到他的時候，成交結果那一張已經關掉了），勾了的看得到還在等、收得回
+  function dailyCell(dk, m) {
+    var st = dk && !CORE.selfPair(dk.a, dk.b) ? CORE.dailyState(S(), m.serial, dk.id) : null; if (!st || !st.can || st.theirs === st.mine) return ''; var on = esc(nameOf(dk.a === m.serial ? dk.b : dk.a)), id = ' data-id="' + dk.id + '"';
+    return st.mine ? '<small class="dim">等' + on + '也要，就每天這個時間自動約' + btn('dailyNo', '收回', id, 'o') + '</small>' : '<small>' + on + '想以後每天這個時間自動約' + btn('dailyYes', '我也要', id, 'o') + '</small>';
+  }
   function favorCell(dk, m) {
     if (!dk || !dk.traded) return '';
     var fs = CORE.favorState(S(), dk.id, m.serial, now()); if (!fs.open && !fs.steps.length) return '';
@@ -1328,9 +1333,11 @@ var SHEETS = (function () {
   }
   // 成交結果下面一顆「送他一樣」（人情鏈）：之後在事件簿那一行、背包那一筆也按得到
   function favorOffer(d, m) { if (CORE.selfPair(d.a, d.b)) return ''; var fs = CORE.favorState(S(), d.id, m, now()); return fs.canSend ? '<div class="small fav"><button type="button" class="mini o" data-favor="' + d.id + '">送他一樣</button> 換得滿意，可以送他一樣；他可以收下或不用</div>' : ''; }
-  function dailyBox(d, m) { if (CORE.selfPair(d.a, d.b)) return ''; var st = CORE.dailyState(S(), m, d.id); if (!st || !st.can) return ''; return '<label class="arr daily"><input type="checkbox" data-daily="' + d.id + '"' + (st.mine ? ' checked' : '') + '>以後每天這個時間自動約' + (st.theirs ? '（對方勾了，你勾了就成立）' : '（兩邊都勾才成立）') + '</label>'; }
+  function dailyBox(d, m) { if (CORE.selfPair(d.a, d.b)) return ''; var st = CORE.dailyState(S(), m, d.id); if (st && st.why) return '<div class="small">' + esc(st.why) + '。</div>'; if (!st || !st.can) return ''; return '<label class="arr daily"><input type="checkbox" data-daily="' + d.id + '"' + (st.mine ? ' checked' : '') + '>以後每天這個時間自動約' + (st.theirs ? '（對方勾了，你勾了就成立）' : '（兩邊都勾才成立）') + '</label>'; }
+  // 成立了，下一次是哪一天：今天那個時間還沒到，今天那一筆就已經排好了；過了就從明天起
+  function dailyOn(st) { var s = CORE.roleOf(S(), st.a).slots.find(function (x) { return x.standing === st.id && !x.judged; }); return '固定約成立了：' + (s ? '今天 ' + hhmm(s.atUs) : '明天') + '起每天這個時間自動約，事件簿那一行標「每天」，按「停」結束'; }
   function bindDaily() {
-    $('popBody').querySelectorAll('[data-daily]').forEach(function (b) { b.onchange = function () { var r = run(function () { return CORE.wantDaily(S(), me().serial, b.dataset.daily, b.checked, now()); }, b.checked ? '勾了' : '取消了'); if (r.ok && r.value) msg('固定約成立了：明天起每天這個時間自動約，事件簿那一行標「每天」，按「停」結束'); }; });
+    $('popBody').querySelectorAll('[data-daily]').forEach(function (b) { b.onchange = function () { var r = run(function () { return CORE.wantDaily(S(), me().serial, b.dataset.daily, b.checked, now()); }, b.checked ? '勾了' : '取消了'); if (r.ok && r.value) msg(dailyOn(r.value)); else if (!r.ok) b.checked = !b.checked; }; });
     $('popBody').querySelectorAll('[data-favor]').forEach(function (b) { b.onclick = function () { var id = b.dataset.favor; KIT.close(); favorPop(id); }; });
   }
 
@@ -1572,6 +1579,8 @@ var SHEETS = (function () {
     gather: function (b) { gatherPop(b.dataset.id); },
     // 取消這個時段：有人約了也能取消，約了的人在事件簿最上面看到「小李取消了 12/20 19:00」；先問一次
     delSlot: function (b) { var x = CORE.slotOf(S(), b.dataset.id); if (!x) return; var who = x.slot.bookings.map(function (k) { return nameOf(CORE.partyOf(k)); }), go = function () { run(function () { CORE.deleteSlot(S(), me().serial, b.dataset.id, now()); }, who.length ? '取消了，約了的人會在事件簿最上面看到' : '取消了這個時段'); }; if (!who.length) { go(); return; } pop(x.slot.standing ? '取消這一天' : '取消這個時段', '已經有人約了：' + who.join('、') + '。取消以後他們會在事件簿最上面看到「' + me().name + '取消了 ' + CORE.shortTime(x.slot.atUs) + '」；取消不留紀錄。' + (x.slot.standing ? '固定約照舊，明天照常。' : ''), [{ label: '不取消', pri: true }, { label: '取消', warn: true, fn: go }]); },
+    dailyYes: function (b) { var r = run(function () { return CORE.wantDaily(S(), me().serial, b.dataset.id, true, now()); }, '勾了'); if (r.ok && r.value) msg(dailyOn(r.value)); },
+    dailyNo: function (b) { run(function () { CORE.wantDaily(S(), me().serial, b.dataset.id, false, now()); }, '收回了，不會每天自動約'); },
     stopDaily: function (b) { pop('停固定約', '停了以後不再每天自動約；已經成交的紀錄留著。', [{ label: '停', fn: function () { run(function () { CORE.stopStanding(S(), me().serial, b.dataset.id); }, '固定約停了'); } }, { label: '不要', pri: true }]); },
     redeem: function (b) { var h = S().holds.find(function (x) { return x.id === b.dataset.id; }); if (!h) return; var late = CORE.holdStatus(h, now()) === 'expired', ret = late && h.over && h.over.ret, back = late && !ret && h.over && h.over.st === 'back'; pop('兌現', '跟 ' + nameOf(h.issuer) + ' 換到「' + h.name + '」了嗎？按了對方就會在兌現那格簽名。' + (back ? '他已經把那一份加回可換了：先記下你說的，等他核對完才算。' : ret ? '他說你已經還回去了；收到過的話照樣可以按。' : late ? '保留的期限過了也照樣可以按。' : ''), [{ label: '還沒' }, { label: '換到了', pri: true, fn: function () { var r = run(function () { return CORE.redeem(S(), me().serial, b.dataset.id, now()); }, '換到了'), a = r.ok && r.value && r.value.ask; if (r.ok && r.value && r.value.claim) msg(r.value.no ? '記下了：你說收到了。' + nameOf(h.issuer) + '核對過說還在他那裡，兩邊說的都留著，不算兌現' : '記下了：你說收到了。等' + nameOf(h.issuer) + '核對，核對完以前不算兌現'); if (a) setTimeout(function () { pop('這條需要做到了嗎？', '你的需要「' + a.need + '」，你拿到的是「' + a.got + '」。', [{ label: '還沒' }, { label: '做到了', pri: true, fn: function () { run(function () { return CORE.needMet(S(), me().serial, a.id, now()); }, '需要收起來了'); } }]); }, 0); } }]); },
     quit: function (b) { var bl = CORE.quitBlockers(S(), b.dataset.id, now()); pop('不玩了', '刪掉 ' + me().name + '。' + (bl.length ? '還有 ' + bl.length + ' 筆你的東西沒被換走，會作廢；單機版持有人都在本機，視為同意。' : '沒有人收著你的東西。'), [{ label: '確定不玩了', fn: function () { run(function () { APP.quit(b.dataset.id); }, '角色刪掉了'); } }, { label: '不要', pri: true }]); },

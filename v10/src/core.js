@@ -494,7 +494,7 @@ var CORE = (function () {
     var c = roleChar(state, roleId), st = stockOf(c, resourceId), d = Math.floor(+delta), t = atUs || nowUs();
     if (!d) bad('數量要不是 0');
     if (st.avail + d < 0) bad('可換的不能小於 0');
-    sank(state, null, t); st.avail += d; if (d < 0) { sank(state, 'cut', t); ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); } else markPlus(state, c, resourceId, t);
+    sank(state, null, t); st.avail += d; if (d < 0) { sank(state, 'cut', t); ownCut(state, c, 'R' + resourceId); } else markPlus(state, c, resourceId, t);
     if (atUs) settleBacks(state, atUs); return st;
   }
   /* ---------- 實際數量（DESIGN 第 5 節「實際數量和重新分份」）----------
@@ -540,7 +540,7 @@ var CORE = (function () {
    * 還沒按好的不算，不管是誰送的：送再多也鎖不住別人的東西。照舊寫法另外留著的（keeps）已經不在可換裡，不重複算；留得不夠的，還差的那幾份照樣算（restOf）。
    * 沒有地方寫什麼時候還、做一次要多久，所以可以重複用的、幫忙的也一樣，給出去就當作還沒還；還回來了、多做得了一次，自己按「補」。
    * 可換的後來變少了，照按好的先後排，先答應的先有，約的時間早晚沒有關係。固定約是自動配的，排在每一筆按過好的後面；固定約一次只先算下一次，所以固定約之間看那一次從什麼時候開始算：上一次換完那一刻，剛成立的是成立那一刻。
-   * 一起成交沒算進去的那一筆，份數已經放出來了：再算回來，從算回來那一刻排；一直留在組裡的照原來的。打招呼密鑰是見面當場才答應的，只能用答應完別人還剩的，今天排好的固定約也算答應了（settleDirection）。 */
+   * 一起成交沒算進去的那一筆，份數已經放出來了：再算回來，從算回來那一刻排；一直留在組裡的照原來的。打招呼密鑰是見面當場才答應的，只能用答應完別人還剩的，固定約的下一次也先留著（spareOf）。 */
   function turnCmp(x, y) { return x.auto - y.auto || x.ok - y.ok || x.at - y.at || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0); }
   // 時段 s 裡 a、b 那一筆排在哪裡：ok＝按好那一刻（固定約：那一次開始算的那一刻；算回來的：算回來那一刻，照哪一版規則還是看按好那一刻）、auto＝自動配的
   function turnKey(state, s, a, b) { var st = s.standing ? standingOf(state, s.standing) : null, q = gathering(s) && inGroup(s, pairKey(a, b)); return { key: pairDealKey(s.id, a, b), at: s.atUs, ok: st ? dailySince(st, s.atUs) : Math.max(ruleTime(state, s, a, b, s.atUs), q && q.at || 0), auto: !!(s.standing || s.greet) }; }
@@ -575,8 +575,8 @@ var CORE = (function () {
   }
   // 已經算答應出去的每一筆：按過好的、今天排好的固定約，加上固定約的下一次
   function takenBy(state, c, at, skip) { return agreed(state, c).filter(function (x) { return !skip || !skip(x); }).concat(nextDaily(state, c, at)).sort(turnCmp); }
-  // 答應完別人，這一樣還剩幾份
-  function spareOf(state, c, id, at) { return Math.max(0, takenBy(state, c, at).reduce(function (n, x) { return n - (x.need[id] || 0); }, stockOf(c, id).avail)); }
+  // 答應完別人（固定約的下一次也算），這一樣還剩幾份
+  function spareOf(state, c, id) { return Math.max(0, takenBy(state, c).reduce(function (n, x) { return n - (x.need[id] || 0); }, stockOf(c, id).avail)); }
   // 再答應 want（{ 東西: 幾份 }）哪幾樣不夠：可換的扣掉已經答應的。at 是這一筆的時間；skip 是不算的那幾筆（改約好的那一份原本的、一起按的那一組自己的）
   function shortFor(state, c, want, at, skip) {
     var list = takenBy(state, c, at, skip);
@@ -607,16 +607,17 @@ var CORE = (function () {
     var want = restOf(state, c, d.key, d.ids, d.at).need[id] || 0, n = turnOf(state, c, id, turnKey(state, d.ref, d.giver, d.taker));
     return n >= want ? n : takenBy(state, c).reduce(function (k, x) { var m = x.need[id] || 0; return m <= k ? k - m : k; }, stockOf(c, id).avail);
   }
-  // 照原來的寫法另外留著的，只是照舊寫法給，順位還是照按好的先後：可換的變少了、新成立了固定約、有一次換完輪到下一次，先答應的那一筆不夠，就把替後面留著的放回可換給它。
-  // 還沒按好的邀請先讓，再來是最後答應的。湊得到整份才放；那一行已經改成另一樣東西的，不是同一份，不動
+  // 照原來的寫法另外留著的，只是照舊寫法給，順位還是照按好的先後：先答應的那一筆不夠，就把替後面留著的放回可換給它。
+  // 還沒按好的邀請先讓，再來是最後答應的。湊得到整份才放；那一行已經改成另一樣東西的，不是同一份，不動。
+  // 自己補減、取消、對方按好、有一次換完輪到下一次，都可能變成不夠、或剛好湊得到，所以不分是哪一種，平常每一格（expire）看、每一筆要判之前也看。回放了幾次
   function yieldKeeps(state, now) {
-    var seen = {}; keepsOf(state).forEach(function (k) { if (!(k.n > 0) || seen[k.role]) return; seen[k.role] = true; var x = charOf(state, k.role); if (x) while (yieldOne(state, x.char, now)); });
+    var seen = {}, n = 0; keepsOf(state).forEach(function (k) { if (!(k.n > 0) || seen[k.role]) return; seen[k.role] = true; var x = charOf(state, k.role); if (x) while (yieldOne(state, x.char, now)) n++; }); return n;
   }
   function yieldOne(state, c, now) {
-    var turn = {}, left = {}, vs = [version(c, now), tomorrowPeek(c, now)]; dealsOf(state, c, now).forEach(function (d) { turn[d.key] = d.kind === 'slot' ? turnKey(state, d.ref, d.giver, d.taker) : { key: d.key, at: d.at, ok: 0, auto: 2 }; });
+    var turn = null, vs, left = {}, look = function () { if (turn) return; turn = {}; vs = [version(c, now), tomorrowPeek(c, now)]; dealsOf(state, c, now).forEach(function (d) { turn[d.key] = d.kind === 'slot' ? turnKey(state, d.ref, d.giver, d.taker) : { key: d.key, at: d.at, ok: 0, auto: 2 }; }); };   // 真的有人不夠才查
     return takenBy(state, c).some(function (x) { return Object.keys(x.need).some(function (id) {
       var st = stockOf(c, id), n = left[id] == null ? st.avail : left[id], want = x.need[id]; if (want <= n) { left[id] = n - want; return false; }
-      var from = keepsOf(state).filter(function (k) { return k.role === c.id && k.res === id && k.n > 0 && turn[k.key] && turnCmp(x, turn[k.key]) < 0 && vs.every(function (v) { var y = resourceOf(v, id); return y && y.name === k.name && samePer(y, k); }); }).sort(function (a, b) { return turnCmp(turn[b.key], turn[a.key]); });
+      look(); var from = keepsOf(state).filter(function (k) { return k.role === c.id && k.res === id && k.n > 0 && turn[k.key] && turnCmp(x, turn[k.key]) < 0 && vs.every(function (v) { var y = resourceOf(v, id); return y && y.name === k.name && samePer(y, k); }); }).sort(function (a, b) { return turnCmp(turn[b.key], turn[a.key]); });
       if (from.reduce(function (m, k) { return m + k.n; }, n) < want) return false;
       from.forEach(function (k) { var m = Math.min(k.n, want - n); k.n -= m; st.avail += m; n += m; }); return true;
     }); });
@@ -1871,7 +1872,7 @@ var CORE = (function () {
     if (!ids.length) return { ok: false, selected: true, count: 0, given: 0, items: [], reason: note, note: note };
     var from = fromKept(ids, kept), count = countIds(ids.filter(function (id) { return !it[id].empty; })), given = Object.keys(count).reduce(function (n, id) { return n + count[id]; }, 0);
     var out = { ok: false, selected: true, count: ids.length, given: given, items: ids.map(function (id, i) { var x = it[id]; return withPer({ id: id, name: x.name, kind: x.kind, def: x.def, area: x.area, keepDays: x.keepDays, deliver: x.deliver, energy: x.energy, kcal: x.kcal, empty: x.empty, kept: from[i] }, x); }), reason: null, note: note };
-    var key = pairDealKey(slot.id, giver, taker), lost = restOf(state, gc, key, ids, atUs).lost, al = agreed(state, gc), turn = turnKey(state, slot, giver, taker), free = function (id) { return lost[id] ? 0 : slot.greet ? spareOf(state, gc, id, atUs) : turnOf(state, gc, id, turn, al); }, can = function (id) { return (kept[id] || 0) + free(id); };   // 另外留著的，加上可換的扣掉先答應別人、還沒到時間的
+    var key = pairDealKey(slot.id, giver, taker), lost = restOf(state, gc, key, ids, atUs).lost, al = agreed(state, gc), turn = turnKey(state, slot, giver, taker), free = function (id) { return lost[id] ? 0 : slot.greet ? spareOf(state, gc, id) : turnOf(state, gc, id, turn, al); }, can = function (id) { return (kept[id] || 0) + free(id); };   // 另外留著的，加上可換的扣掉先答應別人、還沒到時間的
     var left = remainingToday(state, g, atUs);
     if (given > left) { out.full = true; out.reason = g.name + ' 今天已經給滿了（每天最多給 ' + dailyMax(g, atUs) + ' 樣，還能給 ' + left + ' 樣，這一筆要給 ' + given + ' 樣）'; return out; }
     var short = Object.keys(count).filter(function (id) { return can(id) < count[id]; });
@@ -1975,17 +1976,17 @@ var CORE = (function () {
     state.holds.push(h); if (!h.favor) bindHold(state, d, h); return h;
   }
   // 那一微秒的判定：時間到了還沒判的時段，照時間順序一個一個判，每個都照那個時段的那一微秒（保留到期也照順序處理）。
-  // 約了就是會到：沒取消的就照選的判。過了判定窗才判的是補判（late）
-  function judge(state, now) {
+  // 約了就是會到：沒取消的就照選的判。過了判定窗才判的是補判（late）；real 是真的現在幾點（pass 補走以前的時間用）
+  function judge(state, now, real) {
     var out = [], due = [];
     state.roles.forEach(function (owner) { owner.slots.forEach(function (s) { if (!s.judged && s.atUs <= now) due.push({ owner: owner, s: s }); }); });
     due.sort(function (a, b) { return a.s.atUs - b.s.atUs; });
     due.forEach(function (x) {
-      var owner = x.owner, s = x.s, late = now >= s.atUs + DOCK_WINDOW_US, at = s.atUs;
-      s.judged = true; expireHolds(state, at);
+      var owner = x.owner, s = x.s, late = (real || now) >= s.atUs + DOCK_WINDOW_US, at = s.atUs;
+      yieldKeeps(state, at - 1); s.judged = true; expireHolds(state, at);
       try { judgeSlot(state, owner, s, [owner.serial].concat(s.bookings), at, late, out); } finally { settleEntries(state, s); settleCircles(state, s, at); }
     });
-    if (due.length) { expireHolds(state, now); sweepKeeps(state, now); yieldKeeps(state, now); syncGoals(state, now); }   // 補判完，保留到期也算到現在；另外留著沒用到的、目標的公告跟著更新；固定約換完這一次，下一次開始算
+    if (due.length) { expireHolds(state, now); sweepKeeps(state, now); syncGoals(state, now); }   // 補判完，保留到期也算到現在；另外留著沒用到的、目標的公告跟著更新
     return out;
   }
   function judgeSlot(state, owner, s, present, at, late, out) {
@@ -2093,7 +2094,23 @@ var CORE = (function () {
     });
   }
   // 保留到期（過了判定窗還沒判的時段由 judge 補判，不在這裡）
-  function expire(state, atUs) { state.cancels = cancelsOf(state).filter(function (x) { return x.slotAtUs + 7 * DAY_US > atUs; }); state.offerNotes = offerNotesOf(state).filter(function (n) { return (n.slotAtUs == null ? n.at : n.slotAtUs) + NOTE_DAYS * DAY_US > atUs; }); var n = expireHolds(state, atUs) + expireGreetWaits(state, atUs) + expireOffers(state, atUs); return n + sweepKeeps(state, atUs) + syncGoals(state, atUs); }
+  function expire(state, atUs) { state.cancels = cancelsOf(state).filter(function (x) { return x.slotAtUs + 7 * DAY_US > atUs; }); state.offerNotes = offerNotesOf(state).filter(function (n) { return (n.slotAtUs == null ? n.at : n.slotAtUs) + NOTE_DAYS * DAY_US > atUs; }); var n = expireHolds(state, atUs) + expireGreetWaits(state, atUs) + expireOffers(state, atUs); return n + sweepKeeps(state, atUs) + yieldKeeps(state, atUs) + syncGoals(state, atUs); }
+  // 把時間走到 now：排那一天的固定約、判到時間的、看期限。網頁關了幾天才打開，中間每一筆到時間的、每換一天，都停在那一刻做一次，誰先誰後才會跟一直開著一樣。
+  // 補走的時候寫的提醒從 now 起算，關再久，打開都看得到。一次最多走 400 站，剩下的下一格接著走。回 { docked 判了哪幾筆, changed 有沒有動到 }
+  function pass(state, now) {
+    var out = [], n = 0, k = 0, at = -Infinity;
+    do {
+      at = nextStop(state, now, at); n += runStandings(state, at); var res = judge(state, at, now); out = out.concat(res); n += res.length + expire(state, at);
+      offerNotesOf(state).forEach(function (x) { if (x.at === at && x.slotAtUs == null) x.at = now; });
+    } while (at < now && ++k < 400);
+    return { docked: out, changed: n > 0 };
+  }
+  // after 以後最早要停的那一刻：還沒判的時段、還沒按好的邀請約的時間、還沒排固定約的那一天 0 點；都還沒到就是 now
+  function nextStop(state, now, after) {
+    var t = now, see = function (x) { if (x != null && x > after && x < t) t = x; };
+    state.roles.forEach(function (r) { r.slots.forEach(function (s) { if (!s.judged) see(s.atUs); }); }); offersOf(state).forEach(function (o) { see(offerAt(state, o)); }); standingsOf(state).forEach(function (st) { if (st.active) see(dayStartUs(st.lastDay + 1)); });
+    return t;
+  }
   // 我預約了、還沒判定的時段
   function myBookings(state, me, atUs) {
     var out = [];
@@ -2124,16 +2141,31 @@ var CORE = (function () {
     if (d.a !== serial && d.b !== serial) bad('這不是你的對接');
     if (!d.traded) bad('沒成交的不能固定約'); if (d.tutorial) bad('教學的對接不能固定約'); if (d.together) bad('一起成交的時段不能固定約'); if (d.standing) bad('已經是固定約了');
     if (d.itemsA.concat(d.itemsB).some(function (it) { return it.kind === 'info'; })) bad('以前寫的訊息只留著看，不能固定約');
+    if (on && dailyLeft(d)) bad(DAILY_LEFT);
     d.dailyWant = d.dailyWant || {}; if (on) d.dailyWant[serial] = true; else delete d.dailyWant[serial];
-    if (d.dailyWant[d.a] && d.dailyWant[d.b]) {   // 兩邊都勾了：成立，明天起每天自動約
-      var st = { id: newId('sd'), a: d.a, b: d.b, ra: d.ra || null, rb: d.rb || null, tod: d.atUs - dayStartUs(dayNum(d.atUs)), itemsA: d.itemsA.map(function (it) { return it.id; }), itemsB: d.itemsB.map(function (it) { return it.id; }), fromDay: dayNum(d.atUs), lastDay: dayNum(d.atUs), okAt: now, active: true, docking: d.id, stoppedBy: null, terms: dockTerms(state, d) };
+    if (d.dailyWant[d.a] && d.dailyWant[d.b]) {   // 兩邊都勾了：成立，從下一次輪到那個時間起每天自動約。第二個人隔幾天才勾，已經過去的那幾次不補（lastDay＝那個時間已經過了的最後一天）
+      var tod = d.atUs - dayStartUs(dayNum(d.atUs)), today = dayNum(now), st = { id: newId('sd'), a: d.a, b: d.b, ra: d.ra || null, rb: d.rb || null, tod: tod, itemsA: d.itemsA.map(function (it) { return it.id; }), itemsB: d.itemsB.map(function (it) { return it.id; }), fromDay: dayNum(d.atUs), lastDay: Math.max(dayNum(d.atUs), dayStartUs(today) + tod > now ? today - 1 : today), okAt: now, active: true, docking: d.id, stoppedBy: null, terms: dockTerms(state, d) };
       standingsOf(state).push(st); d.standing = st.id; runStandings(state, now);
-      yieldKeeps(state, now);
       return st;
     }
     return null;
   }
-  function dailyState(state, serial, dockingId) { var d = dockingOf(state, dockingId); if (!d || !d.traded) return null; var w = d.dailyWant || {}, other = d.a === serial ? d.b : d.a; return { mine: !!w[serial], theirs: !!w[other], standing: d.standing || null, can: !d.tutorial && !d.together && !d.standing && !d.greet }; }
+  // 說好會剩下東西的那一筆，先不開放每天自動約：固定約每天照同樣的東西換，不會帶剩下的約定過去，隔天剩的就沒有人負責。說好沒有剩的照樣能約
+  var DAILY_LEFT = '這一筆說好了會剩下什麼，先不能每天自動約：每天剩多少、誰收走都要另外說。想再換，就再約一次';
+  // 成交時說好會剩的那幾項（b1 列出來的）；後來才補登、追加加工的不算
+  function agreedLeft(d) { var b = d.left && d.left.batches.find(function (x) { return x.id === 'b1'; }); return b ? b.items.filter(function (x) { return x.listed; }) : []; }
+  function dailyLeft(d) { return !!d.leftBad || agreedLeft(d).length > 0; }
+  // 舊存檔裡已經成立的那一種：停掉，不再往下排，兩邊的事件簿最上面都寫原因。已經排好的那一筆照換，不替它補寫剩料
+  function stopLeft(state, st, now) {
+    var d = st.active && st.docking && dockingOf(state, st.docking); if (!d || !dailyLeft(d)) return;
+    var own = roleOf(state, st.a), set = own && own.slots.some(function (s) { return s.standing === st.id && !s.judged; }), xs = agreedLeft(d), what = xs.slice(0, 3).map(function (x) { return '「' + x.name + '」'; }).join('、') + (xs.length > 3 ? '等 ' + xs.length + ' 樣' : '') || '東西';
+    st.active = false; st.stoppedBy = null; [[st.a, st.b], [st.b, st.a]].forEach(function (p) { noteTo(state, p[0], '跟' + nameOfP(state, p[1]) + '每天 ' + fmtUs(dayStartUs(st.fromDay) + st.tod).slice(11, 16) + ' 的固定約停了：當初說好會剩' + what + '，每天自動約的不會帶這個約定' + (set ? '。已經排好的那一筆照換' : '') + '。要再換就再約一次，把剩下的一起說好', null, now); });
+  }
+  function dailyState(state, serial, dockingId) {
+    var d = dockingOf(state, dockingId); if (!d || !d.traded) return null;
+    var w = d.dailyWant || {}, other = d.a === serial ? d.b : d.a, can = !d.tutorial && !d.together && !d.standing && !d.greet, no = can && dailyLeft(d), out = { mine: !!w[serial], theirs: !!w[other], standing: d.standing || null, can: can && !no };
+    if (no) out.why = DAILY_LEFT; return out;
+  }
   // 換日：每個固定約從上次補到今天，一天一筆（主人 a 用當初那個角色開時段、b 用他那個角色自動約、兩邊照配好的東西選；那一微秒照前一次換日時的規則表判）
   function runStandings(state, now) {
     var today = dayNum(now || nowUs()), n = 0;
@@ -4330,7 +4362,7 @@ var CORE = (function () {
           if (j.v >= 10 && out.offers.length !== (j.offers || []).length) bad('送出的那幾份有壞掉的');
           out.goals.forEach(function (g) { g.parts.forEach(function (p) { if (p.nid && !noticeOf(out, p.nid)) p.nid = null; }); }); fixSteps(out);
           if (!(j.model >= 5)) { fillTerms(out, nowUs()); retireGuide(out); if (out.issued.indexOf(GUIDE) < 0) out.issued.push(GUIDE); }
-          findOwedDocks(out);
+          standingsOf(out).forEach(function (st) { stopLeft(out, st, nowUs()); }); findOwedDocks(out);
           out.alloc = cleanAlloc(out, j); settlePends(out); trackBacks(out); if (!j.hand) out.holds.forEach(function (h) { if (!h.empty && (h.status === 'held' || h.over && h.status !== 'redeemed')) h.plus = -1; });   // hand：自己補過份數有沒有記在還沒確認的那幾筆上；舊存檔沒有，查不到
           if (validation) return out;
           return out;
@@ -5952,7 +5984,7 @@ var CORE = (function () {
     createRole: createRole, quit: quit, quitBlockers: quitBlockers, KINDS: KINDS, GIVE_KINDS: GIVE_KINDS, wantDaily: wantDaily, dailyState: dailyState, runStandings: runStandings, stopStanding: stopStanding, standingOf: standingOf, standingsOf: standingsOf, dayStartUs: dayStartUs, dockingOf: dockingOf, keyProblem: keyProblem, normKey: normKey, keyUsed: keyUsed, proposeGreet: proposeGreet, agreeGreet: agreeGreet, rejectGreet: rejectGreet, deleteGreet: deleteGreet, myGreets: myGreets, enterKey: enterKey, waitingOn: waitingOn, greetsOf: greetsOf, greetPair: greetPair, GREET_WAIT_US: GREET_WAIT_US, KEY_MAX: KEY_MAX, expireGreetWaits: expireGreetWaits,
     canVisit: canVisit, canCome: canCome, searchResources: searchResources, nextSlot: nextSlot, peopleCount: peopleCount, countPeople: countPeople, peopleText: peopleText, PEOPLE_NOTE: PEOPLE_NOTE, swapBook: swapBook, swapText: swapText, isDemo: isDemo, addCond: addCond, dockCount: dockCount, countsDock: countsDock, gaveNothing: gaveNothing,
     addSlot: addSlot, slotOf: slotOf, participants: participants, slotRoleId: slotRoleId, slotChar: slotChar, book: book, cancelBooking: cancelBooking, setWants: setWants, wantsOf: wantsOf, wantsValid: wantsValid, wantsGone: wantsGone, goneText: goneText, wantCount: wantCount, pairCounts: pairCounts, cancelNotices: cancelNotices, ackCancel: ackCancel, contactVisible: contactVisible,
-    DOCK_WINDOW_US: DOCK_WINDOW_US, judge: judge, expire: expire, myBookings: myBookings, settleDirection: settleDirection,
+    DOCK_WINDOW_US: DOCK_WINDOW_US, judge: judge, expire: expire, pass: pass, myBookings: myBookings, settleDirection: settleDirection,
     LEFT_UNITS: LEFT_UNITS, LEFT_HOW: LEFT_HOW, LEFT_ITEMS: LEFT_ITEMS, LEFT_TEXT: LEFT_TEXT, LEFT_NOTE: LEFT_NOTE, fmtQty: fmtQty, leftSides: leftSides, leftReady: leftReady, leftSame: leftSame, leftOffer: leftOffer, leftView: leftView, leftClaim: leftClaim, leftSay: leftSay, leftUnsay: leftUnsay, leftFix: leftFix, leftRange: leftRange, leftRule: leftRule, leftBackOk: leftBackOk, leftSig: leftSig, LEFT_QTY: LEFT_QTY, LEFT_FATES: LEFT_FATES, leftActual: leftActual, leftSupply: leftSupply, leftReceive: leftReceive, leftFate: leftFate, leftUnfate: leftUnfate, leftExtra: leftExtra, leftAsk: leftAsk, leftAgree: leftAgree, leftDrop: leftDrop, leftBackChoices: leftBackChoices, leftTodos: leftTodos, leftOfGoal: leftOfGoal, goalFlow: goalFlow, goalOverused: goalOverused, partFrom: partFrom, goalUse: goalUse,
     agreedOn: agreedOn, lacking: lacking, freeOf: freeOf, qtySig: qtySig, poolOf: poolOf, retiredPools:retiredPools, lastRow:lastRow, repack: repack, useLoose: useLoose, fmtBase: fmtBase, baseIn: baseIn, readBase: readBase, perText: perText, unitKind: unitKind, countUnit: countUnit, lotsOf: lotsOf, bookUse: bookUse, bookUses: bookUses, useLock: useLock, setMade: setMade, linkStep: linkStep, takeStep: takeStep, ownItem: ownItem, prodFree: prodFree, itemFree: itemFree, ownLeftSet: ownLeftSet, ownLeftFate: ownLeftFate, ownLeftUndo: ownLeftUndo, ownLeftTable: ownLeftTable, ownLeftNeed: ownLeftNeed, ownLeftView: ownLeftView, dealChoices: dealChoices, linkDeal: linkDeal, dealsOfGoal: dealsOfGoal, stepView: stepView, stepsOf: stepsOf, goalMatter: goalMatter, leftProgress: leftProgress, leftFinish: leftFinish, autoFinishBatch: autoFinishBatch, ACT_NAME: ACT_NAME, stepTitle: stepTitle,
     sendOffer: sendOffer, reviseOffer: reviseOffer, withdrawOffer: withdrawOffer, declineOffer: declineOffer, acceptOffer: acceptOffer, expireOffers: expireOffers, offersOf: offersOf, offersFor: offersFor, offerAt: offerAt, offerNotes: offerNotes, ackOfferNote: ackOfferNote, demoAgree: demoAgree, cancelPair: cancelPair, selfTrade: selfTrade, okGreet: okGreet, noGreet: noGreet, agreePair: agreePair, pairHas: pairHas, pairKey: pairKey, circleOfSlot: circleOfSlot, migrateOffers: migrateOffers, checkOffer: checkOffer, tickIds: tickIds, OFFER_MIN_US: OFFER_MIN_US, DEMO_PEOPLE: DEMO_PEOPLE, DEMO_OK_US: DEMO_OK_US,

@@ -18,10 +18,75 @@
   function got(s, d, at, skip) { s.holds.filter(function (h) { return h.docking === d.id && h.status === 'held' && h.name !== skip; }).forEach(function (h) { C.redeem(s, h.holder, h.id, at); }); }
   function walk(s, from, to) { for (var t = from; t < to; t += DAY / 4) { C.runStandings(s, t); C.judge(s, t); C.expire(s, t); } }
   var when = function (us) { return C.fmtUs(us).slice(11, 16); };
+  // 等得到的那一刻：三分鐘後的整分；快半夜就是今天的最後一刻（改過的寫法明天才生效，今天的約不能掉到明天去）
+  function soon(now) { var t = Math.ceil((now + 3 * MIN) / MIN) * MIN, end = C.dayStartUs(C.dayNum(now) + 1) - 1; return Math.min(t, end); }
+  function ten(now) { return C.dayStartUs(C.dayNum(now) + 1) + 10 * HOUR; }   // 明天 10:00
+  // 工坊：drills 把電鑽、3 把鋸子；小林要電鑽、阿華要鋸子，約明天 10:00 一起換；小美要電鑽，約今天
+  function shop(drills, now) {
+    var s = world([['小林', [thing('tea', '熱茶', 9)]], ['工坊', [thing('drill', '電鑽', drills, { def: '電鑽', keepDays: 2 }), thing('saw', '鋸子', 3, { keepDays: 2 })]], ['阿華', [thing('bun', '麵包', 9)]], ['小美', [thing('cake', '蛋糕', 9)]]], now), sl = C.addSlot(s, P2, ten(now), 5, now - 3 * HOUR, true, null, true);
+    C.sendOffer(s, P1, { to: P2, get: ['drill'], give: ['tea'], slot: sl.id }, now - 2 * HOUR); C.sendOffer(s, P3, { to: P2, get: ['saw'], give: ['bun'], slot: sl.id }, now - 2 * HOUR + MIN); return { s: s, slot: sl };
+  }
+  function yes(s, from, get, give, at, t) { var o = C.sendOffer(s, from, { to: P2, get: [get], give: [give], at: at }, t); C.acceptOffer(s, P2, o.id, t + MIN); }
+  // 阿華請工坊加工木材，說好木屑 2～5 公斤
+  function wood(s, at) { var o = C.sendOffer(s, P1, { to: P2, get: ['cut'], give: ['bento'], at: at, left: { need: [P1] } }, at - 20 * MIN); C.leftOffer(s, P2, o.id, Object.assign({}, o.left, { items: [{ name: '木屑', unit: '公斤', min: 2, max: 5 }] }), at - 15 * MIN); C.acceptOffer(s, o.to, o.id, at - 10 * MIN); C.judge(s, at + 1); return s.dockings[s.dockings.length - 1]; }
+  function sawmill(now) { return world([['阿華', [thing('bento', '便當', 9)]], ['工坊', [act('cut', '加工木材', 9), thing('board', '木板', 1, { keepDays: 9 })]]], now); }
 
   /* ---------- 情境 ---------- */
   // who＝第幾個人、go＝看哪裡（of＝看第幾個人的那一張）、see＝該看到什麼；tip＝另外可以試的、note＝要先知道的
+  // fresh＝這一次才改的，排在前面
   var CASES = [
+    { id: 'out', fresh: true, name: '拿掉的人不占電鑽', sub: '工坊只有 1 把。小林本來在明天一起換的那一組，後來拿掉了；電鑽答應了今天的小美', make: function (now) {
+      var w = shop(1, now), s = w.s, at = soon(now), keys = C.gatherRows(s, w.slot, P2); C.setGather(s, P2, w.slot.id, keys.map(function (r) { return r.key; }), now - 90 * MIN); C.setGather(s, P2, w.slot.id, C.gatherRows(s, w.slot, P2).filter(function (r) { return r.who === P3; }).map(function (r) { return r.key; }), now - 80 * MIN);
+      yes(s, P4, 'drill', 'cake', at, now - HOUR); return { s: s, at: at, day: ten(now) };
+    }, steps: function (m) { return [
+      { who: 1, go: 'res', see: '電鑽可換 1 份，已答應 1 份；點「已答應」，只有小美。' },
+      { who: 1, go: 'res', see: '把電鑽的「怎樣算給到了」改成「一把電鑽」：直接改好，不會再跳出小林那一筆。還是可換 1、已答應小美。' },
+      { who: 0, go: 'log', day: m.day, see: '最上面寫工坊按的那一組沒有算這一筆，到時間不會換。' },
+      { who: 1, go: 'log', day: m.at, see: '等到 ' + when(m.at) + '：小美換到電鑽。' }]; },
+      tip: '按「重做」，先把電鑽「補」1 份，再到明天那一組把小林勾回來：加得回去。之後按「減」，寫會換不到的是小林，不是小美，因為拿掉過的要重新排。' },
+
+    { id: 'zero', fresh: true, name: '留不夠，當場就說', sub: '工坊只有 1 把電鑽，答應了今天的小美；小林也要電鑽，跟阿華約明天一起換', make: function (now) {
+      var w = shop(1, now), at = soon(now); yes(w.s, P4, 'drill', 'cake', at, now - HOUR); return { s: w.s, at: at, day: ten(now) };
+    }, steps: function (m) { return [
+      { who: 1, go: 'res', see: '把電鑽的「怎樣算給到了」改成「一把電鑽」，問你的時候選「能照原來的給」。' },
+      { who: 1, go: 'log', day: m.day, see: '按「看這一組」，小林、阿華都勾著，按「就這些，一起換」：按不下去，寫小林要 1 份電鑽，只留到 0 份。什麼都沒變。' },
+      { who: 1, go: 'log', day: m.day, see: '再按「看這一組」，把小林的勾拿掉再按：阿華那一筆記得下去。' },
+      { who: 1, go: 'log', day: m.at, see: '等到 ' + when(m.at) + '：小美照樣換到電鑽。' }]; },
+      tip: '按「重做」，做完第 1 步以後到資源表把電鑽「補」1 份（真的有第二把），再做第 2 步：三個人都換得到。' },
+
+    { id: 'daily', fresh: true, name: '每天的約先拿', sub: '電鑽剩 1 把，是阿華每天這個時間的；小林送來明天的邀請，工坊還沒按好', make: function (now) {
+      var s = world([['小林', [thing('tea', '熱茶', 9)]], ['工坊', [thing('drill', '電鑽', 2, { def: '電鑽', keepDays: 2 })]], ['阿華', [thing('bun', '麵包', 9)]]], now), at = soon(now), t = at - DAY, d = swap(s, P3, P2, ['drill'], ['bun'], t);
+      got(s, d, t + MIN); C.wantDaily(s, P3, d.id, true, t + 2 * MIN); C.wantDaily(s, P2, d.id, true, t + 3 * MIN); C.runStandings(s, now); C.sendOffer(s, P1, { to: P2, get: ['drill'], give: ['tea'], at: ten(now) }, now - MIN); return { s: s, at: at };
+    }, steps: function (m) { return [
+      { who: 1, go: 'res', see: '電鑽可換 1 份，已答應 1 份；點「已答應」，是阿華每天的約。' },
+      { who: 1, go: 'res', see: '把電鑽的「怎樣算給到了」改成「一把電鑽」，選「能照原來的給」：還是可換 1、已答應阿華，沒有替小林另外留走。' },
+      { who: 1, go: 'log', day: m.at, see: '等到 ' + when(m.at) + '：阿華今天這一筆照樣換到。' }]; } },
+
+    { id: 'again', fresh: true, name: '追加那一批，同意時再核一次', sub: '工坊送出第二批「邊料 0～2 公升」，阿華還沒同意；工坊又在第一批補登了邊料 1 公斤', make: function (now) {
+      var s = sawmill(now), at = now - 3 * HOUR, d = wood(s, at); got(s, d, at + 10 * MIN); C.leftActual(s, P2, d.id, 'b1', 0, 4, null, at + 20 * MIN); C.leftAsk(s, P2, d.id, [{ name: '邊料', unit: '公升', min: 0, max: 2 }], at + 30 * MIN); C.leftExtra(s, P2, d.id, 'b1', { name: '邊料', unit: '公斤', qty: 1 }, at + 40 * MIN); return { s: s, at: at };
+    }, steps: function (m) { return [
+      { who: 0, go: 'log', day: m.at, see: '打開「剩下的」，第二批按「同意這批區間」：按不下去，寫一邊記公斤、一邊記公升，要先講好用哪一種。第一批的紀錄沒有動。' },
+      { who: 1, go: 'log', day: m.at, see: '打開「剩下的」，第二批按「收回」。再點「要追加加工？」，填邊料、公克、0、500，送出去。' },
+      { who: 0, go: 'log', day: m.at, see: '打開「剩下的」，按「同意這批區間」：這次可以，500 公克換算成 0.5 公斤。' },
+      { who: 1, go: 'log', day: m.at, see: '第二批的邊料記一共產生 0.5：最上面寫全部加起來 1.5 公斤，兩批還是分開列。' }]; } },
+
+    { id: 'undo', fresh: true, name: '更正還回來的木板', sub: '木屑 5 公斤本來要換回給工坊；木板還回來以後，阿華收下木屑，自己用掉了', make: function (now) {
+      var s = sawmill(now), at = now - 6 * HOUR, d = wood(s, at), e; got(s, d, at + 5 * MIN); C.leftActual(s, P2, d.id, 'b1', 0, 5, null, at + 10 * MIN);
+      e = swap(s, P1, P2, ['board'], [X], at + HOUR); var h = s.holds.find(function (x) { return x.docking === e.id; }); C.leftFate(s, P1, d.id, 'b1', 0, { qty: 5, how: 'back', hold: h.id }, at + 2 * HOUR);
+      C.cameBack(s, P2, h.id, at + 3 * HOUR, true); C.leftReceive(s, P1, d.id, 'b1', 0, 5, null, at + 4 * HOUR); C.leftFate(s, P1, d.id, 'b1', 0, { qty: 5, how: 'self' }, at + 4 * HOUR + MIN); return { s: s, at: at, board: at + HOUR };
+    }, steps: function (m) { return [
+      { who: 0, go: 'log', day: m.at, see: '加工木材那一筆打開「剩下的」：已收 5 公斤、自己用 5 公斤，寫都處理完了。' },
+      { who: 1, go: 'log', day: m.board, see: '木板那一筆點收貨進度，在「這一筆交了什麼」按「加錯了」：木板又替阿華留著。' },
+      { who: 0, go: 'log', day: m.at, see: '再打開「剩下的」：還是已收 5、自己用 5、都處理完了。那 5 公斤沒有又跑出來等著換回。' }]; } },
+
+    { id: 'join', fresh: true, name: '晚一點才說「我也要」', sub: '木板那一筆，阿華勾了以後每天自動約，工坊還沒勾；加工木材那一筆說好了會剩木屑', make: function (now) {
+      var s = sawmill(now), t = now - 2 * HOUR, at = soon(now), d = swap(s, P1, P2, ['board'], ['bento'], t), o; got(s, d, t + MIN); C.wantDaily(s, P1, d.id, true, t + 2 * MIN); C.restock(s, P2, 'board', 3, t + 3 * MIN);
+      o = C.sendOffer(s, P1, { to: P2, get: ['cut'], give: ['bento'], at: at, left: { need: [P1] } }, now - 20 * MIN); C.leftOffer(s, P2, o.id, Object.assign({}, o.left, { items: [{ name: '木屑', unit: '公斤', min: 2, max: 5 }] }), now - 15 * MIN); C.acceptOffer(s, o.to, o.id, now - 10 * MIN); return { s: s, t: t, at: at };
+    }, steps: function (m) { return [
+      { who: 1, go: 'log', day: m.t, see: '木板那一筆寫「阿華想以後每天這個時間自動約」：按「我也要」，固定約成立，從下一次這個時間起自動約。' },
+      { who: 1, go: 'log', day: m.at, see: '等到 ' + when(m.at) + '，加工木材成交：跳出來的那一張沒有「以後每天」可以勾，寫這一筆說好了會剩下什麼，要再換就再約一次。' }]; },
+      tip: '按「重做」，換成阿華看同一天的事件簿：木板那一筆寫等工坊也要，按「收回」，工坊那裡就不問了。' },
+
     { id: 'two', name: '兩份都忘了按', sub: '乙的 2 份木板給了甲、丙，兩個人都忘了按收到；過了期限，乙兩份都加回可換', make: function (now) {
       var s = world([['甲', [thing('tea', '熱茶', 9)]], ['乙', [thing('board', '木板', 2, { keepDays: 2 })]], ['丙', [thing('bun', '麵包', 9)]], ['丁', [thing('cake', '蛋糕', 9)]]], now), t = now - 4 * DAY, d = [swap(s, P1, P2, ['board'], ['tea'], t), swap(s, P3, P2, ['board'], ['bun'], t + HOUR)];
       d.forEach(function (x) { got(s, x, t + 2 * HOUR, '木板'); }); walk(s, t + 3 * HOUR, now); C.expire(s, now); s.holds.filter(function (h) { return h.name === '木板'; }).forEach(function (h, i) { C.addBack(s, P2, h.id, now - 30 * MIN + i * MIN); }); return { s: s, at: t };
@@ -176,8 +241,8 @@
     d.id = 'casePop'; d.className = 'atlas a-modal';
     d.innerHTML = '<div class="a-box" role="dialog" aria-modal="true" aria-labelledby="caseTitle"><div class="a-title"><strong id="caseTitle">' + (c ? E(c.name) : '驗收情境') + '</strong>' + b('close', '關起來', 'textonly') + '</div><div class="a-content">' +
       (c ? '<p class="a-note">' + E(c.sub) + '。現在是<b>' + E(A.me().name) + '</b>。照順序按，看完再按最上面的「試用版」或「驗收情境」回到這裡。事件簿、資源表、規則表把手機轉橫比較好看。</p><ol class="c-steps">' + steps.map(function (st, i) { return '<li>' + b('step', (i + 1) + '　' + name(st.who) + '：看' + WHERE[st.go], 'line', i) + '<p>' + E(st.see) + '</p></li>'; }).join('') + '</ol>' + (c.tip ? '<p class="a-note">也可以試：' + E(c.tip) + '</p>' : '') + (c.note ? '<p class="a-note">' + E(c.note) + '</p>' : '') +
-        '<div class="c-row">' + b('load', '重做這個情境', 'solid', c.id) + b('leave', cur.saved ? '拿回我自己的那一份' : '不看了，自己從頭玩', 'line') + '</div><h3>換別的情境</h3>' : '<p class="a-note">這是試用版。有些規則要過好幾天、要好幾個人才看得到，這裡先把紀錄做好，點一個就能照步驟按。' + (A.hasOwn() ? '你現在這一份會先備份，按「拿回我自己的那一份」就換回來。' : '') + '</p>') +
-      '<div class="a-suite">' + CASES.filter(function (x) { return x !== c; }).map(function (x) { return b('load', '<span><b>' + E(x.name) + '</b><small>' + E(x.sub) + '</small></span>', 'line c-case', x.id); }).join('') + (c ? '' : b('close', '先不看，自己玩', 'textonly')) + '</div></div></div>';
+        '<div class="c-row">' + b('load', '重做這個情境', 'solid', c.id) + b('leave', cur.saved ? '拿回我自己的那一份' : '不看了，自己從頭玩', 'line') + '</div>' : '<p class="a-note">這是試用版。有些規則要過好幾天、要好幾個人才看得到，這裡先把紀錄做好，點一個就能照步驟按。' + (A.hasOwn() ? '你現在這一份會先備份，按「拿回我自己的那一份」就換回來。' : '') + '</p>') +
+      [['這一次改的', true], ['之前驗收過的', false]].map(function (g) { return '<h3>' + g[0] + '</h3><div class="a-suite">' + CASES.filter(function (x) { return x !== c && !!x.fresh === g[1]; }).map(function (x) { return b('load', '<span><b>' + E(x.name) + '</b><small>' + E(x.sub) + '</small></span>', 'line c-case', x.id); }).join('') + (c || g[1] ? '' : b('close', '先不看，自己玩', 'textonly')) + '</div>'; }).join('') + '</div></div>';
     d.onclick = function (e) {
       if (e.target === d) return shut(); var t = e.target.closest('[data-k]'); if (!t) return; var k = t.dataset.k;
       if (k === 'close') shut(); else if (k === 'load') load(CASES.find(function (x) { return x.id === t.dataset.v; })); else if (k === 'leave') leave(); else show(steps[+t.dataset.v]);

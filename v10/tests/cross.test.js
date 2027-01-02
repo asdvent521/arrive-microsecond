@@ -25,6 +25,8 @@ function world(C) {
   Q.join = function (s, who, slot, get, now) { get = [].concat(get || 'dr'); return C.sendOffer(s, who, { to: W, get: get, give: rep(OWN[who], get.length), slot: slot }, now || NOW).id; };
   Q.press = function (s, slot, who, now, keep) { var rows = C.gatherRows(s, C.slotOf(s, slot).slot, W), keys = rows.filter(function (r) { return who.indexOf(r.who) >= 0; }).map(function (r) { return r.key; }); if (keys.length !== who.length) throw Error('這一組勾不到那幾個人'); return C.setGather(s, W, slot, keys, now, keep); };
   Q.group = function (drills, more) { var s = Q.world(drills), g = Q.open(s); Q.join(s, L, g, more || 'dr', NOW + 1); Q.join(s, H, g, 'saw', NOW + 2); return { s: s, g: g }; };
+  // 網頁關著，到 t 才打開，走幾格（以前的版本沒有 pass：照那時候每一格做的順序）
+  Q.later = function (s, t) { for (var i = 0; i < 9; i++) { if (C.pass) C.pass(s, t); else { C.judge(s, t); C.expire(s, t); C.runStandings(s, t); } } };
   Q.go = function (s, to, from) { for (var t = from || NOW; t <= to; t += 30 * MIN) { C.judge(s, t); C.expire(s, t); C.runStandings(s, t); } };
   // 阿華（或別人）昨天換到一把、按了收到，兩邊都勾「以後每天」
   Q.daily = function (s, who, h, tick) { var t = at(h == null ? 9 : h, -1), id = Q.ask(s, who, t, t - 9 * MIN); Q.yes(s, id, t - 8 * MIN); C.judge(s, t + 1); var d = s.dockings[s.dockings.length - 1]; if (!d.traded) throw Error(d.reason); C.redeem(s, who, s.holds.find(function (x) { return x.docking === d.id && x.holder === who; }).id, t + 2); tick = tick || t + 3; C.wantDaily(s, who, d.id, true, tick); return C.wantDaily(s, W, d.id, true, tick + 1); };
@@ -134,19 +136,52 @@ var CASES = {
     });
   },
 
+  /* ---------- F　說好會剩下東西的，先不能每天自動約；第二個人晚一點才勾 ---------- */
+  'F1 說好會剩下東西的那一筆，兩邊都勾不到「以後每天」，說得出為什麼；沒約定的、說好沒有剩的照勾，後來才補登的剩料不影響': function (Q) {
+    var C = Q.C, K = Q.K, s = K.world(), m = K.wood(s, { min: 2, max: 5 }), t = K.T + 10 * K.MIN, st = C.dailyState(s, K.A, m.id); eq(3, [st.can, st.mine, st.theirs], [false, false, false]); must(3, /說好了會剩下什麼/.test(st.why), '說得出為什麼：' + st.why);
+    each([K.A, K.B], function (who) { K.blocked(3, s, function () { C.wantDaily(s, who, m.id, true, t); }, /每天剩多少、誰收走都要另外說/); }); eq(3, s.standings || [], []); C.wantDaily(s, K.A, m.id, false, t);
+    // 以前勾過一邊的舊存檔：另一邊再勾也擋，取消得掉
+    s.dockings.find(function (d) { return d.id === m.id; }).dailyWant = { }; s.dockings[0].dailyWant[K.A] = true; s = K.reopen(s); K.blocked(3, s, function () { C.wantDaily(s, K.B, m.id, true, t + 1); }, /剩下什麼/); C.wantDaily(s, K.A, m.id, false, t + 2); eq(3, C.dailyState(s, K.A, m.id).mine, false);
+    // 沒約定、說好沒有剩（勾完才補登一項、補登一項才勾）：都照勾，明天換得到，每天那一筆不會憑空多出剩料
+    each([0, 1, 2], function (way) {
+      var z = K.world(), at = K.T, o = C.sendOffer(z, K.A, Object.assign({ to: K.B, get: ['cut'], give: ['tea'], at: at }, way ? { left: { need: [K.A] } } : {}), at - 5 * K.MIN); if (way) C.leftOffer(z, K.B, o.id, Object.assign({}, o.left, { none: true, items: [] }), at - 4 * K.MIN); C.acceptOffer(z, o.to, o.id, at - 3 * K.MIN); C.judge(z, at + 1); var d = z.dockings[0], extra = function () { C.leftExtra(z, K.B, d.id, 'b1', { name: '木屑', unit: '公斤', qty: 1 }, at + 2); }; if (way === 2) extra(); eq(3, [!!d.left, C.dailyState(z, K.A, d.id).can], [way > 0, true]); each([K.A, K.B], function (who) { C.wantDaily(z, who, d.id, true, at + 3); }); eq(3, z.standings.length, 1); if (way === 1) extra();
+      z = K.reopen(z); for (var x = at; x <= at + K.DAY + K.MIN; x += 30 * K.MIN) { C.judge(z, x); C.expire(z, x); C.runStandings(z, x); } var y = z.dockings.filter(function (q) { return q.standing && q.atUs === at + K.DAY; }); eq(3, [y.map(function (q) { return [q.traded, !!q.left]; }), C.offerNotes(z, K.A, x).length], [[[true, false]], 0], '隔天照換');
+    });
+  },
+  'F2 第二個人隔了三天才勾：從下一次輪到那個時間起算，已經過去的那幾次不會一次補成交；今天那個時間還沒到就從今天起，過了就從明天起': function (Q) {
+    var C = Q.C; each([8, 10], function (h) { var early = h < 9, s = Q.world(6), y = Q.at(9, -3), now = Q.at(h); Q.yes(s, Q.ask(s, Q.H, y, y - 9 * Q.MIN), y - 8 * Q.MIN); C.judge(s, y + 1); var d = s.dockings[0].id; C.wantDaily(s, Q.H, d, true, y + 2); Q.go(s, now, y + 3); s = Q.K.reopen(s); eq(4, [C.dailyState(s, Q.W, d).theirs, C.dailyState(s, Q.W, d).mine, C.dailyState(s, Q.W, d).can], [true, false, true]); C.wantDaily(s, Q.W, d, true, now + 1); Q.go(s, now + 50 * Q.MIN, now + 2); eq(4, [s.dockings.length, Q.stock(s)[0]], [1, 5], '已經過去的不補'); s = Q.K.reopen(s); Q.go(s, Q.at(9.5, 2), now + 51 * Q.MIN); eq(4, [Q.done(s, Q.H, Q.at(9, -1)), Q.done(s, Q.H, Q.at(9)), Q.done(s, Q.H, Q.at(9, 1)), Q.done(s, Q.H, Q.at(9, 2)), Q.all(s)], [null, early || null, true, true, 6], '之後每天一筆'); });
+    // 一個人連按兩次不算兩邊都勾；成立以後再按、重開再按，都不會多一個
+    var z = Q.world(6), when = Q.at(7.5), id; Q.yes(z, Q.ask(z, Q.H, when, when - 9 * Q.MIN), when - 8 * Q.MIN); C.judge(z, when + 1); id = z.dockings[0].id; each([2, 3], function (k) { C.wantDaily(z, Q.H, id, true, when + k); }); z = Q.K.reopen(z); eq(4, [(z.standings || []).length, C.dailyState(z, Q.W, id).theirs], [0, true], '只有阿華勾，連按也不成立'); C.wantDaily(z, Q.W, id, true, when + 4);
+    each([false, true], function (again) { if (again) z = Q.K.reopen(z); each([Q.W, Q.H], function (who) { eq(4, C.dailyState(z, who, id).can, false, '已經成立，不再問'); each([true, false], function (on) { Q.stop(z, function () { C.wantDaily(z, who, id, on, when + 5); }, /已經是固定約了/); }); }); }); Q.go(z, Q.at(10, 1), when + 6); eq(4, [z.standings.length, z.dockings.filter(function (y) { return y.standing && y.id !== id; }).length], [1, 1], '隔天只多一筆');
+    // 晚上成交、半夜過後才勾：隔天晚上那一次照算，不會跳過一天
+    var s = Q.world(6), y = Q.at(22, -1), now = Q.at(0.4); Q.yes(s, Q.ask(s, Q.H, y, y - 9 * Q.MIN), y - 8 * Q.MIN); C.judge(s, y + 1); each([Q.H, Q.W], function (who, i) { C.wantDaily(s, who, s.dockings[0].id, true, now + i); }); s = Q.K.reopen(s); Q.go(s, Q.at(22.5), now + 3); eq(4, [Q.done(s, Q.H, Q.at(22)), s.dockings.length], [true, 2], '今天晚上就是下一次');
+  },
+
+  'F3 以前已經成立、當初說好會剩東西的固定約：不再往下排，兩邊都說得出為什麼；已經排好的那一筆照換，別的固定約不受影響': function (Q) {
+    var C = Q.C, K = Q.K; each([false, true], function (lined) { each([false, true], function (bad) {
+      var s = K.world({ teach: { avail: 30 } }), at = K.T - K.DAY, tag = JSON.stringify([lined, bad]), one = function (what, left) { var o = C.sendOffer(s, K.A, Object.assign({ to: K.B, get: [what], give: ['tea'], at: at }, left ? { left: { need: [K.A] } } : {}), at - 20 * K.MIN); if (left) C.leftOffer(s, K.B, o.id, Object.assign({}, o.left, { items: [{ name: '木屑', unit: '公斤', min: 2, max: 5 }] }), at - 15 * K.MIN); C.acceptOffer(s, K.A === o.to ? K.A : K.B, o.id, at - 10 * K.MIN); return o; };
+      one('cut', true); C.judge(s, at + 1); at += K.MIN; one('teach'); C.judge(s, at + 1); var d = s.dockings[0], left = d.left; eq(3, [s.dockings.length, !!left, !!s.dockings[1].left], [2, true, false]);
+      delete d.left; each(s.dockings.slice(), function (y) { each([K.A, K.B], function (who) { C.wantDaily(s, who, y.id, true, at + 2); }); }); if (lined) C.runStandings(s, K.T - 60 * K.MIN); if (bad) d.leftBad = '讀不出來'; else d.left = left; s = K.reopen(C.readCopy(K.saved(s)));   // 以前的版本不擋：先拿掉約定再勾，做出來的跟那時候一樣。打開就停，再開一次不會再說一次
+      for (var x = K.T - 59 * K.MIN; x <= K.T + 2 * K.DAY + 30 * K.MIN; x += 30 * K.MIN) { C.judge(s, x); C.expire(s, x); C.runStandings(s, x); if (x === K.T + K.MIN) s = K.reopen(s); }
+      var st = function (k) { return s.standings.find(function (y) { return y.docking === s.dockings[k].id; }); }, days = function (k) { return s.dockings.filter(function (y) { return y.standing === st(k).id && y !== s.dockings[k]; }).map(function (y) { return y.traded; }); }, notes = function (who) { return C.offerNotes(s, who, K.T + K.MIN).map(function (y) { return y.text; }); };
+      eq(3, [st(0).active, days(0), st(1).active, days(1)], [false, lined ? [true] : [], true, [true, true, true]], '說好會剩東西的停了，另一個照舊每天換 ' + tag); each([K.A, K.B], function (who) { var t = notes(who); eq(3, t.length, 1, '只說一次 ' + tag + t.join()); must(3, /固定約停了/.test(t[0]) && /再約一次/.test(t[0]) && (bad || /木屑/.test(t[0])) && /照換/.test(t[0]) === lined, '說得出為什麼、怎麼辦 ' + t[0]); }); K.sound(s, tag);
+    }); });
+  },
+
   /* ---------- G　重新排隊、臨時的密鑰 ---------- */
-  'G1 說過不換、份數已經放出來的那一筆再加回來，從加回來那一刻排；一直留在組裡的照原來的；照哪一版規則還是看當初按好那一刻': function (Q) {
-    var C = Q.C, t = Q.NOW + 10 * Q.MIN, lack = function (s) { return C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; }); }, end = function (s) { s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); return [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1)), Q.done(s, Q.H, Q.at(10, 1))]; }, ok = function (x) { var y = C.slotOf(x.s, x.g).slot; return y.okAt[Object.keys(y.okAt).find(function (k) { return k.indexOf(Q.L) >= 0; })]; };
+  'G1 說過不換、份數已經放出來的那一筆再加回來，從加回來那一刻排；一直留在組裡的照原來的；原本約好的內容、誰約的、照哪一版規則都沒有動': function (Q) {
+    var C = Q.C, t = Q.NOW + 10 * Q.MIN, lack = function (s) { return C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; }); }, end = function (s) { s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); return [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1)), Q.done(s, Q.H, Q.at(10, 1))]; }, ok = function (x) { var y = C.slotOf(x.s, x.g).slot, k = Object.keys(y.okAt).find(function (q) { return q.indexOf(Q.L) >= 0; }); return JSON.parse(JSON.stringify([y.okAt[k], y.byOf[k], y.pacts[k].terms, C.wantsOf(y, Q.L, Q.W), C.wantsOf(y, Q.W, Q.L), y.bookedAt[Q.L]])); };
     each([false, true], function (again) {
-      var x = Q.group(2), s = x.s; Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 5); var was = ok(x); Q.press(s, x.g, [Q.H], Q.NOW + 6); Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 7); Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 8); if (again) { Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 9); x.s = s = Q.K.reopen(s); } eq(4, [lack(s), ok(x)], [[], was], '兩把都夠；按好那一刻沒有改'); C.restock(s, Q.RW, 'dr', -1, t); eq(4, lack(s), ['小林'], '少一把：換不到的是後來加回來的小林');
+      var x = Q.group(2), s = x.s; Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 5); var was = ok(x); Q.press(s, x.g, [Q.H], Q.NOW + 6); Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 7); Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 8); if (again) { Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 9); x.s = s = Q.K.reopen(s); } eq(4, [lack(s), ok(x)], [[], was], '兩把都夠；按好那一刻、誰約的、約好的內容都沒有改'); C.restock(s, Q.RW, 'dr', -1, t); eq(4, lack(s), ['小林'], '少一把：換不到的是後來加回來的小林');
       Q.stop(s, function () { Q.press(s, x.g, [Q.L, Q.H], t + 1); }, /電鑽.*已經答應小美/); eq(4, end(s), [true, false, false], '小美換到；那一組少一筆就都不換'); Q.press(s, x.g, [Q.H], t + 2); eq(4, end(s), [true, false, true], '取消勾選小林，阿華照換');
     });
     var x = Q.group(2), s = x.s; Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 5); Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 7); Q.press(s, x.g, [Q.L], Q.NOW + 8); Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 9); C.restock(s, Q.RW, 'dr', -1, t); eq(4, [lack(s), end(s)], [['小美'], [false, true, true]], '小林一直都在組裡，順位沒有動；被排除過的是阿華');
     x = Q.group(3); s = x.s; each([[Q.L, Q.H], [Q.H]], function (w, i) { Q.press(s, x.g, w, Q.NOW + 5 + i); }); Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 8); Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 9); Q.press(s, x.g, [Q.H], Q.NOW + 10); Q.yes(s, Q.ask(s, Q.G, Q.at(12)), Q.NOW + 11); Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 12); C.restock(s, Q.RW, 'dr', -1, t); eq(4, lack(s), ['小林'], '進出兩次：照最後一次加回來'); C.restock(s, Q.RW, 'dr', -1, t + 1); eq(4, lack(s), ['小陳', '小林']);
   },
-  'G2 見面才輸入的打招呼密鑰，只能用答應完別人還剩的：今天排好的固定約、按過好的約，都不會被它拿走': function (Q) {
+  'G2 見面才輸入的打招呼密鑰，只能用答應完別人還剩的：固定約的下一次、按過好的約，都不會被它拿走；再後面幾天的不先占': function (Q) {
     var C = Q.C, t = Q.NOW + 10 * Q.MIN, key = function (s) { C.proposeGreet(s, Q.W, Q.G, { key: '早安', give: ['dr'], get: ['milk'] }, Q.NOW - Q.DAY); C.agreeGreet(s, Q.G, C.greetPair(s, Q.W, Q.G).id); }, meet = function (s, at) { C.enterKey(s, Q.W, '早安', at); return C.enterKey(s, Q.G, '早安', at + 1e6).docking; };
     each([2, 3], function (k) { var s = Q.world(k); key(s); Q.daily(s, Q.H); C.runStandings(s, Q.NOW); s = Q.K.reopen(s); var d = meet(s, t); eq(4, d.traded, k === 3, '剩 ' + (k - 1) + ' 把'); if (k === 2) must(4, /先答應別人的 1 份不能動/.test(d.reason), d.reason); Q.go(s, Q.at(9) + 30 * Q.MIN); eq(4, [Q.done(s, Q.H, Q.at(9)), Q.all(s)], [true, k], '阿華今天 9 點照換 ' + Q.why(s, Q.H, Q.at(9))); });
+    each([3, 4], function (k) { var s = Q.world(k), late = Q.at(9) + 30 * Q.MIN; key(s); Q.daily(s, Q.H); C.runStandings(s, Q.NOW); Q.go(s, late - 1); s = Q.K.reopen(s); eq(4, [Q.done(s, Q.H, Q.at(9)), Q.stock(s)[0]], [true, k - 2], '今天的換完了'); eq(4, meet(s, late).traded, k === 4, '剩 ' + (k - 2) + ' 把，下一次是明天'); Q.go(s, Q.at(9.5, 1), late + 2e6); eq(4, [Q.done(s, Q.H, Q.at(9, 1)), Q.all(s)], [true, k], '阿華明天 9 點照換 ' + Q.why(s, Q.H, Q.at(9, 1))); });
     each([1, 2], function (k) { var s = Q.world(k); key(s); Q.yes(s, Q.ask(s, Q.L, Q.at(10, 1)), Q.NOW + 1); eq(4, meet(s, t).traded, k === 2); Q.go(s, Q.at(11, 1)); eq(4, Q.done(s, Q.L, Q.at(10, 1)), true, '先按過好的小林照換'); });
   },
 
@@ -166,15 +201,31 @@ var CASES = {
     each([1, 2], function (k) { Q.stop(z, function () { C.acceptOffer(z, Q.W, o, t + k, true); }, /會剩下什麼/); }); eq(4, [Q.stock(z, 'cut'), Q.kept(z, 'cut')], [[9, 0], []]);
   },
   'X4 照原來的寫法另外留著的，只是照舊寫法給，不是排到前面：後來少一把，還是先答應的先有': function (Q) {
-    var C = Q.C, t = Q.NOW + 10 * Q.MIN, end = function (s) { s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); return [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1))]; }, both = function (k, first, n) { var s = Q.world(k), one = { F: function (i) { Q.yes(s, Q.ask(s, Q.F, Q.at(11), Q.NOW + i, n), Q.NOW + i + 1); }, L: function (i) { Q.yes(s, Q.ask(s, Q.L, Q.at(10, 1), Q.NOW + i), Q.NOW + i + 1); } }; each(first, function (w, i) { one[w](3 * i); }); Q.edit(s); return s; };
-    var s = Q.world(2), o; Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 1); o = Q.ask(s, Q.L, Q.at(10, 1), Q.NOW + 2); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [1]]); C.restock(s, Q.RW, 'dr', -1, t); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [0]], '小林那一份還沒按好：剩的那一把是小美的'); Q.stop(s, function () { Q.yes(s, o, t + 1); }, /照原來的寫法只留了 0 份.*已經答應小美/); eq(4, end(s), [true, null]);
-    s = both(2, ['F', 'L']); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [1]]); C.restock(s, Q.RW, 'dr', -1, t); eq(4, [Q.stock(s), Q.kept(s), C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; })], [[1, 0], [0], ['小林']], '小美先答應：畫面說換不到的是小林'); eq(4, end(s), [true, false]); C.restock(s, Q.RW, 'dr', 1, t + 1); eq(4, end(s), [true, true], '補回來兩個都換到');
-    s = both(2, ['L', 'F']); C.restock(s, Q.RW, 'dr', -1, t); eq(4, [Q.stock(s), Q.kept(s), C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; }), end(s)], [[0, 0], [1], ['小美'], [false, true]], '小林先答應：留著的不動');
-    s = both(3, ['F', 'L'], 2); C.restock(s, Q.RW, 'dr', -2, t); eq(4, [Q.stock(s), Q.kept(s), end(s)], [[0, 0], [1], [false, true]], '小美要兩把，湊不到整份：不拿小林的'); s = both(2, ['F', 'L']); Q.edit(s, t, true, { name: '電動起子' }); C.restock(s, Q.RW, 'dr', -1, t + 1); eq(4, Q.kept(s), [1], '那一行明天起是另一樣東西了，留著的不是同一份，不動');
+    var C = Q.C, t = Q.NOW + 10 * Q.MIN, add = function (s, d, t) { C.restock(s, Q.RW, 'dr', d, t); C.expire(s, t); }, end = function (s) { s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); return [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1))]; }, both = function (k, first, n) { var s = Q.world(k), one = { F: function (i) { Q.yes(s, Q.ask(s, Q.F, Q.at(11), Q.NOW + i, n), Q.NOW + i + 1); }, L: function (i) { Q.yes(s, Q.ask(s, Q.L, Q.at(10, 1), Q.NOW + i), Q.NOW + i + 1); } }; each(first, function (w, i) { one[w](3 * i); }); Q.edit(s); return s; };
+    var s = Q.world(2), o; Q.yes(s, Q.ask(s, Q.F, Q.at(11)), Q.NOW + 1); o = Q.ask(s, Q.L, Q.at(10, 1), Q.NOW + 2); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [1]]); add(s, -1, t); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [0]], '小林那一份還沒按好：剩的那一把是小美的'); Q.stop(s, function () { Q.yes(s, o, t + 1); }, /照原來的寫法只留了 0 份.*已經答應小美/); eq(4, end(s), [true, null]);
+    s = both(2, ['F', 'L']); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [1]]); add(s, -1, t); eq(4, [Q.stock(s), Q.kept(s), C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; })], [[1, 0], [0], ['小林']], '小美先答應：畫面說換不到的是小林'); eq(4, end(s), [true, false]); add(s, 1, t + 1); eq(4, end(s), [true, true], '補回來兩個都換到');
+    s = both(2, ['L', 'F']); add(s, -1, t); eq(4, [Q.stock(s), Q.kept(s), C.lacking(s, Q.RW, 'dr').map(function (x) { return x.name; }), end(s)], [[0, 0], [1], ['小美'], [false, true]], '小林先答應：留著的不動');
+    s = both(3, ['F', 'L'], 2); add(s, -2, t); eq(4, [Q.stock(s), Q.kept(s), end(s)], [[0, 0], [1], [false, true]], '小美要兩把，湊不到整份：不拿小林的'); s = both(2, ['F', 'L']); Q.edit(s, t, true, { name: '電動起子' }); add(s, -1, t + 1); eq(4, Q.kept(s), [1], '那一行明天起是另一樣東西了，留著的不是同一份，不動');
   },
   'X5 新成立的固定約，下一次也算答應了：不夠的話，先用替還沒按好的邀請留著的': function (Q) {
-    var C = Q.C, s = Q.world(2), y = Q.at(9, -1), t = Q.NOW + 10 * Q.MIN, o; Q.yes(s, Q.ask(s, Q.H, y, y - 9 * Q.MIN), y - 8 * Q.MIN); C.judge(s, y + 1); o = Q.ask(s, Q.L, Q.at(10, 1), Q.NOW); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[0, 1], [1]]); var d = s.dockings[0].id, st; C.wantDaily(s, Q.H, d, true, t); eq(4, Q.kept(s), [1], '只有一邊勾，還不算'); st = C.wantDaily(s, Q.W, d, true, t + 1);
+    var C = Q.C, s = Q.world(2), y = Q.at(9, -1), t = Q.NOW + 10 * Q.MIN, o; Q.yes(s, Q.ask(s, Q.H, y, y - 9 * Q.MIN), y - 8 * Q.MIN); C.judge(s, y + 1); o = Q.ask(s, Q.L, Q.at(10, 1), Q.NOW); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[0, 1], [1]]); var d = s.dockings[0].id, st; C.wantDaily(s, Q.H, d, true, t); eq(4, Q.kept(s), [1], '只有一邊勾，還不算'); st = C.wantDaily(s, Q.W, d, true, t + 1); C.expire(s, t + 2);
     eq(4, [Q.stock(s), Q.kept(s), Q.all(s)], [[1, 1], [0], 2], '兩邊都勾了：那一把先算阿華的'); Q.stop(s, function () { Q.yes(s, o, t + 2); }, /照原來的寫法只留了 0 份.*已經答應阿華/); each(C.dealAsks(s, Q.W, t + 3), function (q) { C.decideDeal(s, Q.W, q.kind, q.id, q.other, false, t + 3); }); each(C.dealAsks(s, Q.H, t + 4), function (q) { C.okDeal(s, Q.H, q.kind, q.id, q.other); }); s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); var got = s.dockings.filter(function (x) { return x.standing && x.traded; }).length; eq(4, got >= 1, true, '阿華的下一次換到');
+  },
+
+  'X6 先答應的要兩把、手上湊不到，後來剛好湊得到（補了一把、取消或沒成了前面那一筆）：替還沒按好的邀請留的那一把馬上讓出來；網頁一直開著、隔天才打開，結果一樣': function (Q) {
+    var C = Q.C; each(['補一把', '取消前面那一筆', '前面那一筆沒成'], function (way) { each([false, true], function (shut) {
+      var s = Q.world(4), t = Q.NOW + 10 * Q.MIN, tag = JSON.stringify([way, shut]), o = Q.ask(s, Q.L, Q.at(10, 1), Q.NOW); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[3, 0], [1]]); if (way !== '補一把') Q.yes(s, Q.ask(s, Q.H, Q.at(10.5), t), t + 1); Q.yes(s, Q.ask(s, Q.F, Q.at(11), t + 2, 2), t + 3);
+      C.restock(s, Q.RW, 'dr', way === '補一把' ? -3 : -2, t + 4); C.expire(s, t + 5); eq(4, [Q.stock(s), Q.kept(s)], [[way === '補一把' ? 0 : 1, 0], [1]], '小美要兩把，這時候湊不到，先不動 ' + tag);
+      if (way === '補一把') C.restock(s, Q.RW, 'dr', 1, t + 6); if (way === '取消前面那一筆') { var slot = null; s.roles.forEach(function (r) { r.slots.forEach(function (y) { if (y.atUs === Q.at(10.5)) slot = y.id; }); }); C.cancelPair(s, Q.W, slot, Q.H, t + 6); } if (way === '前面那一筆沒成') C.restock(s, Q.H + '-1', 'tea', -9, t + 6);
+      if (shut) { s = Q.K.reopen(s); Q.later(s, Q.at(12)); } else Q.go(s, Q.at(12), t + 7); s = Q.K.reopen(s); eq(4, [Q.done(s, Q.F, Q.at(11)), Q.kept(s), Q.all(s)], [true, [0], 2], '小美兩把都換到 ' + tag + Q.why(s, Q.F, Q.at(11))); eq(4, Q.done(s, Q.H, Q.at(10.5)), way === '前面那一筆沒成' ? false : null); Q.stop(s, function () { Q.yes(s, o, Q.at(12) + 1); }, /只留了 0 份/, '小林那一張之後按不下「好」');
+    }); });
+  },
+  'X7 網頁關了三天才打開：每天的約照時間一天一天排，跟別筆照先後判，換到的人跟一直開著一模一樣': function (Q) {
+    var C = Q.C, make = function (k) { var s = Q.world(k + 1), g; Q.daily(s, Q.F, 8.5); g = Q.open(s); Q.join(s, Q.L, g, 'dr', Q.NOW - 9 * Q.MIN); Q.join(s, Q.H, g, 'saw', Q.NOW - 8 * Q.MIN); C.runStandings(s, Q.at(0) + 1); Q.press(s, g, [Q.L, Q.H], Q.NOW - 7 * Q.MIN); C.restock(s, Q.H + '-1', 'tea', -9, Q.NOW); return s; };
+    each([1, 2], function (k) { each([false, true], function (shut) { var s = make(k + 1); if (shut) { s = Q.K.reopen(s); Q.later(s, Q.at(12, 2)); } else Q.go(s, Q.at(12, 2)); eq(4, [Q.done(s, Q.F, Q.at(8.5)), Q.done(s, Q.F, Q.at(8.5, 1)), Q.done(s, Q.L, Q.at(10, 1)), Q.done(s, Q.F, Q.at(8.5, 2)), Q.all(s)], [true, k === 2, false, true, k + 2], '小美今天換到；明天早上那一把先答應了小林那一組，' + (k === 2 ? '還有一把' : '小美沒換到') + '；那一組沒成，後天小美換到 ' + JSON.stringify([k, shut])); }); });
+  },
+  'X8 關了十天才打開：替小林留著的那一把不用留了，這句話還看得到，也還加得回去': function (Q) {
+    var C = Q.C, s = Q.world(2), t = Q.at(12, 10); Q.ask(s, Q.L, Q.at(10, 1)); Q.edit(s); eq(4, [Q.stock(s), Q.kept(s)], [[1, 0], [1]]); s = Q.K.reopen(s); Q.later(s, t); var x = Q.freed(s, t); eq(4, [Q.stock(s), Q.kept(s), x.length], [[1, 0], [], 1], '提醒還在'); s = Q.K.reopen(s); C.takeBack(s, Q.W, x[0].id); eq(2, [Q.stock(s), Q.all(s)], [[2, 0], 2], '加回去');
   },
 
   /* ---------- D　追加的那一批，同意的時候照當下的清單再核一次（甲請乙加工，乙在做） ---------- */
@@ -207,6 +258,18 @@ var CASES = {
       var c = C.leftView(s, m.id, K.A).batches[0].items[0].c, hh = K.hold(s, h.id); eq(3, { 一共: c.total, 收到: c.got, 用掉: c.aUse, 待換回: c.backWait, 換回好了: c.backOk, 等交接: c.wait }, { 一共: 5, 收到: got, 用掉: used ? got : 0, 待換回: got ? 0 : 5, 換回好了: 0, 等交接: got ? 5 - got : 0 }, tag); eq(2, [hh.status, K.stock(s, 'board')], ['held', [had[0] - 1, had[1] + 1]], '木板照舊替甲留著 ' + tag); eq(7, [m.raw(s).fates.filter(function (f) { return f.how === 'back'; }).length, m.raw(s).log.length], [1, logs], '原本說要換回的紀錄還在 ' + tag); K.sound(s, tag); K.again(s, function (z) { C.undoBack(z, K.B, h.id, t + 8); }, '再按一次加錯了');
       if (got) { K.blocked(3, s, function () { C.leftBackOk(s, K.B, m.id, m.raw(s).fates[0].id, t + 9); }, /這一筆換回那時放開了/, tag); if (got < 5) C.leftReceive(s, K.A, m.id, 'b1', 0, 5 - got, null, t + 10); if (!used || got < 5) C.leftFate(s, K.A, m.id, 'b1', 0, { qty: used ? 5 - got : 5, how: 'clean' }, t + 11); } else { C.leftBackOk(s, K.B, m.id, m.raw(s).fates[0].id, t + 9); C.redeem(s, K.A, h.id, t + 10); } K.sound(s, tag);
     }); }); });
+  },
+  'E2 過了保留期限才更正、阿華直接說收到了、兩邊說的不一樣再核對，這三條路也一樣：收到幾公斤，那幾公斤就不會又在待換回裡': function (Q) {
+    var C = Q.C, K = Q.K; each(['過期才更正', '直接說收到', '兩邊說的不一樣'], function (way) { each([0, 2, 5], function (got) { each([false, true], function (again) {
+      var s = K.world(), m = K.wood(s, { min: 2, max: 5 }), t = K.T + 60 * K.MIN, late = t + 9 * C.DAY_US, tag = JSON.stringify([way, got, again]), id, look = function () { var c = C.leftView(s, m.id, K.A).batches[0].items[0].c; return [c.total, c.got, c.aUse, c.backWait, c.backOk, c.wait]; }, open = function () { if (again) s = K.reopen(s); };
+      m.real(s, 5); var o = C.sendOffer(s, K.B, { to: K.A, get: [K.X], give: ['board'], at: t }, t - 5 * K.MIN); C.acceptOffer(s, K.A, o.id, t - 4 * K.MIN); C.judge(s, t + 1); id = C.leftBackChoices(s, K.A, m.id, t + 2)[0].id; C.leftFate(s, K.A, m.id, 'b1', 0, { qty: 5, how: 'back', hold: id }, t + 3); eq(3, look(), [5, 0, 0, 5, 0, 0]);
+      if (way === '兩邊說的不一樣') C.expire(s, late); else C.cameBack(s, K.B, id, t + 4, true); open(); eq(3, look(), [5, 0, 0, 0, 0, 5], '木板不替阿華留了，木屑就不等著換回 ' + tag); var now = way === '兩邊說的不一樣' ? late : t + 5; if (got) { C.leftReceive(s, K.A, m.id, 'b1', 0, got, null, now); C.leftFate(s, K.A, m.id, 'b1', 0, { qty: got, how: 'self' }, now + 1); } var logs = m.raw(s).log.length, wait = [5, got, got, 0, 0, 5 - got];
+      if (way === '過期才更正') { C.expire(s, late); C.undoBack(s, K.B, id, late); open(); eq(3, look(), wait, '過了期限，更正了也不替他留 ' + tag); K.again(s, function (z) { C.undoBack(z, K.B, id, late + 1); }, '再按一次加錯了'); C.redeem(s, K.A, id, late + 2); }
+      if (way === '直接說收到') C.redeem(s, K.A, id, t + 7);
+      if (way === '兩邊說的不一樣') { C.addBack(s, K.B, id, late + 2); C.redeem(s, K.A, id, late + 3); open(); must(3, K.hold(s, id).claim, '等工坊核對'); eq(3, look(), wait, '核對以前不算 ' + tag); C.undoBack(s, K.B, id, late + 4); K.again(s, function (z) { C.undoBack(z, K.B, id, late + 5); }, '再按一次加錯了'); }
+      open(); eq(3, [K.hold(s, id).status, look()], ['redeemed', got ? wait : [5, 0, 0, 5, 0, 0]], '木板算阿華收到了以後 ' + tag); eq(7, [m.raw(s).fates.filter(function (f) { return f.how === 'back'; }).length, m.raw(s).log.length], [1, logs], '原本說要換回的紀錄還在 ' + tag); K.sound(s, tag);
+      if (got) K.blocked(3, s, function () { C.leftBackOk(s, K.B, m.id, m.raw(s).fates[0].id, late + 6); }, /這一筆換回/, tag); else { C.leftBackOk(s, K.B, m.id, m.raw(s).fates[0].id, late + 6); eq(3, look(), [5, 0, 0, 0, 5, 0], '沒有收過的，照樣換得回來 ' + tag); } K.sound(s, tag);
+    }); }); });
   }
 };
 var REAL = world(T.compile(SRC)); Object.keys(CASES).forEach(function (k) { ok(k, function () { CASES[k](REAL); }); });
@@ -223,12 +286,21 @@ var WRONG = [
   ['兩個固定約搶同一份，照約的時間先後給', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || (x.auto ? 0 : x.ok - y.ok) || x.at - y.at"]], ['C4']],
   ['前面那一筆本來就不夠，也照樣替它留一半', [["return n >= want ? n : takenBy(", "return n >= 0 ? n : takenBy("]], ['X2']],
   ['固定約之間只照成立的先後，不看那一次從什麼時候開始算', [["dayStartUs(st.fromDay) + st.tod, at - DAY_US); }", "dayStartUs(st.fromDay) + st.tod, 0); }"]], ['C5']],
+  ['說好會剩下東西的，照樣可以每天自動約', [["    if (on && dailyLeft(d)) bad(DAILY_LEFT);\n", ""]], ['F1']],
+  ['以前已經成立、說好會剩東西的，照樣往下排', [["standingsOf(out).forEach(function (st) { stopLeft(out, st, nowUs()); }); ", ""]], ['F3']],
+  ['停了固定約，沒跟兩個人說', [["st.stoppedBy = null; [[st.a, st.b], [st.b, st.a]].forEach(", "st.stoppedBy = null; [].forEach("]], ['F3']],
+  ['後來才補登的剩料，也當成說好會剩的', [["return b ? b.items.filter(function (x) { return x.listed; }) : []; }", "return b ? b.items : []; }"]], ['F1']],
+  ['晚幾天才勾，中間那幾天一次補成交', [["lastDay: Math.max(dayNum(d.atUs), dayStartUs(today) + tod > now ? today - 1 : today),", "lastDay: dayNum(d.atUs),"]], ['F2']],
+  ['從成立的隔天算起，跳過還沒到的那一次', [["lastDay: Math.max(dayNum(d.atUs), dayStartUs(today) + tod > now ? today - 1 : today),", "lastDay: Math.max(dayNum(d.atUs), today),"]], ['F2']],
   ['排除過又加回來的，還照原來的順位', [["Math.max(ruleTime(state, s, a, b, s.atUs), q && q.at || 0)", "ruleTime(state, s, a, b, s.atUs)"]], ['G1']],
   ['重新按一次，一直在組裡的也重新排', [["t = q ? q.at : leftOut(y, r.pair) ? now : null;", "t = now;"]], ['G1']],
-  ['打招呼密鑰不看已經答應別人的', [["slot.greet ? spareOf(state, gc, id, atUs) : turnOf(", "slot.greet ? stockOf(gc, id).avail : turnOf("]], ['G2']],
+  ['打招呼密鑰不看已經答應別人的', [["slot.greet ? spareOf(state, gc, id) : turnOf(", "slot.greet ? stockOf(gc, id).avail : turnOf("]], ['G2']],
+  ['打招呼密鑰只看今天排好的固定約，不看明天那一次', [["slot.greet ? spareOf(state, gc, id) : turnOf(", "slot.greet ? Math.max(0, takenBy(state, gc, atUs).reduce(function (n, x) { return n - (x.need[id] || 0); }, stockOf(gc, id).avail)) : turnOf("]], ['G2']],
   ['按「好」被擋下來，先留的那一份沒有放回去', [["return inGroup ? go() : allOrNone(state, go);", "return go();"]], ['X3']],
-  ['照原來的寫法留著的，當作排在最前面', [["ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); }", "ownCut(state, c, 'R' + resourceId); }"]], ['X4']],
-  ['新成立固定約的時候，不看替還沒按好的邀請留著的', [["      yieldKeeps(state, now);\n      return st;", "      return st;"]], ['X5']],
+  ['照原來的寫法留著的，當作排在最前面', [["if (x) while (yieldOne(state, x.char, now)) n++; }); return n;", "}); return n;"]], ['X4', 'X5', 'X6']],
+  ['先答應的不夠，只在自己減掉的時候看', [["sweepKeeps(state, atUs) + yieldKeeps(state, atUs) + syncGoals(", "sweepKeeps(state, atUs) + syncGoals("], ["      yieldKeeps(state, at - 1); s.judged = true;", "      s.judged = true;"], ["ownCut(state, c, 'R' + resourceId); } else", "ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); } else"]], ['X5', 'X6']],
+  ['網頁關著的那幾天，打開的時候先判完有的，再一次排固定約', [["at = nextStop(state, now, at); n += runStandings(state, at); var res", "at = now; var res"], ["n += res.length + expire(state, at);", "n += res.length + expire(state, at) + runStandings(state, at);"]], ['X7']],
+  ['補走的時候寫的提醒，從那一天起算七天', [["if (x.at === at && x.slotAtUs == null) x.at = now;", ""]], ['X8']],
   ['追加的那一批，同意的時候不再核一次', [["var its; try { its = cleanLeftItems(b.items, leftBefore(d, b)); }", "var its; try { its = b.items; }"]], ['D1', 'D2']],
   ['換了單位，上下限沒有跟著換', [["x.unit = its[i].unit; x.min = its[i].min; x.max = its[i].max;", "x.unit = its[i].unit;"]], ['D1']],
   ['更正「加錯了」，不看剩料還在不在', [["h.status = 'held'; h.endedAt = null; delete h.over; backRevive(state, h);", "h.status = 'held'; h.endedAt = null; delete h.over;"]], ['E1']]
