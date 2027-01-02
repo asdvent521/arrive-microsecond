@@ -254,7 +254,7 @@ var WRONG = [
   [1, '期限一過就自動加回可換，替甲留的那一份又沒放掉（同一份算兩次）', [["overHold(h, 'expired', atUs); n++;", "overHold(h, 'expired', atUs); stockOf(giverChar(state, h), h.resource).avail += 1; n++;"]], ['1a']],
   [1, '重新分份忘了把零頭留下來', [["setLoose(c, q.root, free - n * (each || 0)); sank(state, 'split', atUs);", "sank(state, 'split', atUs);"]], ['1a']],
   [1, '再答應別人的時候，不看已經答應出去的', [["return have - n < want[id] ?", "return have < want[id] ?"]], ['1c', '1e1', '1e2', '1e3', '1e4']],
-  [1, '放進自己的目標時，不看已經答應出去的', [["Object.keys(n).forEach(function (id) { out[id] = (out[id] || 0) + n[id]; }); });\n    return out;", "});\n    return out;"]], ['1e1', '1e4']],
+  [1, '放進自己的目標時，不看已經答應出去的', [["var free = spareOf(state, c, rid), x; if (net[rid] >= 0", "var free = stockOf(c, rid).avail, x; if (net[rid] >= 0"], ["will = takenOf(state, c), taken = {}", "will = {}, taken = {}"]], ['1e1', '1e4']],
   [2, '舊的那一份早就不在了也不認，照樣扣後來補的新貨', [["if (v.low < backSize(h)) backGone(h, why || 'other', at);\n    });", "});"]], ['2b', '2c']],
   [2, '舊存檔看不出來的，不問本人就自己扣', [["if (backHere(h) && (v.cut || v.old) && cut == null) bad(", "if (false) bad("]], ['2d']],
   [2, '自己按「補」的時候不問是不是還回來的', [["|| (kind === 'back' ? h.plus >= v.at : h.plus != null && dayNum(h.plus) === today)) return;", "|| true) return;"]], ['2e']],

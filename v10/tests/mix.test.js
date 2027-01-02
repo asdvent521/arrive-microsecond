@@ -215,7 +215,7 @@ ok('01 亂走 ' + RUNS + ' 趟、每趟 ' + STEPS + ' 步（種子 ' + SEED + '�
 [
   ['拿現在可換幾份跟加回那時比（第五輪原本的寫法）', [["if (st.avail < 1 || !fitBacks(on.concat(h)) ||", "if (st.avail < h.over.low ||"]], /^［來源］/, 14],
   ['更正補的量不過上限那一關（第五輪原本的漏洞）', [["if (key === 'supplied') supplyCap(x, leftCalc(state, d, b, x), q);", ""]], /^［上限］/, 4],
-  ['放進自己的目標時，不看已經答應出去的', [["Object.keys(n).forEach(function (id) { out[id] = (out[id] || 0) + n[id]; }); });\n    return out;", "});\n    return out;"]], /^［先後］/, 8],
+  ['放進自己的目標時，不看已經答應出去的', [["var free = spareOf(state, c, rid), x; if (net[rid] >= 0", "var free = stockOf(c, rid).avail, x; if (net[rid] >= 0"], ["will = takenOf(state, c), taken = {}", "will = {}, taken = {}"]], /^［先後］/, 8],
   ['舊的那一份早就不在了也不認，照樣扣後來補的新貨', [["if (v.low < backSize(h)) backGone(h, why || 'other', at);\n    });", "});"]], /^［來源］/, 12],
   ['不照按好的先後，照約的時間先後給', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || x.at - y.at"]], /^［先後］/, 9]
 ].forEach(function (m, i) {

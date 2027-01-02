@@ -94,14 +94,15 @@ var CASES = {
     var x = make(), s = x.s; each([1, 2], function (k) { Q.stop(s, function () { Q.yes(s, x.o, t + k); }, /「電鑽」照原來的寫法只留了 0 份.*已經答應小美.*要 1 份，不夠給/); }); s = Q.K.reopen(s); C.restock(s, Q.RW, 'dr', 1, t + 3); Q.yes(s, x.o, t + 4); Q.go(s, Q.at(11, 1)); eq(4, [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1)), Q.all(s)], [true, true, 2]);
     x = make(); s = x.s; Q.edit(s, t, true, { name: '電動起子' }); C.restock(s, Q.RW, 'dr', 1, t + 1); var m = Q.stop(s, function () { Q.yes(s, x.o, Q.at(1, 1)); }, /「電鑽」照原來的寫法只留了 0 份.*現在寫「電動起子」，補了也不是這一筆要的/); must(4, /照現在的寫法重新送一份/.test(m), m);
   },
-  'B5 同一組裡改份數：小林從 1 把改成 2 把，說明改過、原來的寫法替他留了 1 把：真的夠才按得下去，按不下去就照原本那一組換': function (Q) {
+  'B5 同一組裡改份數：小林從 1 把改成 2 把，說明改過、原來的寫法替他留了 1 把：那一把接著用，小美一把、一共三把就夠；兩把按不下去，照原本那一組換': function (Q) {
     var C = Q.C, t = Q.NOW + 10 * Q.MIN; each([[2, true], [3, true], [3, false], [4, true]], function (q) {
       var k = q[0], keep = q[1], x = Q.group(k), s = x.s, tag = JSON.stringify(q), two = 1; Q.press(s, x.g, [Q.L, Q.H], Q.NOW + 5); Q.edit(s); Q.yes(s, Q.ask(s, Q.F, Q.at(11), t), t + 1); eq(4, [Q.stock(s), Q.kept(s)], [[k - 1, 0], [1]], tag);
       var more = function () { C.sendOffer(s, Q.L, { to: Q.W, get: ['dr', 'dr'], give: ['rice', 'rice'], slot: x.g, re: { slot: x.g } }, t + 2); }, press = function (a) { return C.setGather(s, Q.W, x.g, C.gatherRows(s, C.slotOf(s, x.g).slot, Q.W).filter(function (r) { return r.re || r.who === Q.H; }).map(function (r) { return r.key; }), t + 4, a); };
-      if (k === 2) Q.stop(s, more, /可換 1 份，勾了 2 份/, '小美一把、小林要兩把，只有兩把'); else { more(); eq(4, Q.asked(s, function () { press(null); }), ['小林'], '他送的是舊寫法，先問'); }
-      if (k === 3 && keep) Q.stop(s, function () { press(true); }, /小林要 2 份「電鑽」，照原來的寫法只留到 1 份/, tag);   // 原本那一筆留著的那一把，要等那一筆換掉才放開
+      more(); eq(4, Q.asked(s, function () { press(null); }), ['小林'], '他送的是舊寫法，先問');
+      if (k === 2) Q.stop(s, function () { press(true); }, /小林要 2 份「電鑽」，照原來的寫法只留到 1 份（可換 1 份，已經答應小美（12\/2 11:00）1 份）/, '小美一把、小林要兩把，只有兩把');
       if (k === 3 && !keep) { eq(4, press(false).sent, 1); var o = C.offersOf(s).find(function (y) { return y.to === Q.L; }); Q.stop(s, function () { Q.yes(s, o.id, t + 5, Q.L); }, /可換 2 份，已經答應別人 1 份/, tag); }
-      if (k === 4) { press(true); two = 2; eq(4, [Q.kept(s), Q.freed(s, t + 5).length, Q.all(s)], [[2], 1, 4], '原本留的那一把放開一次'); var g = Q.ask(s, Q.G, Q.at(12), t + 6); Q.stop(s, function () { Q.yes(s, g, t + 7); }, /已經答應小美/, '剩的那一把是小美的'); }
+      if (k >= 3 && keep) { press(true); two = 2; eq(4, [Q.stock(s)[0], Q.kept(s), Q.freed(s, t + 5).length, Q.all(s)], [k - 2, [2], 0, k], '原本留的那一把接著用，只再拿一把 ' + tag); }
+      if (k === 4) { Q.yes(s, Q.ask(s, Q.G, Q.at(12), t + 6), t + 7); s = Q.K.reopen(s); var g = Q.ask(s, Q.G, Q.at(13), t + 8); Q.stop(s, function () { Q.yes(s, g, t + 9); }, /已經答應小美.*小陳/, '第四把給了小陳，剩的那一把是小美的'); }
       s = Q.K.reopen(s); Q.go(s, Q.at(11, 1)); eq(4, [Q.done(s, Q.F, Q.at(11)), Q.done(s, Q.L, Q.at(10, 1)), Q.done(s, Q.H, Q.at(10, 1)), Q.all(s), s.holds.filter(function (h) { return h.holder === Q.L; }).length], [true, true, true, k, two], tag);
     });
   },
@@ -276,12 +277,12 @@ var REAL = world(T.compile(SRC)); Object.keys(CASES).forEach(function (k) { ok(k
 
 /* ---------- 故意放錯：在副本裡把錯放回去，寫的那幾題一定要抓到（要是比對出來的不一樣，程式自己壞掉不算抓到） ---------- */
 var WRONG = [
-  ['改說明的時候，沒算進那一組的人也列進來', [["|| no && !all && !selfPair(p[0], p[1])) return;", ") return;"]], ['A1']],
+  ['改說明的時候，沒算進那一組的人也列進來', [["if (d.at > now && (!d.out || all || selfPair(d.giver, d.taker))) out.push(d);", "if (d.at > now) out.push(d);"]], ['A1']],
   ['一起按的時候，那一組還沒記下來就先收一次', [["if (!inGroup) sweepKeeps(state, now);", "sweepKeeps(state, now);"]], ['A4', 'X1']],
   ['沒算進那一組的，照舊替他留著', [["pairHas(s, p[0], p[1]) && !leftOut(s, k)) live[", "pairHas(s, p[0], p[1])) live["]], ['A2']],
   ['有留的紀錄就當作留足了', [["var n = Object.assign({}, kept); return ids.map(function (id) { return n[id] > 0 ? !!n[id]-- : false; });", "return ids.map(function (id) { return kept[id] != null; });"]], ['B1', 'B2', 'B3']],
   ['還差的那幾份，沒有算進已經答應的', [["n = want[id] - (k ? k.n : 0); if (!(n > 0)) return;", "n = k ? 0 : want[id]; if (!(n > 0)) return;"]], ['B2', 'B4']],
-  ['還沒按好的邀請，先留的時候不看固定約', [["if (d.kind !== 'slot' || d.out) return spareOf(state, c, id);", "if (d.kind !== 'slot' || d.out) return turnOf(state, c, id, { auto: false, ok: Infinity, at: 0, key: '' });"]], ['C1', 'C2']],
+  ['還沒按好的邀請，先留的時候不看固定約', [["if (!d.turn || d.out) return spareOf(state, c, id, skip);", "if (!d.turn || d.out) return turnOf(state, c, id, { auto: false, ok: Infinity, at: 0, key: '' });"]], ['C1', 'C2']],
   ['等對方按好新寫法的固定約，下一次不算', [["|| oldInfo(st, st.a, st.b)) return null;", "|| repeatBlock(state, st, st.a, st.b, st.ra, st.rb, dayStartUs(day))) return null;"]], ['C3']],
   ['兩個固定約搶同一份，照約的時間先後給', [["x.auto - y.auto || x.ok - y.ok || x.at - y.at", "x.auto - y.auto || (x.auto ? 0 : x.ok - y.ok) || x.at - y.at"]], ['C4']],
   ['前面那一筆本來就不夠，也照樣替它留一半', [["return n >= want ? n : takenBy(", "return n >= 0 ? n : takenBy("]], ['X2']],

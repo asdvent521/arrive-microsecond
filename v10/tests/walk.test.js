@@ -168,10 +168,10 @@ function report(C, run, b, ops) { var sm = shrink(C, run, ops.slice(0, b.n), b.k
 var NEVER = [["if (x) while (yieldOne(state, x.char, now)) n++; }); return n;", "}); return n;"]];   // 替後面留著的，從來不放回來給先答應的
 var CUTONLY = [["sweepKeeps(state, atUs) + yieldKeeps(state, atUs) + syncGoals(", "sweepKeeps(state, atUs) + syncGoals("], ["      yieldKeeps(state, at - 1); s.judged = true;", "      s.judged = true;"], ["ownCut(state, c, 'R' + resourceId); } else", "ownCut(state, c, 'R' + resourceId); yieldKeeps(state, t); } else"]];   // 只在自己減掉的時候看一次
 var SHORT = [
-  ['改說明的時候，沒算進那一組的人也列進來，又替他留了一份', [["|| no && !all && !selfPair(p[0], p[1])) return;", ") return;"], ["if (d.kind !== 'slot' || d.out) return", "if (d.kind !== 'slot') return"]], /^本來換得到的變成換不到/, 107, ['改說明 95 85 46 9', '改說明 3 23 80 11']],
+  ['改說明的時候，沒算進那一組的人也列進來，又替他留了一份', [["if (d.at > now && (!d.out || all || selfPair(d.giver, d.taker))) out.push(d);", "if (d.at > now) out.push(d);"], ["if (!d.turn || d.out) return", "if (!d.turn) return"]], /^本來換得到的變成換不到/, 107, ['改說明 95 85 46 9', '改說明 3 23 80 11']],
   ['有留的紀錄就當作留足了，整組照樣記下', [["var n = Object.assign({}, kept); return ids.map(function (id) { return n[id] > 0 ? !!n[id]-- : false; });", "return ids.map(function (id) { return kept[id] != null; });"]], /^本來換得到的變成換不到/, 25, ['改說明 54 86 90 10', '減 29 68 17 9', '一起按 5 2 27 43']],
   ['留得不夠的那幾份，沒有算進已經答應的', [["n = want[id] - (k ? k.n : 0); if (!(n > 0)) return;", "n = k ? 0 : want[id]; if (!(n > 0)) return;"]], /^按成功了，照這樣走下去卻換不到/, 27, ['邀請 59 15 48 40', '改說明 38 9 24 57', '按好 90 38 48 13']],
-  ['還沒按好的邀請，替它留的時候不看已經答應的和固定約，之後也不放回來', [["if (d.kind !== 'slot' || d.out) return spareOf(state, c, id);", "if (d.kind !== 'slot' || d.out) return stockOf(c, id).avail;"]].concat(NEVER), /^本來換得到的變成換不到.*固定約/, 51, ['改說明 82 51 44 1']],
+  ['還沒按好的邀請，替它留的時候不看已經答應的和固定約，之後也不放回來', [["if (!d.turn || d.out) return spareOf(state, c, id, skip);", "if (!d.turn || d.out) return stockOf(c, id).avail;"]].concat(NEVER), /^本來換得到的變成換不到.*固定約/, 51, ['改說明 82 51 44 1']],
   ['一起按的時候，那一組還沒記下來就先收一次', [["if (!inGroup) sweepKeeps(state, now);", "sweepKeeps(state, now);"]], /^本來換得到的變成換不到.*還沒說好/, 429, ['改說明 77 56 18 9', '加入 1 8 24 9', '一起按 57 74 87 4']],
   ['前面那一筆本來就不夠，也照樣替它留一半', [["return n >= want ? n : takenBy(", "return n >= 0 ? n : takenBy("]], /^本來換得到的變成換不到/, 8, ['邀請 1 0 3 1', '按好 0 0 0 1', '邀請 2 1 4 1', '按好 0 0 0 1', '減 0 0 0 1', '減 0 0 0 1', '改說明 1 0 0 1']],
   ['後來少一份，照原來的寫法留著的當作排在最前面', NEVER, /^先答應的換不到，後答應的卻換到了/, 16, ['邀請 2 1 2 1', '按好 0 0 0 1', '邀請 1 1 3 1', '按好 0 0 0 1', '改說明 1 0 0 1', '減 0 0 0 1']],

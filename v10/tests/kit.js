@@ -170,4 +170,45 @@ function kit(C) {
   K.sound = function (s, why) { K.trace(s, why); K.duty(s, why); K.cap(s, why); K.once(s, why); };
   return K;
 }
-module.exports = { TAG: TAG, source: source, compile: compile, broken: broken, plain: plain, must: must, eq: eq, r3: r3, show: show, kit: kit };
+/* ---------- 一支規則測試的開頭（ring、see、old 共用）----------
+ * 一題寫成一個函式 f(C)，標準答案照題目自己寫（一開始有幾份、誰什麼時候按了什麼），不問規則的計算函式。同一個函式拿去跑三種：現在的規則、別的版本（修以前的 HTML）、故意放錯的副本 */
+function suite(file) {
+  var SRC = source(file), U = { SRC: SRC, C: compile(SRC), n: 0, bad: 0 }, ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+  var mine = function (e) { return e.code === 'ERR_ASSERTION'; }, head = function (e, k) { return String(e.message).split('\n').slice(0, k).join('\n  '); };
+  U.ok = function (name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(U.C); U.n++; console.log('通過 ' + name); } catch (e) { U.bad++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + (mine(e) ? '' : '程式自己壞掉：') + head(e, 12) + (mine(e) ? '' : '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 5).join('\n'))); } };
+  // step 寫走到哪一步：沒過的時候第一行就看得到是哪一步、實際是什麼、應該是什麼
+  U.eq = function (got, want, step) { var a = plain(got), b = plain(want, true), same = true; try { assert.deepStrictEqual(a, b); } catch (e) { same = false; } if (!same) assert.fail(step + '：實際 ' + show(a) + '，應該是 ' + show(b)); };
+  U.must = function (yes, step) { if (!yes) assert.fail(step); };
+  U.fail = function (step) { assert.fail(step); };
+  // 應該要擋：原因要對，資料一個字都不能變
+  U.blocked = function (s, fn, re, step) {
+    var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { if (mine(e)) throw e; hit = e; } if (!hit) assert.fail(step + '：應該要擋下（' + re + '），卻做成了'); if (hit.name !== 'Error') throw hit;
+    if (!re.test(hit.message)) assert.fail(step + '：擋下的原因不對，寫的是「' + hit.message + '」，應該是 ' + re); if (JSON.stringify(s) !== was) assert.fail(step + '：擋下來了，資料卻變了'); return hit;
+  };
+  // 應該做得成：被擋就是沒過，不是程式壞掉
+  U.can = function (fn, step) { try { return fn(); } catch (e) { if (mine(e) || e.name !== 'Error') throw e; assert.fail(step + '：應該做得成，卻被擋：' + e.message); } };
+  U.reopen = function (C, s) { var z = C.readCopy(C.encodeSave(JSON.stringify(Object.assign({}, s, { v: 10, model: 5 })))); if (!z) throw Error('存檔讀不回來：' + (C.io && C.io.readError)); return z; };
+  // 跟網頁開著一樣：時間走到 t，中間每一筆到時間的都照順序判
+  U.go = function (C, s, t) { if (C.pass) { C.pass(s, t); return s; } for (var i = 0; i < 9; i++) { C.judge(s, t); C.expire(s, t); C.runStandings(s, t); } return s; };   // 以前的版本沒有 pass
+  /* 故意放錯：在副本改 edits 那幾句，同一題要因為 re 那個結果沒過才算抓到。沒放成功、讀不進來、程式自己壞掉、別的地方沒過，都算沒抓到 */
+  U.wrong = function (name, edits, fn, re) { U.ok('故意放錯：' + name, function () {
+    var C = compile(broken(SRC, edits)), hit = null; try { fn(C); } catch (e) { hit = e; } if (!hit) assert.fail('放錯了也沒抓到'); if (!mine(hit)) throw Error('放錯以後程式自己壞掉，不算抓到：' + hit.message); if (!re.test(hit.message)) assert.fail('抓到的不是這一個結果：' + hit.message); console.log('     抓到：' + head(hit, 1).slice(0, 160));
+  }); };
+  U.end = function () { console.log(U.bad ? U.bad + ' 題沒過，' + U.n + ' 題通過' : U.n + ' 題通過'); if (!U.n && !U.bad) { console.log('一題都沒跑到'); process.exitCode = 1; } };
+  return U;
+}
+/* 一支手機：自己的時鐘、自己的存檔，照網頁開關的順序走。t＝現在（微秒）。
+ * put 把一份存檔（文字或資料）放進去；open 打開網頁：讀存檔、把關著的這段時間到期的照順序補上；keep 存檔，存不進去就停下來；raw 現在存著的那一份原文 */
+function phone(src, t) {
+  var box = {}, now = t, Clock = class extends Date { constructor() { if (arguments.length) super(...arguments); else super(Math.floor(now / 1000)); } static now() { return Math.floor(now / 1000); } }, P = { box: box, src: src };
+  var C = P.C = vm.runInNewContext(src + '\n;CORE', { Date: Clock, localStorage: { getItem: function (k) { return box[k] == null ? null : box[k]; }, setItem: function (k, v) { box[k] = String(v); }, removeItem: function (k) { delete box[k]; } } });
+  C.save(C.fresh({ history: false })); var KEY = Object.keys(box).filter(function (k) { return !/-previous$/.test(k); })[0]; delete box[KEY]; if (!KEY) throw Error('找不到存檔放在哪裡');
+  P.at = function (x) { now = x; return P; }; P.now = function () { return now; }; P.raw = function () { return box[KEY]; };
+  P.put = function (x) { box[KEY] = typeof x === 'string' ? x : JSON.stringify(x); delete box[KEY + '-previous']; return P; };
+  P.read = function () { var s = C.load(); if (C.io.loadIssue) throw Error('存檔讀不出來：' + C.io.loadIssue.detail); return s; };
+  P.run = function (s) { if (C.pass) C.pass(s, now); else for (var i = 0; i < 9; i++) { C.judge(s, now); C.expire(s, now); C.runStandings(s, now); } return s; };   // 以前的版本沒有 pass
+  P.open = function (x) { if (x != null) now = x; return P.run(P.read()); }; P.keep = function (s) { if (!C.save(s)) throw Error('存不進去：' + C.io.saveError); return s; };
+  P.again = function (s, x) { P.keep(s); return P.open(x); };   // 存起來、關掉、再打開
+  return P;
+}
+module.exports = { phone: phone, suite: suite, TAG: TAG, source: source, compile: compile, broken: broken, plain: plain, must: must, eq: eq, r3: r3, show: show, kit: kit };
