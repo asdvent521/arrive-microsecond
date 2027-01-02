@@ -9,7 +9,9 @@ if (file) {
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } }
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function blocked(s, fn, re, why) { var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); assert.strictEqual(JSON.stringify(s), was, '擋下來就什麼都不能變 ' + (why || '')); }
 var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), RA = A + '-1', DAY = C.DAY_US, G = 1000;   // G：1 公克
 var T0 = new Date(2026, 11, 1, 9, 0, 0).getTime() * 1000, T = T0 + DAY, clock;
@@ -122,8 +124,8 @@ ok('拿掉用過的那一件：用了多少、跟誰換的、剩料約定都留�
   });
   var m = meal('drop'), g = goal(m.s, m.g), row = C.goalStats(m.s, g, clock); same([g.parts.map(function (p) { return p.name; }), row.count, row.left, m.s.notices.filter(function (n) { return n.role === RA; }).length], [['海苔'], 1, 0, 0], '只是紀錄：不算組件、不算缺件、沒有公告'); assert.ok(!C.canDeleteDraft(m.s, g, clock)); assert.ok(!/spent|用掉/.test(JSON.stringify(C.goalViews(m.s, B, RA, clock))), '別人看不到');
 });
-ok('拿掉以後，剩下的用在別的目標做完：整批照樣累計，不直接結算、不提早送待確認；按「這一批做完了」才結算一次', function () {
-  ['keep', 'drop', 'direct'].forEach(function (way) { [20, 5].forEach(function (run) { var m = meal(way, run); cook(m); same(bran(m), [null, null], way + ' 累計 ' + run); if (way !== 'keep') { C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [null, null], way + ' 飯糰也做完，還是等本人說'); } m.s = reopen(m.s); if (way !== 'keep') { var q = meal(way, run); C.produceGoal(q.s, RA, q.g.id, clock); same(bran(q), [null, null], way + ' 飯糰先做完，還有 300 沒用'); cook(q); same(bran(q), [null, null], way + ' 再做粥'); } if (run === 20) { C.leftFinish(m.s, A, m.d, 'b1', clock); same(bran(m), [20, null]); } }); });
+ok('拿掉以後，剩下的用在別的目標做完：整批照樣累計，不直接結算、不提早送待確認；在做的乙按「這一批做完了」才結算一次', function () {
+  ['keep', 'drop', 'direct'].forEach(function (way) { [20, 5].forEach(function (run) { var m = meal(way, run); cook(m); same(bran(m), [null, null], way + ' 累計 ' + run); if (way !== 'keep') { C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [null, null], way + ' 飯糰也做完，還是等本人說'); } m.s = reopen(m.s); if (way !== 'keep') { var q = meal(way, run); C.produceGoal(q.s, RA, q.g.id, clock); same(bran(q), [null, null], way + ' 飯糰先做完，還有 300 沒用'); cook(q); same(bran(q), [null, null], way + ' 再做粥'); } if (run === 20) { C.leftFinish(m.s, B, m.d, 'b1', clock); same(bran(m), [20, null]); } }); });
 });
 ok('留著和拿掉的結算結果一樣：500 全用在飯糰，飯糰做完就結算；整份沒用過就放開的，由真的用它的目標結算', function () {
   ['hold', 'direct'].forEach(function (way) { var m = meal(way, 20, 500); same(free(m.s), [], '用完的不會再放出來'); C.produceGoal(m.s, RA, m.g.id, clock); same(bran(m), [20, null], way); });

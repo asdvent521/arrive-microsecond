@@ -1,6 +1,6 @@
 // v10 瀏覽器測試共用：開頁、重置、手指按、換到五張紙或更多裡的一張、序號或密鑰框、斷言
 // v10 不連外：有任何一個外面的網址就擋掉，記成一個錯誤（每個測試最後都檢查沒有錯誤）
-var { chromium } = require('/opt/node22/lib/node_modules/playwright');
+var { chromium } = require('playwright');
 var path = require('path');
 var fails = 0;
 function assert(c, m) { if (!c) { console.error('FAIL: ' + m); fails++; process.exitCode = 1; } else console.log('ok: ' + m); }

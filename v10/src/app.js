@@ -88,11 +88,9 @@ var APP = (function () {
     if (mode === 'practice') return;   // 練習的時間由教學一步一步撥
     var t = now();
     var dirty = CORE.demoAgree(state, me.serial, t) > 0;   // 示範的人幾秒內自己按好
-    var res = CORE.judge(state, t); if (res.length) dirty = true;
-    if (CORE.expire(state, t)) dirty = true;
+    var p = CORE.pass(state, t), res = p.docked; if (p.changed) dirty = true;   // 換日排固定約、到時間的判、到期的看
     if (CORE.retireGuide(state)) dirty = true;   // 舊存檔的引路人：約好的做完就從公告欄拿掉
     if (CORE.growCalendars(state, t)) { dirty = true; emit('calGrow'); }   // 房子的資料留著不顯示，日曆方塊每個月照長，之後要拿回來用才接得上
-    if (CORE.runStandings(state, t)) dirty = true;   // 固定約：換日補到今天，一天一筆
     if (dirty) changed();
     if (res.length) {
       var mine = res.filter(function (x) { return x.late && x.docking && (x.docking.a === me.serial || x.docking.b === me.serial); });

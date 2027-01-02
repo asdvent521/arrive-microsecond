@@ -261,17 +261,20 @@ ok('做好的目標只能封存：用掉的還是用掉了，重開、匯入都�
   C.restoreGoal(w3.s, R(A), w3.g.id); C.saveGoal(w3.s, R(A), { id: w3.g.id, name: w3.g.name, parts: [{ name: '鹽', kind: '物質件', need: 1, own: 0 }], unused: [w3.h.id] }, w3.t + 4); assert.deepStrictEqual([free(w3.s), free(copyOf(w3.s))], [1, 1], '還原、拿掉那一件：放開'); C.deleteDraft(w3.s, R(A), w3.g.id, w3.t + 5); assert.deepStrictEqual([w3.s.goals.length, free(w3.s)], [0, 1], '沒動過的草稿：刪得掉');
   var w4 = use(given([thing('e', '雞蛋')], 'e')), old = asOld(w4.s, 10); old.claimed = {}; old.claimed[w4.h.id] = w4.g.parts[0].id; old.goals = []; assert.strictEqual(free(C.readCopy(JSON.stringify(old))), 0, 'v10.0 刪掉做好的目標：記著用掉的還是用掉了');
 });
-ok('成交後才改成別的東西：到期的那一份不混進新的，問主人要不要加回去；沒改的照樣自動回到可換', function () {
+ok('成交後才改成別的東西：到期的那一份不混進新的；有沒有改都先問給的人還在不在，按了加回可換才加，先說會加到哪裡', function () {
   var run = function (f, quit) {
     var s = world([[A, '甲', [thing('r', '白米')]], [B, '乙', [thing('e', '雞蛋', 8, { keepDays: 1 })]]]); trade(s, A, B, ['e'], ['r'], T0); assert.strictEqual(avail(s, B, 'e'), 7);
-    if (f) f(s); if (quit) C.quit(s, A, T0 + 300e6, true); else C.expire(s, T0 + 2 * DAY); var nt = C.offerNotes(s, B, T0 + 2 * DAY).filter(function (x) { return /雞蛋/.test(x.text); });
-    return { s: s, got: [avail(s, B, 'e'), C.stockOf(C.charOf(s, R(B)).char, 'e').reserved, nt.length], nt: nt[0] };
+    if (f) f(s); if (quit) C.quit(s, A, T0 + 300e6, true); else C.expire(s, T0 + 2 * DAY); var q = C.holdAsks(s, B, T0 + 2 * DAY), row = function () { var st = C.stockOf(C.charOf(s, R(B)).char, 'e'); return [st.avail, st.reserved]; }, was = row();
+    C.addBack(s, B, q[0].h.id, T0 + 2 * DAY); throws(function () { C.addBack(s, B, q[0].h.id, T0 + 2 * DAY); }, /已經加回去了/);
+    return { s: s, got: [q.length, q[0].place.to].concat(was, row()), q: q[0] };
   }, set = function (o) { return function (s) { C.setResource(s, R(B), 'e', o, T0 + 300e6); }; };
-  assert.deepStrictEqual(run().got, [8, 0, 0]); assert.deepStrictEqual(run(null, true).got, [8, 0, 0]); assert.deepStrictEqual(run(set({ keepDays: 5 })).got, [8, 0, 0], '改別的欄位不影響');
-  var x = run(set({ name: '鴨蛋' })); assert.deepStrictEqual(x.got, [7, 0, 1]); assert.ok(/「雞蛋」1 份到期沒兌現，退回來了；那一行現在寫「鴨蛋」，所以沒有自動加進去/.test(x.nt.text), x.nt.text); assert.ok(x.s.records.some(function (r) { return r.kind === 'expire' && /要不要加回去由給的人決定/.test(r.text); }));
-  C.takeBack(x.s, B, x.nt.id); assert.strictEqual(avail(x.s, B, 'e'), 8, '主人說要加才加'); throws(function () { C.takeBack(x.s, B, x.nt.id); }, /沒有要加回去的/);
-  assert.deepStrictEqual(run(set({ name: '鴨蛋' }), true).got, [7, 0, 1], '收的人不玩了、明天才生效的改名：一樣先問'); assert.deepStrictEqual(run(set({ kind: 'act' })).got, [7, 0, 1], '種類改了'); var df = run(set({ def: '一盒 10 顆' })); assert.deepStrictEqual(df.got, [7, 0, 1], '一份的多少改了'); assert.ok(/那一行的寫法改過了/.test(df.nt.text), df.nt.text);
-  var del = run(function (s) { C.removeResource(s, R(B), 'e', T0 + 300e6); }); assert.deepStrictEqual([del.got, !!del.nt.back], [[7, 0, 1], false], '整樣下架了：只說一聲');
+  // 問一次、會加到哪裡、按之前 [可換, 已保留]、按之後 [可換, 已保留]
+  assert.deepStrictEqual(run().got, [1, 'avail', 7, 1, 8, 0], '沒改的也要按了才加'); assert.deepStrictEqual(run(null, true).got, [1, 'avail', 7, 1, 8, 0], '收的人不玩了也一樣'); assert.deepStrictEqual(run(set({ keepDays: 5 })).got, [1, 'avail', 7, 1, 8, 0], '改別的欄位不影響');
+  var x = run(set({ name: '鴨蛋' })); assert.deepStrictEqual([x.got, x.q.place.row.name], [[1, 'row', 7, 1, 8, 0], '鴨蛋'], '那一行現在寫「鴨蛋」：按之前先說'); assert.ok(x.s.records.some(function (r) { return r.kind === 'expire' && /保留期限過了，還沒按收到/.test(r.text); }));
+  assert.strictEqual(run(set({ name: '鴨蛋' }), true).got[1], 'row', '收的人不玩了、明天才生效的改名：一樣先說'); assert.strictEqual(run(set({ kind: 'act' })).got[1], 'row', '種類改了'); assert.strictEqual(run(set({ def: '一盒 10 顆' })).got[1], 'row', '一份的多少改了');
+  var del = run(function (s) { C.removeResource(s, R(B), 'e', T0 + 300e6); }); assert.deepStrictEqual(del.got, [1, 'none', 7, 1, 7, 0], '整樣下架了：只記下還在他那裡');
+  // 舊存檔事件簿上還留著的「加回去」照樣按得到一次
+  var old = run(set({ name: '鴨蛋' })).s; old.offerNotes = [{ id: 'on1', to: B, text: '「雞蛋」1 份到期沒兌現，退回來了', at: T0 + 2 * DAY, back: { role: R(B), res: 'e', n: 1 } }]; var b4 = avail(old, B, 'e'); C.takeBack(old, B, 'on1'); assert.strictEqual(avail(old, B, 'e'), b4 + 1); throws(function () { C.takeBack(old, B, 'on1'); }, /沒有要加回去的/);
 });
 ok('公告欄還有空位就不說掛滿：在路上、確認已有都是沒掛；真的掛滿、在等的，改目標照樣存得進去，重開不重複提醒', function () {
   var w = given([thing('e', '雞蛋')], 'e'), post = function (s) { return C.goalViews(s, A, R(A), w.t)[0].rows[0].post; }; assert.deepStrictEqual([C.needRoom(w.s, R(A)), post(w.s)], [10, 'off']); use(w); assert.strictEqual(post(w.s), 'off');

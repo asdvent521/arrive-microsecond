@@ -77,9 +77,12 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var o2 = (await H.graph()).map(function (x) { return x.name; }).sort().join(); assert(o2 === ['樹屋', '木板', '祕密繩梯', '鐵釘'].sort().join(), '公開整張圖：每一件都看得到（' + o2 + '）');
   await H.node('木板'); var acts = await H.ev("[...document.querySelectorAll('#aModal .a-actions [data-ga]')].map(function(b){return b.dataset.ga;}).join()"); assert(acts === 'respond', '別人的圖沒有確認、改的鈕，只有「我可以給，跟他換」（' + acts + '）'); await H.ev('ATLAS.close()');
   assert(!(await H.ev("!!document.querySelector('#view-house [data-ga=\"edit\"], #view-house [data-ga=\"finish\"], #view-house [data-ga=\"new\"]')")), '別人的圖上沒有新增目標、改組件');
-  // 7. 所有資源：換過幾次、兩樣合起來 2 份算 1 次
+  // 7. 所有資源：這一樣跟幾個人換過；對方還沒按兌現不算，兩邊都按了，2 份也只算 1 位
   await H.becomeMe(J1); await H.home({ graphMode: 'items' }); var egg = await g('雞蛋'), bf = await g('早餐一頓');
-  assert(egg.state === '收到' && bf.n.indexOf('換過 1 次') >= 0 && egg.n.indexOf('換過 1 次') >= 0, '所有資源：雞蛋收到 2 份算 1 次，早餐給出 1 次（' + JSON.stringify([egg, bf]) + '）');
+  assert(egg.state === '收到' && bf.n === '跟 0 人換過' && egg.n === '跟 0 人換過', '所有資源：阿澄還沒按早餐的兌現，雞蛋、早餐都還是 0 人（' + JSON.stringify([egg, bf]) + '）');
+  // 前面多放的那一顆（hextra）不是這一筆換來的，先跟這一筆分開，再讓兩邊都按
+  await H.ev("(function(){var S=APP.state();S.holds.forEach(function(h){if(h.id==='hextra')h.docking=null;});S.holds.filter(function(h){return h.status==='held';}).forEach(function(h){CORE.redeem(S,h.holder,h.id,APP.now());});APP.changed();})()"); await pg.waitForTimeout(150); egg = await g('雞蛋'); bf = await g('早餐一頓');
+  assert(egg.state === '收到' && bf.n === '示範對象 1 位' && egg.n === '示範對象 1 位', '兩邊都按了：雞蛋收到 2 份也只算 1 位，早餐也是 1 位（' + JSON.stringify([egg, bf]) + '）');
   await H.setIn('aQ', '早餐'); await H.click('#aFilter button'); await pg.waitForTimeout(120); assert((await H.graph()).filter(function (x) { return x.name !== '我'; }).map(function (x) { return x.name; }).join() === '早餐一頓', '在圖上找「早餐」：只剩早餐一頓');
   // 8. 存檔：匯出、匯入另一份、拿回匯入以前的那一份；壞檔擋下來
   await H.home(); await H.click('#view-house [data-ga="storage"]'); var dl = pg.waitForEvent('download'); await H.ga('export'); var f = await (await dl).path(), saved = JSON.parse(fs.readFileSync(f, 'utf8'));

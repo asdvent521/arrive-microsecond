@@ -9,7 +9,9 @@ if (file) {
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0;
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } }
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function blocked(s, fn, re, why) { var was = JSON.stringify(s), hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); assert.strictEqual(JSON.stringify(s), was, '擋下來就什麼都不能變 ' + (why || '')); }
 var J = function (i) { return String(i).padStart(11, '0'); }, A = J(1), B = J(2), RA = A + '-1', RB = B + '-1', DAY = C.DAY_US, KG = 1e6;
 var T0 = new Date(2026, 11, 1, 9, 0, 0).getTime() * 1000, T = T0 + DAY;
@@ -81,7 +83,7 @@ ok('封存的剩料和成品照樣用得到，用過還原也不會多一份', f
 /* ---------- 下架後的留用 ---------- */
 ok('做完沒補用量、換出去還沒交，都可以下架；之後補記和到期退回的留在自己這裡，能重新分份', function () {
   var s = world(), g = make(s, '木板', [P('木材', { rid: 'wood' })], []); C.removeResource(s, RA, 'wood', T); same(C.retiredPools(s, RA, T).map(function (z) { return [z.row.name, z.pool.unknown]; }), [['木材', 30 * KG]]); s = reopen(s); use(s, goal(s, g.id), 0, 28, T + DAY); same(C.retiredPools(s, RA, T + DAY).map(function (z) { return z.pool.loose; }), [2 * KG]); use(s, goal(s, g.id), 0, 27, T + DAY); C.repack(s, RA, 'wood', { qty: 1, unit: '公斤', n: 2 }, T + DAY); s = reopen(s); same([pool(s, 'wood', T + DAY).open, pool(s, 'wood', T + DAY).loose], [2 * KG, KG]);
-  s = world([res('wood', '木材', 30, '公斤', 1, { keepDays: 1 })]); var o = C.sendOffer(s, B, { to: A, get: ['wood'], give: ['tea'], at: T + 600e6 }, T); C.acceptOffer(s, A, o.id, T + 1); C.judge(s, T + 601e6); C.removeResource(s, RA, 'wood', T + 602e6); C.expireHolds(s, T + 4 * DAY); C.expireHolds(s, T + 4 * DAY); same(pool(s, 'wood', T + 4 * DAY).loose, 30 * KG, '到期只退一次'); reopen(s);
+  s = world([res('wood', '木材', 30, '公斤', 1, { keepDays: 1 })]); var o = C.sendOffer(s, B, { to: A, get: ['wood'], give: ['tea'], at: T + 600e6 }, T); C.acceptOffer(s, A, o.id, T + 1); C.judge(s, T + 601e6); C.removeResource(s, RA, 'wood', T + 602e6); C.expireHolds(s, T + 4 * DAY); C.expireHolds(s, T + 4 * DAY); same([pool(s, 'wood', T + 4 * DAY).loose, pool(s, 'wood', T + 4 * DAY).way], [0, 30 * KG], '期限過了還沒說在不在：留著，不放開'); var hd = s.holds.find(function (x) { return x.issuer === A; }); C.addBack(s, A, hd.id, T + 4 * DAY); blocked(s, function () { C.addBack(s, A, hd.id, T + 4 * DAY); }, /已經加回去了/); same([pool(s, 'wood', T + 4 * DAY).loose, pool(s, 'wood', T + 4 * DAY).way], [30 * KG, 0], '加回去只加一次'); reopen(s);
   s = world(); save(s, '木板', [P('木材', { rid: 'wood', qty: 28, unit: '公斤' })]); C.useLoose(s, RA, 'wood', { qty: 2 }, T); blocked(s, function () { C.removeResource(s, RA, 'wood', T); }, /保留給未完成的目標/);
 });
 
@@ -101,7 +103,7 @@ ok('乙連到這一批的步驟都做完，甲按「確認已產生」就一起�
     var d = s.dockings[0], b = function () { return s.dockings[0].left.batches[0]; }, h = s.holds.find(function (x) { return x.holder === A; }); C.redeem(s, A, h.id, at + 5);
     [['切木頭', 1], ['組木頭', 2]].forEach(function (z, i) { var g = C.saveGoal(s, RB, { name: z[0], parts: [P('鋸子')] }, at + 10); C.linkDeal(s, RB, g.id, { dock: d.id, b: b().id }); C.leftProgress(s, B, d.id, b().id, 0, z[1], '公斤', at + 11, g.id); if (all || !i) C.produceGoal(s, RB, g.id, at + 12, {}); });
     var bed = C.saveGoal(s, RA, { name: '木床', parts: [P('木床加工', { own: 0, kind: '能量件' })] }, at + 20); C.confirmPart(s, RA, bed.id, bed.parts[0].id, { holds: [h.id] }, at + 21); C.produceGoal(s, RA, bed.id, at + 22, {}); s = reopen(s);
-    same([b().items[0].actual == null ? null : b().items[0].actual, s.dockings.filter(C.countsDock).length], [all ? 3 : null, 1]); if (!all) { C.leftFinish(s, A, d.id, b().id, at + 30); same(b().items[0].actual, 3); }
+    same([b().items[0].actual == null ? null : b().items[0].actual, s.dockings.filter(C.countsDock).length], [all ? 3 : null, 1]); if (!all) { C.leftFinish(s, B, d.id, b().id, at + 30); same(b().items[0].actual, 3); }
   });
 });
 console.log('\n' + (nf ? nf + ' 組沒過，' : '全部通過：') + n + ' 組' + (file ? '（' + path.basename(file) + '）' : ''));

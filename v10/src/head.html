@@ -123,6 +123,16 @@ button.box{cursor:pointer}
 .page .foot b{color:#000}
 .page .remind{font-size:calc(var(--mm)*3);color:var(--stamp);margin:0 0 calc(var(--mm)*1.5);line-height:1.4}
 .page .remind .mini{margin:0 calc(var(--mm)*.6)}
+#popBody .opt.gat{align-items:flex-start;justify-content:flex-start;margin:6px 0}
+#popBody .opt.gat input{width:20px;height:20px;margin:2px 0 0;flex:none}
+#popBody .opt.gat small{display:block}
+#popBody .askrow{padding:8px 0;border-top:1px solid var(--line)}
+#popBody .askrow .mini,#popBody .gact .mini{margin:4px 6px 0 0}
+#popBody .askrow .warn,#popBody .goods small.warn{color:var(--rose)}
+#popBody .goods{padding:8px 0;border-top:1px solid var(--line)}
+#popBody .goods small{display:block}
+#popBody .goods .fact{margin:4px 0;padding-left:8px;border-left:3px solid var(--line)}
+#popBody .goods .gact{display:block}
 /* 資源表上的「需要」：每條寫上次確認和「做到了就拿掉」的勾；可能過時的變淡 */
 .page .needs{font-size:calc(var(--mm)*3);margin:0 0 calc(var(--mm)*1.5);line-height:1.7;display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--mm)*.6) calc(var(--mm)*1.6)}
 .page .needs .lab2{color:#666;font-size:calc(var(--mm)*2.6)}
@@ -346,7 +356,9 @@ label.file{cursor:pointer}
 .lfbox{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:8px 0;background:var(--bg)} .lfbox summary{cursor:pointer;font-weight:600} .lfbox summary small{display:block;font-weight:400;color:var(--muted);font-size:.8rem}
 .lfrow,.lfact{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0} .lfrow .lfname{flex:1 1 100%;min-width:0;min-height:32px;box-sizing:border-box} .lfnums{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;max-width:100%} .lfnums input[type=number]{width:4.6em;min-height:32px} .lfnums select{min-width:4.2em;min-height:32px} .lfterm{display:block;width:100%;box-sizing:border-box;min-height:3em;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit;resize:vertical} .lfro{font-size:.88rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere;padding:2px 0} .lfbox .lfon{display:block;margin:6px 0} .lfbox summary small{overflow-wrap:anywhere} .lfrow input[type=text],.lfact input[type=text]{flex:1 1 8em;min-width:6em;min-height:32px} .lfrow input[type=number],.lfact input[type=number]{width:5.2em;min-height:32px} .lfrow select,.lfact select{min-height:32px;max-width:100%}
 .lfitem{border-top:1px dashed var(--line);padding:6px 0;font-size:.88rem;line-height:1.5} .lfitem small{color:var(--muted);margin-left:6px} .lftot{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;font-size:.9rem;line-height:1.5} .lftot .ok,.small.ok{color:var(--green,#2f7d4f)}
-.lfitem .lfact input[type=number]{width:8em}
+.lfitem .lfact input[type=number]{width:5.6em}
+.lfnums label{display:flex;flex-direction:column;gap:2px;font-size:.78rem;color:var(--muted)} .lfnums{align-items:flex-end} .lfrule{flex:1 1 100%} .lfrule small{display:block;margin:0;font-size:.8rem;line-height:1.45;color:var(--muted)} .lfrule small.warn,.lfsum.warn,.lfitem .warn{color:var(--rose)}
+.lfsum{font-weight:700;margin:2px 0 4px} .lfkv{display:grid;grid-template-columns:5.2em 1fr;gap:6px;margin:2px 0} .lfkv>span{color:var(--muted);font-size:.82rem;padding-top:1px} .lfmore{margin:4px 0} .lfmore summary{cursor:pointer;color:var(--muted);font-size:.84rem;min-height:28px;display:list-item;padding-top:4px}
 .opt.tw{justify-content:flex-start;cursor:pointer} .opt.tw input[type=radio]{flex:none;width:20px;height:20px} .opt.tw span{flex:1} .opt.tw.off{opacity:.5}
 .opt.tw input[type=datetime-local],.opt.tw input[type=text]{display:block;margin-top:4px;min-height:34px;font-size:15px;max-width:100%}
 
@@ -544,6 +556,7 @@ body.wideMap,body:has(#aModal){overflow:hidden}
 .top .core .mark-pic svg,.left .core .mark-pic svg{max-width:48px}
 .top .core .node-info b,.left .core .node-info b{font-size:16px}
 .top .core .node-state,.top .core .node-n{justify-content:flex-start}
+.left .core:has(.node-n+.node-n) .mark-pic{height:30px}.left .core:has(.node-n+.node-n) .mark-pic svg{max-height:30px}
 @media(max-width:355px){.a-logo{font-size:15px}.a-utils .square{width:27px}.a-utils .solid{margin-left:0}.a-top .ab{padding:6px}.a-top .ab svg,.a-tabs .ab svg{display:none}.a-tabs .ab{font-size:12px}.a-nav .nav{font-size:12px}}
 @media(max-width:680px){.stage:has(.page[data-sheet=cards]),.stage:has(.page[data-sheet=more]){min-width:0}.page[data-sheet=cards],.page[data-sheet=more]{--mm:3.6px!important;width:100%!important;padding:12px!important}.page[data-sheet=cards] .fields{display:flex;flex-wrap:wrap}.page[data-sheet=cards] .deck{max-width:100%}.page[data-sheet=cards] .card.need.big{width:100%!important}.page[data-sheet=cards] .acts{flex-wrap:wrap}.page[data-sheet=cards] .mini,.page[data-sheet=more] .mini{font-size:14px!important;min-height:36px!important}.page[data-sheet=cards] .fields>span{white-space:normal;max-width:100%}.page[data-sheet=cards] .card.need .cb{padding:8px}}
 
@@ -552,7 +565,7 @@ body.wideMap,body:has(#aModal){overflow:hidden}
 .a-empty{top:50px;left:5px;right:5px;bottom:50px}
 body.dialog-open,body.wideMap{overflow:hidden}
 .atlas .a-modal{align-items:flex-end}
-.a-node .node-state,.a-node .node-n{max-width:100%}.a-node .node-n{overflow:hidden;text-overflow:ellipsis}.a-node .node-state{white-space:nowrap}.node-state em{font-style:normal;margin-left:2px}
+.a-node .node-state,.a-node .node-n{max-width:100%}.a-node .node-n{display:block;overflow:hidden;text-overflow:ellipsis}.a-node .node-state{white-space:nowrap}.node-state em{font-style:normal;margin-left:2px}
 @media(max-width:380px){.atlas .top .a-node:not(.core) .mark-pic{width:32px;height:32px}}
 .a-top,.a-line,.a-top>div,.a-switch,.a-top-tools,.a-top-tools label,.a-main,.a-preview span,.a-part-title>*{min-width:0}
 .a-preview span,.a-part-title h2,.a-missing span,.a-use,.a-sharing,.a-line h1,.a-top p{overflow-wrap:anywhere}

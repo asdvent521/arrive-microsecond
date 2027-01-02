@@ -1,5 +1,5 @@
-// 一起成交的時段：空白那一行開時段勾「一起成交」、勾之前看得到標示、那一微秒之前寫都約好了；三個人湊一圈全部成交（兩個來約的人之間也勾好、按好）；
-// 勾：按好的一對兩邊一定一樣多，所以「有一對沒選、樣數不一樣」從畫面做不出來；改測同一樣東西答應給兩個人、份數不夠，整個時段不成交（今天給了幾樣、東西、保留都不動，結果寫是哪一對）；取消沒人約的時段；更多 → 一起成交那張紙。
+// 一起成交的時段：空白那一行開時段勾「一起成交」、勾之前看得到標示、「看這一組」勾好按一次「就這些，一起換」；三個人互相都換、全部成交（兩個來約的人之間也勾好、按好）；
+// 勾：按好的一對兩邊一定一樣多，所以「有一對沒選、樣數不一樣」從畫面做不出來；改測同一樣東西答應給兩個人：份數不夠按不下去，按了以後才不夠，那一組都不換（今天給了幾樣、東西、保留都不動，結果寫是哪一對）；取消沒人約的時段；更多 → 一起成交那張紙。
 // node v10/tests/t_together.js <v10/index.html>
 var lib = require('./lib'), assert = lib.assert;
 var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
@@ -7,7 +7,7 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   var H = await lib.open(process.argv[2]), pg = H.pg;
   await H.fresh();
   var slotText = function (sid) { return H.ev("(function(){var m=APP.me().serial;var ids=CORE.entriesOf(APP.state()).filter(function(e){return e.slot==='" + sid + "'&&(e.a===m||e.b===m);}).map(function(e){return e.id;});var tr=document.querySelector('#tmain tr[data-id=\"" + sid + "\"]');return (tr?tr.textContent:'')+ids.map(function(id){var t=document.querySelector('#tmain tr[data-id=\"'+id+'\"]');return t?t.textContent:'';}).join('|');})()"); };
-  var okAll = async function () { await H.becomeMe(J1); await H.nav('log'); var ids = await H.ev("CORE.offersOf(APP.state()).filter(function(o){return o.to==='" + J1 + "';}).map(function(o){return o.id;})"); for (var id of ids) await H.okOffer(id); };
+  var group = async function (sid) { await H.becomeMe(J1); await H.nav('log'); await H.finger("function(){ return document.querySelector('#tmain [data-act=\"gather\"][data-id=\"" + sid + "\"]'); }", '那個時段的「看這一組」'); };
   var snapshot = "JSON.stringify([APP.state().holds.length,APP.state().roles.map(function(r){return CORE.firstChar(r).stock;}),APP.state().roles.map(function(r){return CORE.remainingToday(APP.state(),r,APP.now());})])";
   // 1. 開一個勾了一起成交的時段
   var s1 = await H.openSlot(180, 2, true);
@@ -20,24 +20,25 @@ var J1 = '00000000001', J2 = '00000000002', J3 = '00000000003';
   await H.trade(null, ['r1b'], ['r2a'], { slot: s1 });
   // J3：勾 J1 的陪跑；再跟阿澄勾她的諮詢（同一個時段）
   await H.becomeMe(J3); await H.trade('J1', ['r1a'], ['r3a'], { slot: s1 });
-  await okAll();
+  await group(s1); await H.popOk('就這些，一起換');
   await H.becomeMe(J3); await H.trade('J2', ['r2b'], ['r3a'], { slot: s1 }); await H.agreeNow();
   await H.becomeMe(J1); await H.nav('log');
-  assert((await slotText(s1)).indexOf('都約好了') >= 0, '三對都按好了：寫「都約好了」');
+  assert(/目前約好 2 人，.*你按過了，這一組 2 筆，還有 1 筆沒算進去/.test(await slotText(s1)) && (await H.main()).indexOf('都約好了') < 0, '阿澄和小樂之間後來也約好一筆：寫還有 1 筆沒算進去，不寫「都約好了」（' + (await slotText(s1)).slice(0, 120) + '）');
+  await group(s1); assert(/阿澄和小樂/.test(await H.popBody()) && /換什麼只有他們看得到/.test(await H.popBody()), '他們兩個之間那一筆只寫有這一筆，不寫換什麼'); await H.finger("function(){ return [...document.querySelectorAll('#popBody label.gat')].find(function(l){return l.textContent.indexOf('阿澄和小樂')===0;}); }", '阿澄和小樂那一格'); await H.popOk('就這些，一起換'); assert(/這一組 3 筆/.test(await H.msg()), '三對一起算一組');
   await H.soon(s1, 3); await pg.waitForFunction("CORE.slotOf(APP.state(),'" + s1 + "').slot.judged", null, { timeout: 15000 }); await pg.waitForTimeout(400);
-  assert((await H.ev("APP.state().dockings.filter(function(d){return d.slot==='" + s1 + "';}).length")) === 3 && (await H.ev("APP.state().dockings.filter(function(d){return d.slot==='" + s1 + "';}).every(function(d){return d.traded&&d.together;})")) && (await H.ev("APP.state().holds.length")) === 6, '三個人湊一圈，那一微秒全部成交：三對、六筆保留');
+  assert((await H.ev("APP.state().dockings.filter(function(d){return d.slot==='" + s1 + "';}).length")) === 3 && (await H.ev("APP.state().dockings.filter(function(d){return d.slot==='" + s1 + "';}).every(function(d){return d.traded&&d.together;})")) && (await H.ev("APP.state().holds.length")) === 6, '三個人互相都換，那一微秒全部成交：三對、六筆保留');
   assert(!(await H.ev("!!document.querySelector('#popBody [data-daily]')")), '一起成交的不問固定約'); await H.popOk();
-  // 2. 再開一個：我的早餐只剩 1 份，卻答應給阿澄和小樂各一份（勾和按好都不留貨）→ 整個時段不成交
+  // 2. 再開一個：我的早餐只剩 1 份，卻要給阿澄和小樂各一份 → 按的時候就說合起來不夠；補到 2 份按得下去，之後又被換走 1 份 → 這一組都不換
   var s2 = await H.openSlot(240, 2, true);
   await H.ev("(function(){CORE.firstChar(APP.me()).stock.r1b.avail=1;APP.changed();})()");
   await H.becomeMe(J2); await H.trade('J1', ['r1b'], ['r2b'], { slot: s2 });
   await H.becomeMe(J3); await H.trade('J1', ['r1b'], ['r3a'], { slot: s2 });
-  await okAll();
-  assert((await H.ev("CORE.slotOf(APP.state(),'" + s2 + "').slot.bookings.length")) === 2, '兩個人都按好了（按好不留貨，名額 2 都算）');
+  await group(s2); await H.popOk('就這些，一起換'); assert((await H.popOpen()) && /合起來要 2 份，可換 1 份/.test(await H.popBody()) && (await H.ev("CORE.slotOf(APP.state(),'" + s2 + "').slot.bookings.length")) === 0, '早餐不夠兩份：按不下去，寫合起來要幾份，兩筆都沒有先約好'); await H.popOk('先不要');
+  await H.ev("(function(){CORE.firstChar(APP.me()).stock.r1b.avail=2;APP.changed();})()"); await group(s2); await H.popOk('就這些，一起換'); assert((await H.ev("CORE.slotOf(APP.state(),'" + s2 + "').slot.bookings.length")) === 2, '補到 2 份：兩個人一起約好（按好不留貨，名額 2 都算）'); await H.ev("(function(){CORE.firstChar(APP.me()).stock.r1b.avail=1;APP.changed();})()");
   var before = await H.ev(snapshot);
   await H.soon(s2, 3); await pg.waitForFunction("CORE.slotOf(APP.state(),'" + s2 + "').slot.judged", null, { timeout: 15000 }); await pg.waitForTimeout(400);
   var ds = JSON.parse(await H.ev("JSON.stringify(APP.state().dockings.filter(function(d){return d.slot==='" + s2 + "';}).map(function(d){return [d.traded,d.reason];}))"));
-  assert(ds.length >= 2 && ds.every(function (d) { return !d[0] && d[1] === ds[0][1]; }) && ds[0][1].indexOf('一起成交：') === 0 && ds[0][1].indexOf('整個時段不成交') >= 0, '早餐不夠兩份：整個時段不成交，每一對都記同一句（' + (ds[0] && ds[0][1]) + '）');
+  assert(ds.length >= 2 && ds.every(function (d) { return !d[0] && d[1] === ds[0][1]; }) && ds[0][1].indexOf('一起成交：') === 0 && ds[0][1].indexOf('這一組都不換') >= 0, '到時間早餐不夠兩份：這一組都不換，每一對都記同一句（' + (ds[0] && ds[0][1]) + '）');
   assert((await H.ev(snapshot)) === before, '誰都沒給出去（今天給了幾樣不變）、東西都不動、沒有保留');
   assert((await H.popTitle()) === '到達那微秒' && (await H.popBody()).indexOf(ds[0][1]) >= 0, '結果寫是哪一對、為什麼：' + (await H.popBody()));
   await H.popOk();

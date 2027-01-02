@@ -8,7 +8,9 @@ if (file) {
   C = vm.runInNewContext(src.slice(i0, j0 + 6) + '\n;CORE', { localStorage: { getItem: function () { return null; }, setItem: function () {} } });
 } else C = require(path.join(__dirname, '..', 'src', 'core.js'));
 var ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, n = 0, nf = 0, notes = [];
-function same(a, b, why) { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, why); }
+// 兩邊都先變成純資料再比：規則從 HTML 拿出來跑的時候在另一個執行環境，那邊的陣列跟這邊的不是同一種，內容一樣也會被當成不同。標準答案裡有 JSON 寫不出來的值（undefined、NaN）就算寫錯，不會悄悄放過
+function plain(v, strict) { return JSON.parse(JSON.stringify(v, strict ? function (k, x) { if (x === undefined || typeof x === 'function' || typeof x === 'number' && !isFinite(x)) throw Error('標準答案裡有 JSON 寫不出來的值：' + k); return x; } : null)); }
+function same(a, b, why) { assert.deepStrictEqual(plain(a), plain(b, true), why); }
 function say(t) { notes.push(t); }
 function ok(name, fn) { if (ONLY && !ONLY.test(name)) return; notes = []; try { fn(); n++; console.log('通過 ' + name); } catch (e) { nf++; process.exitCode = 1; console.log('未過 ' + name + '\n  ' + String(e.message).split('\n').slice(0, 14).join('\n  ') + '\n' + String(e.stack).split('\n').filter(function (l) { return /\.js:\d+/.test(l); }).slice(0, 4).join('\n')); } notes.forEach(function (t) { console.log('     實際：' + t); }); }
 function throws(fn, re, why) { var hit = null; try { fn(); } catch (e) { hit = e; } assert.ok(hit, '應該要擋下：' + re + ' ' + (why || '')); assert.ok(re.test(hit.message), '擋下的原因不對：' + hit.message + ' ' + (why || '')); return hit.message; }
@@ -175,10 +177,11 @@ ok('每份多少也是談好的一部分：改了要問、對方看得到；1 �
   var s = world([{ id: 'rope', name: '繩子', kind: 'thing', avail: 3, per: 1, unit: '公斤' }, { id: 'tea', name: '熱茶', kind: 'thing', avail: 9 }]), o = C.sendOffer(s, B, { to: A, get: ['rope'], give: ['egg'], at: T + 3 * DAY }, T); C.acceptOffer(s, A, o.id, T + 1); C.setResource(s, RA, 'rope', { per: 1000, unit: '公克' }, T + 2);
   var e = null; try { C.setResource(s, RA, 'rope', { per: 2, unit: '公斤' }, T + 3); } catch (x) { e = x; } assert.ok(e && e.deals && e.deals.length === 1, '有約好的，問還能不能照原來的給：' + (e && e.message)); C.setResource(s, RA, 'rope', { per: 2, unit: '公斤' }, T + 3, true); C.judge(s, T + 3 * DAY + 1); var h = s.holds[0]; same([h.per, h.unit, h.kept], [1, '公斤', true], '照原來的每份 1 公斤給');
 });
-ok('到期沒兌現：500 公克那一份回到可換一次；那一行已經拿掉的回到原本那一份的留用', function () {
+ok('到期沒按收到：500 公克那一份先留著不動，按了加回可換才回到可換一次；那一行已經拿掉的回到原本那一份的留用', function () {
   [false, true].forEach(function (drop) {
     var s = world([{ id: 'wood', name: '木材', kind: 'thing', avail: 1, per: 2, unit: '公斤', keepDays: 1 }, { id: 'tea', name: '熱茶', kind: 'thing', avail: 9 }]), rid = C.repack(s, RA, 'wood', { qty: 500, unit: '公克', n: 3 }, T0).rows.find(function (x) { return x.per === 500; }).id, o = C.sendOffer(s, B, { to: A, get: [rid], give: ['egg'], at: T + 600e6 }, T); C.acceptOffer(s, A, o.id, T + 1); C.judge(s, T + 601e6); same(s.holds.filter(function (h) { return h.issuer === A; }).length, 1);
-    if (drop) C.removeResource(s, RA, rid, T + 602e6); C.expireHolds(s, T + 4 * DAY); C.expireHolds(s, T + 4 * DAY); var q = C.poolOf(s, RA, 'wood', T + 4 * DAY); same([kg(q.total), kg(q.free)], [2, 2]);
+    if (drop) C.removeResource(s, RA, rid, T + 602e6); C.expireHolds(s, T + 4 * DAY); C.expireHolds(s, T + 4 * DAY); var q = C.poolOf(s, RA, 'wood', T + 4 * DAY), h = s.holds.find(function (x) { return x.issuer === A; }); same([kg(q.total), kg(q.free)], [2, 1.5], '還沒說在不在：算在總量裡，拿不去做別的');
+    C.addBack(s, A, h.id, T + 4 * DAY); assert.throws(function () { C.addBack(s, A, h.id, T + 4 * DAY); }, /已經加回去了/); q = C.poolOf(s, RA, 'wood', T + 4 * DAY); same([kg(q.total), kg(q.free), h.over.to], [2, 2, drop ? 'loose' : 'avail']);
   });
 });
 ok('做到一半的目標拿掉那一件：換來的那一份用掉的不會回來，剩下的還能用；對照同一份原料全程不會變多', function () {

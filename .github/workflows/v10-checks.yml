@@ -1,0 +1,44 @@
+# 每次提交 PR、main 有更新，自動把 v10 的檢查全部跑一次。跑的就是本機那一條指令：node v10/tests/all.js
+# 測試沒過、漏跑、讀不進來、一題都沒有，這裡都會亮紅燈。紅燈能不能擋住合併，是倉庫的分支保護在管，這個檔沒有動它。
+name: v10 檢查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v10-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 規則和畫面全部跑一次
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: 裝瀏覽器和中文字型
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei fonts-noto-color-emoji
+      - name: 全部檢查
+        run: node v10/tests/all.js
+        env:
+          OUT: ${{ runner.temp }}/v10-checks
+      - name: 沒過的時候留下紀錄和截圖
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: v10-checks
+          path: ${{ runner.temp }}/v10-checks
+          retention-days: 7
